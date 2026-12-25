@@ -20,13 +20,13 @@ import fit  # noqa: E402
 SECTOR = 512
 P1_START = 1  # as on the stock card
 P2_START = 65536  # 32 MB
-P2_SIZE = 256 << 20
+P2_SIZE = 2 << 30  # the partition; it never changes on the card
+P2_FILLED = 256 << 20  # the file system in the image; the first start grows it
 FIP_MAX = 1 << 20
 FLAGS = {
     "no-hw-pins": "leaves GPIO 503, 505 and 451 alone",
     "wifi": "switches Wi-Fi on",
-    "usb.disk0": "makes partition 3 and shares it with the host",
-    "usb.disk0.ro": "the shared disk is read-only",
+    "usb.disk0": "an empty USB drive from the start, for the images of the Go server",
     "usb.rndis0": "USB network (RNDIS)",
     "usb.ncm": "USB network (NCM)",
     "disable_hid": "no USB keyboard and mouse",
@@ -262,7 +262,7 @@ def main():
     text += ["login key: " + k for k in described] or ["login key: none"]
     text += ["", "sha256 of the inputs:"] + ["%s  %s" % (v, k) for k, v in sorted(inputs.sums.items())]
     manifest = ("\n".join(text) + "\n").encode()
-    identity = hashlib.sha256(manifest + b"layout 1").digest()
+    identity = hashlib.sha256(manifest + b"layout 2").digest()
     version = "gluur-" + identity.hex()[:12]
     add("/etc/gluur-image", (version + "\n").encode())
     add("/usr/share/gluur/manifest.txt", manifest)
@@ -282,7 +282,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
     part = output + ".p2"
     try:
-        ext4.make(part, P2_SIZE, "rootfs", str(uuid.UUID(bytes=identity[:16], version=4)), time, root)
+        ext4.make(part, P2_FILLED, "rootfs", str(uuid.UUID(bytes=identity[:16], version=4)), time, root)
         mbr = bytearray(512)
         mbr[440:444] = identity[16:20]
         mbr[446:462] = partition(True, 0x0c, P1_START, P2_START - P1_START)

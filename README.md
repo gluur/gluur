@@ -26,8 +26,8 @@ with the same version of e2fsprogs.
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |
 
-Known flags: `no-hw-pins`, `wifi`, `usb.disk0`, `usb.disk0.ro`, `usb.rndis0`,
-`usb.ncm`, `disable_hid`, `usb.notwakeup`, `BIOS`. Without `wifi` the image has
+Known flags: `no-hw-pins`, `wifi`, `usb.disk0`, `usb.rndis0`, `usb.ncm`,
+ `disable_hid`, `usb.notwakeup`, `BIOS`. Without `wifi` the image has
 a file `no-wifi` on partition 1, and no Wi-Fi driver is loaded.
 
 The builder refuses an image that cannot start: a different kernel release in
@@ -44,7 +44,21 @@ those keys in.** The builder prints them. Do not publish such an image.
 | Partition | Start | Size | Contents |
 |---|---|---|---|
 | 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `boot.sd`, `ver`, `manifest.txt`, flags |
-| 2, ext4 | 32 MB | 256 MB | the system |
+| 2, ext4 | 32 MB | 2 GB | the system; the file system in the image has 256 MB |
+| 3, ext4 `GLUUR-DATA` | 2080 MB | the rest of the card | `/data`: images for the virtual drive. Not in the image, the first start makes it |
+
+The system uses 70 MB now, and 16 MB more for its journal. 2 GB leaves room for
+years of packages, for the server's versions and for its settings. It never
+grows beyond that, so images cannot fill the system.
+
+| Card | `/data` |
+|---|---|
+| 4 GB | about 2 GB |
+| 8 GB | about 6 GB |
+| 64 GB | about 62 GB |
+| less than 2336 MB | none; the system works |
+
+Use 4 GB or more; for installation images rather 16 GB.
 
 Partition 1 has the stock card's values except for the size: there is room for a
 second `boot.sd` and the start logs. `fip.bin` comes first and in one piece. The
@@ -52,13 +66,16 @@ stock partition has 16 MB; that the boot ROM accepts 32 MB is **not tested**.
 
 U-Boot passes `root=/dev/mmcblk0p2`, but the ramdisk does not read it: it mounts
 `/dev/mmcblk0p2` by name, after `e2fsck` if the first try fails. It grows
-nothing. The service `gluur-fs` grows partition 2 at the first start, to 8 GB
-or the end of a smaller card, and only if there is no partition 3.
+nothing. The service `gluur-fs` grows the file system to the size of partition 2
+at the first start, and `gluur-data` makes partition 3. Both go on after a power
+cut. The `alpine` repository describes them.
 
 ## Writing the card
 
-**This erases the card**, also a partition 3 with data: the image has a new
-partition table. Keep the old card, or a copy of it, to go back.
+**This erases the system and its settings.** Keep the old card, or a copy of it,
+to go back. The data partition of an earlier image with this layout comes back
+with its files at the first start. To give a card away, erase all of it. Data of
+other systems, such as the stock one, is overwritten.
 
 On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
 
@@ -104,7 +121,9 @@ crash is not in the log.
     tests/refuse.sh INPUTS                    # wrong inputs
     tests/qemu.py IMAGE KEY KERNEL WORK       # starts it, see the file
 
-`inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses the image's
+`inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 2,
+4, 8 and 64 GB, cuts the power at chosen sectors, takes about half an hour and
+3 GB of room. It uses the image's
 root file system and the ramdisk's own `init`, but a generic kernel, and an SD
 card at the same device name. It proves nothing about the boot ROM, U-Boot, our
 kernel and its modules, the GPIO pins, video, the display, USB or Wi-Fi.

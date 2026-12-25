@@ -14,7 +14,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 (cd "$(dirname "$image")" && sha256sum -c --quiet "$(basename "$image").sha256") || fail "checksum"
 
 sfdisk -d "$image" 2> /dev/null | sed -n 's/.*: start= *\([0-9]*\), size= *\([0-9]*\), type=\([0-9a-f]*\)\(.*\)/\1 \2 \3\4/p' > "$work/table"
-printf '1 65535 c, bootable\n65536 524288 83\n' | diff - "$work/table" || fail "partition table"
+printf '1 65535 c, bootable\n65536 4194304 83\n' | diff - "$work/table" || fail "partition table"
 dd if="$image" of="$work/p1" bs=512 skip=1 count=65535 status=none
 dd if="$image" of="$work/p2" bs=1M skip=32 conv=sparse status=none
 fsck.fat -n "$work/p1" > "$work/log" || fail "$(cat "$work/log")"
@@ -58,6 +58,9 @@ mode 041777 /tmp
 mode 040700 /root
 mode 120777 /sbin/init
 mode 120777 /etc/runlevels/default/gluur-bootlog
+mode 120777 /etc/runlevels/default/gluur-data
+mode 100755 /usr/lib/gluur/data
+! grep -E ' /(data|var/lib/gluur)/' "$work/list" || fail "the image has data or a note about it"
 sed -n 's/^\([0-9a-f]\{64\}\)  modules\/\(.*\)/\1 \/lib\/modules\/\2/p; s/^\([0-9a-f]\{64\}\)  server\/\(.*\)/\1 \/kvmapp\/server\/\2/p' "$work/manifest" > "$work/sums"
 while read -r sum path; do
 	[ "$(get "$path" | sha256sum | cut -d ' ' -f 1)" = "$sum" ] || fail "not as in the manifest: $path"
