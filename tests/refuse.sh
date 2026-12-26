@@ -31,7 +31,7 @@ assert len(a) == len(b) and a in d, "nothing to change"
 open(p, "wb").write(d.replace(a, b, 1))' "$@"
 }
 
-for f in fip.bin boot.sd coda980.bin server/NanoKVM-Server; do
+for f in fip.bin boot.sd server/NanoKVM-Server; do
 	fresh; rm "$work/in/$f"; refused "missing in the inputs: $f"
 done
 fresh; rm "$work/in/server/web/index.html"; refused "missing in the inputs: server/web/index.html"

@@ -22,7 +22,7 @@ users" below. If you never put settings there, write the image to the card again
 If the page wants a login that you never made, you see another device, or somebody
 else was faster. In the second case write the image to the card again.
 
-Wi-Fi is not supported yet.
+Wi-Fi was not tried with a real chip yet. Ethernet is the safe way.
 
 
 For advanced users: settings before the first start

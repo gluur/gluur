@@ -28,9 +28,10 @@ P2_FILLED = 256 << 20  # the file system in the image; the first start grows it
 FIP_MAX = 1 << 20
 HERE = os.path.dirname(os.path.abspath(__file__))
 CARD = os.path.join(HERE, "..", "card")
+FIRMWARE = os.path.join(HERE, "..", "firmware", "sg2002")
 FLAGS = {
     "no-hw-pins": "leaves GPIO 503, 505 and 451 alone",
-    "wifi": "switches Wi-Fi on",
+    "no-wifi": "loads no Wi-Fi driver",
     "usb.disk0": "an empty USB drive from the start, for the images of the Go server",
     "usb.rndis0": "USB network (RNDIS)",
     "usb.ncm": "USB network (NCM)",
@@ -260,13 +261,27 @@ def main():
     else:
         warnings.append("no nk_srtp.ko: encryption in software, fewer pictures over WebRTC")
 
-    add("/usr/share/fw_vcodec/coda980.bin", inputs.file("coda980.bin"))
-    for name, data in inputs.tree("fw_vcodec").items():
-        add("/usr/share/fw_vcodec/" + name, data)
-    if "/usr/share/fw_vcodec/monet.bin" not in root:
-        warnings.append("no fw_vcodec/monet.bin: the stock card has it beside coda980.bin")
-    for name, data in inputs.tree("firmware").items():
-        add("/lib/firmware/" + name, data)
+    # Files in the inputs win over those of this repository.
+    encoder = inputs.tree("fw_vcodec")
+    if inputs.has("coda980.bin"):
+        encoder["coda980.bin"] = inputs.file("coda980.bin")
+    for name, key in ("coda980.bin", "coda980.bin"), ("monet.bin", "fw_vcodec/monet.bin"):
+        if name not in encoder:
+            encoder[name] = read(os.path.join(FIRMWARE, name))
+            inputs.sums[key] = hashlib.sha256(encoder[name]).hexdigest()
+    for name in sorted(encoder):
+        add("/usr/share/fw_vcodec/" + name, encoder[name])
+    wireless = Inputs(FIRMWARE).tree("lib-firmware")
+    listed = dict(reversed(line.split()) for line in read(os.path.join(FIRMWARE, "SHA256SUMS")).decode().splitlines())
+    if {name: hashlib.sha256(data).hexdigest() for name, data in wireless.items()} != listed:
+        fail("firmware/sg2002/lib-firmware is not as in SHA256SUMS")
+    inputs.sums["firmware/sg2002/SHA256SUMS"] = hashlib.sha256(read(os.path.join(FIRMWARE, "SHA256SUMS"))).hexdigest()
+    wireless.update(inputs.tree("firmware"))
+    for name in sorted(wireless):
+        add("/lib/firmware/" + name, wireless[name])
+    # Some builds of the AIC8800 driver look here.
+    if "/usr/lib/firmware" not in root and "/usr/lib" in root and stat.S_ISDIR(root["/usr/lib"][0]):
+        root["/usr/lib/firmware"] = stat.S_IFLNK | 0o777, b"/lib/firmware"
 
     rust = inputs.has("server/gluur")
     if rust and inputs.has("server/NanoKVM-Server"):
@@ -314,11 +329,6 @@ def main():
     for flag in flags:
         if flag not in FLAGS:
             fail("unknown flag %s; known: %s" % (flag, " ".join(FLAGS)))
-    # Wi-Fi drivers are unproven with this kernel, so they are off unless asked for.
-    if "wifi" in flags:
-        flags.remove("wifi")
-    else:
-        flags.append("no-wifi")
     keys = inputs.file("authorized_keys", required=False)
     described = public_keys(keys) if keys else []
 

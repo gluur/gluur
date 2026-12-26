@@ -1,7 +1,38 @@
 # Gluur SD card image
 
-Puts the boot loader, kernel, Alpine system, server and firmware together into
-one image for the SD card of a KVM board with the SG2002 chip.
+Puts the boot loader, kernel, system, server and firmware together into one image
+for the SD card of a KVM board. It is a part of [Gluur](https://gluur.github.io), open
+source software to see and control a computer from a browser.
+
+> [!WARNING]
+> No image from this repository has started on a real board yet. Keep the card that
+> works now as the way back. The server and the Alpine system are not public yet, so
+> you cannot make a complete image from public parts only.
+
+| Device | Boards | State |
+|---|---|---|
+| `sg2002` | NanoKVM Cube, Lite and PCIe | Complete system. This page is about it |
+| `picokvm` | Luckfox PicoKVM (RV1106) | Card for the first tests. See [`picokvm/README.md`](picokvm/README.md) |
+
+- [`firmware/`](firmware/README.md): all firmware files that the images need, with their origin
+- [Adding a platform](PLATFORMS.md): the steps and repositories for a new chip or board
+
+## Open where we can, complete in any case
+
+An image has everything that the board needs to start, show video and use the network, also closed parts if there is nothing else.
+What we wrote ourselves comes first:
+
+| Part of the NanoKVM image | Origin |
+|---|---|
+| Server, with the library that controls capture and encoding | **Ours** |
+| H.264 encoder firmware, `coda980.bin` | **Ours**, in place of the original |
+| Driver for encrypted video, `nk_srtp` | **Ours** |
+| Kernel, other drivers, boot loader, Alpine | Open source, with our fixes |
+| H.265 encoder firmware, Wi-Fi and Bluetooth firmware | Closed, from the makers |
+
+For the PicoKVM, only the file that sets up the memory is closed.
+
+## Building an image
 
     ./build-image.sh INPUTS sg2002
 
@@ -49,26 +80,27 @@ With the Go server the page is at `http://`, and its login is `admin` with passw
 
 | File | Contents |
 |---|---|
-| `fip.bin` | first boot loader and U-Boot |
-| `boot.sd` | kernel, device tree and ramdisk |
-| `modules/RELEASE/` | modules of that kernel, as in `/lib/modules` |
+| `fip.bin` | first boot loader and U-Boot, from [`boot-sg2002`](https://github.com/gluur/boot-sg2002) |
+| `boot.sd` | kernel, device tree and ramdisk, from the releases of [`linux-sg2002`](https://github.com/gluur/linux-sg2002/releases) |
+| `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same release |
 | `gluur-alpine-*.tar.gz` | the system, from the `alpine` repository; exactly one |
 | `server/NanoKVM-Server`, `server/web/` | the Go server and its web page, or: |
 | `server/gluur` | the Rust server, in place of those two |
-| `coda980.bin` | firmware of the video encoder |
-| `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`, such as `monet.bin` |
+| `coda980.bin` | optional: other firmware for the video encoder than that in `firmware/` |
+| `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
-| `firmware/` | optional: files for `/lib/firmware` (Wi-Fi) |
+| `firmware/` | optional: more files for `/lib/firmware`; the same name wins over `firmware/` of this repository |
 | `usb-id` | optional, for the Rust server: vendor and product number of its USB device, such as `1234:abcd` |
 | `private-image` | optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |
 
-Normally there is no `flags`. Known flags: `no-hw-pins`, `wifi`, `usb.disk0`,
+Normally there is no `flags`. Known flags: `no-hw-pins`, `no-wifi`, `usb.disk0`,
 `usb.rndis0`, `usb.ncm`, `disable_hid`, `usb.notwakeup`, `BIOS`.
 
-- **Wi-Fi is not supported yet.** The builder puts a file `no-wifi` on partition 1,
-  so no Wi-Fi driver is loaded. The flag `wifi` leaves it out, for tests only.
+- **Wi-Fi** is on, with drivers and firmware for the chips AIC8800 and RTL8733BS. No real
+  Wi-Fi chip was tried yet. If the start hangs, make an empty file `no-wifi` on
+  partition 1, or build with that flag: then no Wi-Fi driver is loaded.
 - `no-hw-pins` is for tests only: no power and reset buttons on the web page, and
   perhaps no picture. The start does not press these buttons without it either;
   `HARDWARE.md` in the `alpine` repository has the reasons.
@@ -180,7 +212,7 @@ it. What differs for the owner:
 - It listens on IPv4 only. `gluur_listen` in `/etc/conf.d/gluur` changes that; read
   the warning there.
 - Without a USB number (`usb-id`, or `gluur_usb_id` in `/etc/conf.d/gluur`) there is no keyboard, mouse and drive.
-- `[wifi]` is stored, but Wi-Fi is not supported yet.
+- It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The display stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 
@@ -197,7 +229,9 @@ crash is not in the log.
 
     tests/inspect.sh IMAGE                    # what is in it, with other tools
     tests/refuse.sh INPUTS                    # wrong inputs
+    tests/start.py IMAGE KERNEL WORK          # one start with a simulated Wi-Fi radio, a few minutes
     tests/qemu.py IMAGE KEY KERNEL WORK       # starts it, see the file
+    tests/picokvm.sh INPUTS                   # all of this for the PicoKVM
 
 `inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 2,
 4, 8 and 64 GB, cuts the power at chosen sectors, takes about two hours and
@@ -209,4 +243,7 @@ settings are imported by `tests/standin-gluur`, a small script that is only for
 tests, or by the real program if `PROGRAM` names one. An image with the Rust
 server is tested with that server, but its video part finds no hardware there.
 
-License: GPL-3.0, see `LICENSE`.
+## Licence
+
+GPL-3.0, see `LICENSE`. The files in `firmware/` are not covered by it; see
+[`firmware/README.md`](firmware/README.md).

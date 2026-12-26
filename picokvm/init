@@ -1,0 +1,53 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-3.0-only
+# The whole system of the test card: starts everything it finds, writes a report to the card, and runs the server.
+# Nothing is kept: users and settings are gone after a restart. No login over the network; a shell only at the serial line.
+/bin/busybox --install -s /bin
+export PATH=/bin HOME=/
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+mkdir -p /dev/pts /run /state; mount -t devpts devpts /dev/pts; mount -t tmpfs run /run; mount -t configfs none /sys/kernel/config
+mount -t debugfs none /sys/kernel/debug 2>/dev/null
+echo "== Gluur test card $(cat /version) starts" >/dev/kmsg
+hostname gluur-picokvm; ip link set lo up
+depmod 2>/dev/null
+# Drivers that load on demand make new devices, so a few rounds.
+for n in 1 2 3 4; do find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs -r modprobe -a 2>/dev/null; sleep 1; done
+modprobe libcomposite 2>/dev/null
+
+# The first partition of the card. Never the eMMC: only a file system with our mark.
+find_card() { for d in /dev/mmcblk*p1 /dev/loop0; do [ -b "$d" ] && mount -t vfat -o ro "$d" /card 2>/dev/null && { [ -e /card/gluur-test-card ] && card=$d && umount /card && return; umount /card; }; done; false; }
+# Only `tests/picokvm.sh` adds this file: a virtual machine has no card.
+[ ! -f /test-disk ] || losetup /dev/loop0 /test-disk
+mkdir -p /card; card=; n=0; until find_card || [ $n = 10 ]; do sleep 1; n=$((n + 1)); done
+echo "== the card is ${card:-not found}" >/dev/kmsg
+
+part() { echo; echo "=== $1"; shift; "$@" 2>&1; }
+files() { for f in "$@"; do [ -r "$f" ] && [ -f "$f" ] && echo "$f: $(tr '\0' ' ' <"$f" 2>/dev/null | head -c 300)"; done; }
+report() {
+    echo "Gluur test card $(cat /version), report after $(cut -d. -f1 /proc/uptime) seconds"
+    part model files /proc/device-tree/model /proc/device-tree/compatible
+    part versions uname -a; part memory free; part processor cat /proc/cpuinfo; part start cat /proc/cmdline
+    part devices ls -l /dev; part modules lsmod; part storage cat /proc/partitions
+    part "voltages and rates" files /sys/class/regulator/*/name /sys/class/regulator/*/microvolts /sys/devices/system/cpu/cpu0/cpufreq/scaling_*_freq /sys/class/thermal/*/temp
+    part clocks cat /sys/kernel/debug/clk/clk_summary
+    part network ip addr; part route ip route
+    part video files /sys/class/video4linux/*/name /sys/bus/media/devices/*/model
+    part USB files /sys/class/udc/*/state /sys/class/udc/*/maximum_speed
+    part "waiting for a driver" cat /sys/kernel/debug/devices_deferred
+    part interrupts cat /proc/interrupts
+    [ -f /run/video.txt ] && part "test of the HDMI input" cat /run/video.txt
+    part server cat /run/server.txt
+    part "log of the kernel" dmesg
+}
+save() { report >/run/report.txt; [ -n "$card" ] && mount -t vfat -o rw,sync "$card" /card && cp /run/report.txt "/card/report-$1.txt"; sync; umount /card 2>/dev/null; echo "== report $1 written" >/dev/kmsg; }
+
+(setsid cttyhack sh </dev/ttyS2 >/dev/ttyS2 2>&1) &
+save 1
+udhcpc -b -i eth0 -x hostname:gluur-picokvm -s /etc/udhcpc >/run/dhcp.txt 2>&1
+ntpd -n -p pool.ntp.org >/dev/null 2>&1 &
+/gluur test-video 10 --board jetkvm --state /run/try >/run/video.txt 2>&1
+save 2
+/gluur run --board jetkvm --state /state --listen "[::]:443" $([ ! -s /usb-id ] || echo --usb-id "$(cat /usb-id)") >/run/server.txt 2>&1 &
+sleep 30; save 3
+sleep 300; save 4
+while :; do sleep 3600; done
