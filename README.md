@@ -155,9 +155,12 @@ and writes `result.txt`, which nobody has to read. With a `hostname` the address
 `https://HOSTNAME.local` in place of `gluur.local`. The texts come from `card/`; the
 example is that of the server's repository.
 
-If there is a mistake in the files, nothing is imported, `[admin]` neither. The
-device then starts as without settings, **so the page is open to the first person.**
-Make the administrator there.
+If there is a mistake in the files, nothing is imported, and `result.txt` names the
+file and the line. As long as there is no administrator, a mistake in `gluur.toml`,
+or a wrong name such as `gluur.toml.txt`, also closes the page: **nobody can make the
+first administrator until the file is corrected or removed** and the device has
+started again. The same happens if the partition `GLUUR` is damaged and cannot be
+mounted; then write the image again.
 
 Only the Rust server can import them. **In an image with the Go server** the files
 stay as they are, and `result.txt` says so. There SSH can only be switched on by a
@@ -197,7 +200,7 @@ crash is not in the log.
     tests/qemu.py IMAGE KEY KERNEL WORK       # starts it, see the file
 
 `inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 2,
-4, 8 and 64 GB, cuts the power at chosen sectors, takes about 45 minutes and
+4, 8 and 64 GB, cuts the power at chosen sectors, takes about two hours and
 2 GB of room. It uses the image's
 root file system and the ramdisk's own `init`, but a generic kernel, and an SD
 card at the same device name. It proves nothing about the boot ROM, U-Boot, our

@@ -38,6 +38,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
@@ -476,8 +477,8 @@ class Browser:
         self.tls.check_hostname = False
         self.tls.verify_mode = ssl.CERT_NONE
 
-    def ask(self, method, path, body=None):
-        c = http.client.HTTPSConnection("127.0.0.1", self.port, timeout=60, context=self.tls)
+    def ask(self, method, path, body=None, timeout=60):
+        c = http.client.HTTPSConnection("127.0.0.1", self.port, timeout=timeout, context=self.tls)
         host = "127.0.0.1:%d" % self.port
         c.request(method, path, json.dumps(body) if body is not None else None,
                   {"Origin": "https://" + host, "Content-Type": "application/json", "Cookie": self.cookie})
@@ -504,6 +505,42 @@ def first_visitor(m, name="stranger", password="Another-word-2"):
 
 def needs_setup(m):
     return json.loads(Browser(m).ask("GET", "/api/state")[1])["setup"]
+
+
+def closed(m):
+    """Why nobody can make the first administrator, or None."""
+    return json.loads(Browser(m).ask("GET", "/api/state")[1])["card"]
+
+
+class Stranger(threading.Thread):
+    """Tries to become the first administrator all the time, from before the server is there."""
+
+    def __init__(self, m):
+        super().__init__(daemon=True)
+        self.m, self.ended, self.refused, self.success = m, False, 0, None
+        self.start()
+
+    def run(self):
+        while not self.ended and not self.success:
+            try:
+                # Before the server is there, QEMU takes the connection and nobody answers.
+                state = json.loads(Browser(self.m).ask("GET", "/api/state", timeout=2)[1])
+                status, text = first_visitor(self.m)
+                if status < 300 or state["setup"] and not state["card"]:
+                    self.success = "%s, %d %s" % (state, status, text)
+                elif status < 500:
+                    self.refused += 1
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+            time.sleep(0.2)
+
+    def stop(self, name):
+        time.sleep(5)
+        self.ended = True
+        self.join(90)
+        if self.is_alive() or self.success or not self.refused:
+            fail("%s: a stranger became administrator, or never reached the server: %s, refused %d times" % (name, self.success, self.refused))
+        return self.refused
 
 
 def check_imported(m, name):
@@ -910,6 +947,10 @@ for what, at, data in ("first sector", 0, bytes(512)), ("tables and folder", 204
     m.wait()
     f = fact(m)
     check_data(f, "damaged: " + what, (4 * GB // 512 - SYSTEM_END) >> 11)
+    if RUST:
+        log_in(m, "damaged: " + what)
+        if closed(m) or first_visitor(m)[0] < 300:
+            fail("damaged, %s: with an administrator this changes nothing" % what)
     print("    damaged, %s: %s" % (what, f["settings"]))
     m.off()
 if RUST:
@@ -985,7 +1026,6 @@ if RUST:
                                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout:
         print("    note: no USB number in this image")
     disk = card("first", 4 * GB)  # without settings
-    spare = os.path.join(work, "spare")
     m = Machine(disk, "first")
     m.wait()
     check_data(fact(m), "without settings", room4)
@@ -996,7 +1036,6 @@ if RUST:
         fail("links or IPv6: %s" % said)
     print("    " + ", ".join(s for s in said[1:] if s))
     m.off()
-    subprocess.run(["cp", "--sparse=always", disk, spare], check=True)
     m = Machine(disk, "first-second")  # it still asks after another start
     m.wait()
     m.run("sed -i 's/^gluur_listen=.*/gluur_listen=[::]:443/' /etc/conf.d/gluur; rc-service gluur restart > /dev/null 2>&1; sleep 10")
@@ -1015,26 +1054,196 @@ if RUST:
     os.remove(disk)
     ok("without [admin]: the first visitor becomes administrator, the second does not, also after a start; IPv4 only, IPv6 by a setting")
 
-    # A mistake in gluur.toml: nothing is imported, so the page is open, as the texts say. [admin] without a mistake closes it.
+    # --- a mistake on the card must not leave the device to the first visitor
     admin = b'[admin]\nname = "owner"\npassword = "%s"\n' % SECRET.encode()
-    put(spare, "gluur.toml", admin + b"[device]\nhostnam = 1\n")
-    m = Machine(spare, "admin-mistake")
-    m.wait()
-    is_open = needs_setup(m)
-    m.off()
-    print("    a mistake beside [admin]: the page is %s; result.txt: %s" % (
-        "open to the first visitor" if is_open else "closed", " ".join(get(spare, "result.txt").decode(errors="replace").split())))
-    if not is_open or "gluur.toml" not in on_card(spare):
-        fail("a mistake beside [admin]: not as the texts say")
-    put(spare, "gluur.toml", admin)
-    m = Machine(spare, "admin")
-    m.wait()
-    only_the_owner(m, "[admin]")
-    m.off()
-    if b"Open https://gluur.local/" not in get(spare, "result.txt") or "gluur.toml" in on_card(spare) or SECRET.encode() in get(spare, "result.txt"):
-        fail("[admin]: on the card: %s" % on_card(spare))
-    os.remove(spare)
-    ok("[admin]: no visitor becomes administrator")
+    mistake = admin + b"[device]\nhostnam = 1\n"
+
+    def start_closed(disk, name, why):
+        """Starts, and a stranger tries all the time. Nobody gets in."""
+        m = Machine(disk, name)
+        s = Stranger(m)
+        m.wait()
+        if not needs_setup(m) or closed(m) != why or first_visitor(m, "owner", SECRET)[0] < 300:
+            fail("%s: the setup is not closed because of %s: %s" % (name, why, Browser(m).ask("GET", "/api/state")))
+        check_data(fact(m), name, room4)
+        tries = s.stop(name)
+        m.off()
+        return tries
+
+    def start_owned(disk, name):
+        """Starts with an administrator, or gets one from the card. A stranger tries all the time."""
+        m = Machine(disk, name)
+        s = Stranger(m)
+        m.wait()
+        only_the_owner(m, name)
+        tries = s.stop(name)
+        m.off()
+        return tries
+
+    def start_open(disk, name):
+        """Starts, and the first visitor can become administrator."""
+        m = Machine(disk, name)
+        m.wait()
+        if closed(m):
+            fail("%s: the setup is closed: %s" % (name, closed(m)))
+        visitor_becomes_owner(m, name)
+        m.off()
+
+    def result(disk, *words, no=()):
+        text = get(disk, "result.txt").decode(errors="replace")
+        if [w for w in words if w not in text] or [w for w in no if w in text] or SECRET in text:
+            fail("result.txt: %r" % text)
+
+    disk = card("mistake", 4 * GB)
+    put(disk, "gluur.toml", mistake)
+    tries = start_closed(disk, "mistake", "mistake")
+    result(disk, "line 5", "nobody can set up", no=["Open https"])
+    tries += start_closed(disk, "mistake-again", "mistake")
+    result(disk, "line 5", "nobody can set up", no=["Open https"])
+    if get(disk, "gluur.toml") != mistake:
+        fail("the file with the mistake was changed")
+    after_mistake = os.path.join(work, "after")
+    subprocess.run(["cp", "--sparse=always", disk, after_mistake], check=True)
+    # The partition cannot be mounted any more: still closed. This is no removed file.
+    with open(disk, "r+b") as f:
+        f.seek(CONFIG * 512)
+        sector = f.read(512)
+        f.seek(CONFIG * 512)
+        f.write(bytes(512))
+    tries += start_closed(disk, "mistake-unreadable", "unreadable")
+    # The partition is not there at all: nobody knows more than before.
+    with open(disk, "r+b") as f:
+        f.seek(CONFIG * 512)
+        f.write(sector)
+        f.seek(446 + 32)
+        entry3 = f.read(16)
+        f.seek(446 + 32)
+        f.write(bytes(16))
+    tries += start_closed(disk, "mistake-missing", "unreadable")
+    with open(disk, "r+b") as f:
+        f.seek(446 + 32)
+        f.write(entry3)
+    put(disk, "gluur.toml", admin)  # corrected
+    tries += start_owned(disk, "mistake-corrected")
+    result(disk, "in use now", "Open https://gluur.local/")
+    if "gluur.toml" in on_card(disk):
+        fail("[admin]: on the card: %s" % on_card(disk))
+    # With an administrator a mistake changes nothing
+    put(disk, "gluur.toml", mistake)
+    tries += start_owned(disk, "mistake-later")
+    file_systems(disk)
+    os.remove(disk)
+    subprocess.run(["cp", "--sparse=always", after_mistake, disk], check=True)
+    subprocess.run(["mdel", "-i", fat(disk), "::gluur.toml"], check=True)
+    start_open(disk, "mistake-removed")
+    result(disk, "Open https://gluur.local/", no=["wrong", "nobody can set up"])
+    os.remove(disk)
+    ok("a mistake in gluur.toml: closed also after a start and with a damaged or missing partition; a correct file makes the administrator; without the file the first visitor can. A stranger was refused %d times" % tries)
+
+    # A fresh card with a partition that cannot be mounted, and one that is good again
+    disk = card("unreadable", 4 * GB)
+    with open(disk, "r+b") as f:
+        f.seek(CONFIG * 512)
+        sector = f.read(512)
+        f.seek(CONFIG * 512)
+        f.write(bytes(512))
+    start_closed(disk, "unreadable", "unreadable")
+    with open(disk, "r+b") as f:
+        f.seek(CONFIG * 512)
+        f.write(sector)
+    start_open(disk, "unreadable-good")
+    os.remove(disk)
+    # The program crashes and cannot say what is in the file
+    disk = card("crash", 4 * GB)
+    put(disk, "gluur.toml", admin)
+    edit(disk, "/usr/bin/crash", lambda old: b"""#!/bin/sh
+case "$*" in "import-config --from "*) kill -9 $$ ;; esac
+exec /usr/bin/gluur "$@"
+""", "0100755")
+    # gluur-config reads its own copy of the settings; "server-run" goes on with the program itself.
+    edit(disk, "/usr/lib/gluur/config", lambda text: text.replace(b"\nOUT=$gluur_state/system\n", b"\nOUT=$gluur_state/system\ngluur_program=/usr/bin/crash\n"), "0100755")
+    start_closed(disk, "crash", "unreadable")
+    os.remove(disk)
+    # A wrong name, as Windows makes it. It closes the setup until it is right, or gone.
+    disk, copy = card("name", 4 * GB), os.path.join(work, "copy")
+    put(disk, "gluur.toml.txt", windows(admin))
+    start_closed(disk, "name", "name")
+    result(disk, "gluur.toml.txt", no=["Open https"])
+    start_closed(disk, "name-again", "name")
+    subprocess.run(["cp", "--sparse=always", disk, copy], check=True)
+    subprocess.run(["mren", "-i", fat(disk), "::gluur.toml.txt", "::gluur.toml"], check=True)
+    start_owned(disk, "name-right")
+    result(disk, "in use now", "Open https://gluur.local/")
+    os.remove(disk)
+    subprocess.run(["mdel", "-i", fat(copy), "::gluur.toml.txt"], check=True)
+    # The example with another end, and nothing filled in, is no mistake.
+    put(copy, "gluur.toml.example.txt", get(copy, "gluur.toml.example"))
+    start_open(copy, "name-gone")
+    result(copy, "Open https://gluur.local/", no=["wrong", "gluur.toml.txt"])
+    os.remove(copy)
+    ok("closed: a partition that cannot be mounted, until it is good; a program that crashes; gluur.toml.txt, until it has the right name or is gone")
+
+    # Power cuts around the import. After each one the card starts again, while a stranger tries all the time.
+    log = os.path.join(work, "writes")
+    rolling = os.path.join(work, "rolling")
+
+    def cut_import(what, before, start, check, few):
+        """before: the card. start: with it, logged. check: a start of a card that got only the first writes."""
+        open(log, "wb").close()
+        subprocess.run(["cp", "--sparse=always", before, rolling], check=True)
+        m = Machine(before, what + "-logged", log)
+        s = Stranger(m)
+        m.wait()
+        start(m)
+        s.stop(what + ", logged")
+        m.off()
+        os.remove(before)
+        # From the first write to the card, or to the state of the server, until the last one to the card and what follows at
+        # once. Much later the same blocks are written again for other reasons.
+        flow = [(sector, data) for sector, data in writes() if data]
+        marks = [i for i, (sector, data) in enumerate(flow, 1) if CONFIG <= sector < SYSTEM or
+                 re.search(rb"setup-closed|auth\.toml|auth\.import|\[\[user", data)]
+        last = max(i for i, (sector, _) in enumerate(flow, 1) if CONFIG <= sector < SYSTEM) + 150
+        marks = [i for i in marks if i <= last]
+        first, last = max(0, marks[0] - 3), min(len(flow), last)
+        dice = random.Random(5)
+        cuts = set(dice.sample(range(first, last + 1), min(few, last + 1 - first))) | {first, last}
+        near = [i + d for i in marks for d in (-1, 0)]
+        cuts |= set(dice.sample(near, min(few, len(near))))
+        del flow
+        print("    %s: the import is in the writes %d to %d; %d of them to the card or with a user; %d cuts" % (what, first, last, len(marks), len(cuts)), flush=True)
+        stream, done, seen, one = (w for w in writes() if w[1]), 0, {}, os.path.join(work, "cut")
+        with open(rolling, "r+b", buffering=0) as target:
+            for cut in sorted(cuts):
+                while done < cut:
+                    sector, data = next(stream)
+                    target.seek(sector * 512)
+                    target.write(data)
+                    done += 1
+                subprocess.run(["cp", "--sparse=always", rolling, one], check=True)
+                left = ", ".join(sorted(on_card(one) & {"gluur.toml", "gluur.toml.old"})) or "no file"
+                seen[left] = seen.get(left, 0) + 1
+                check(one, "%s-cut%d" % (what, cut))
+                file_systems(one, fat=False)
+                os.remove(one)
+        os.remove(rolling)
+        os.remove(log)
+        print("    %s: on the card after the cut: %s" % (what, seen), flush=True)
+        return len(cuts)
+
+    few = int(os.environ.get("IMPORT_CUTS", "8"))
+    # The first start with a mistake: closed, before and after the note about it is written.
+    disk = card("cuts", 4 * GB)
+    put(disk, "gluur.toml", mistake)
+    total = cut_import("mistake", disk, lambda m: None, lambda d, n: start_closed(d, n, "mistake"), few)
+    # The first start with a correct file.
+    disk = card("cuts", 4 * GB)
+    put(disk, "gluur.toml", admin)
+    total += cut_import("admin", disk, lambda m: only_the_owner(m, "admin, logged"), start_owned, few)
+    # The correct file after a mistake: the note goes away, but only when there is an administrator.
+    put(after_mistake, "gluur.toml", admin)
+    total += cut_import("corrected", after_mistake, lambda m: only_the_owner(m, "corrected, logged"), start_owned, few)
+    ok("power cut at %d places around the import, with a mistake, without, and corrected: no stranger became administrator" % total)
 
     # Power cuts while the first visitor becomes administrator
     log = os.path.join(work, "writes")

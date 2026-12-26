@@ -16,6 +16,9 @@ If you have more than one device, the next ones are gluur-2.local, gluur-3.local
 and so on. If no such name works, look in the list of devices of your router for
 gluur- with four digits or letters, and open https:// with that address.
 
+If the page says that the settings on the card did not work, see "For advanced
+users" below. If you never put settings there, write the image to the card again.
+
 If the page wants a login that you never made, you see another device, or somebody
 else was faster. In the second case write the image to the card again.
 
@@ -39,9 +42,10 @@ With [admin] in gluur.toml there is an administrator from the first start, and
 nobody else can become the first one. Use it if others can reach the device
 before you.
 
-If anything in the files is wrong, NOTHING is imported, [admin] neither. The device
-then starts as without settings, so open the page at once and make the
-administrator there. result.txt on this drive says which line is wrong.
+If anything in the files is wrong, NOTHING is imported. As long as there is no
+administrator, a mistake in gluur.toml also closes the page for everybody, so
+that nobody else can take the device. result.txt on this drive says which line is
+wrong. Correct gluur.toml or remove it, and start the device again.
 
 With a hostname of your own the address is https://HOSTNAME.local, and not
 gluur.local.
@@ -58,8 +62,9 @@ Files
 Every file is optional and can have at most 64 KB. A setting that is not there
 stays as it is. After the import all these files are gone from this drive.
 
-Windows hides the ends of file names. If result.txt speaks of gluur.toml.txt,
-let the Explorer show file name extensions and remove the .txt.
+Windows hides the ends of file names, so a file that looks like gluur.toml can be
+gluur.toml.txt. That counts as a mistake. Let the Explorer show file name
+extensions and remove the .txt.
 
 Lost your password?
 -------------------
@@ -85,7 +90,7 @@ What you should know about safety
 - The files are overwritten and removed after they were imported. Flash
   memory may still keep old copies. Do not use a password here that you use
   elsewhere, and destroy a card that you no longer need.
-- If result.txt says that nothing was imported, your files are still here, with
+- If result.txt says that nothing was changed, your files are still here, with
   the passwords in them.
 
 This drive is only 16 MB. Files for the virtual drive do not belong here. Leave
