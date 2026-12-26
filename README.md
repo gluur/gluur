@@ -18,7 +18,8 @@ with the same version of e2fsprogs.
 | `boot.sd` | kernel, device tree and ramdisk |
 | `modules/RELEASE/` | modules of that kernel, as in `/lib/modules` |
 | `gluur-alpine-*.tar.gz` | the system, from the `alpine` repository; exactly one |
-| `server/NanoKVM-Server`, `server/web/` | the server and its web page |
+| `server/NanoKVM-Server`, `server/web/` | the Go server and its web page, or: |
+| `server/gluur` | the Rust server, in place of those two |
 | `coda980.bin` | firmware of the video encoder |
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`, such as `monet.bin` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
@@ -44,10 +45,14 @@ those keys in.** The builder prints them. Do not publish such an image.
 | Partition | Start | Size | Contents |
 |---|---|---|---|
 | 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `boot.sd`, `ver`, `manifest.txt`, flags |
-| 2, ext4 | 32 MB | 2 GB | the system; the file system in the image has 256 MB |
-| 3, ext4 `GLUUR-DATA` | 2080 MB | the rest of the card | `/data`: images for the virtual drive. Not in the image, the first start makes it |
+| 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see "Settings on the card" |
+| 2, ext4 | 48 MB | 2032 MB | the system; the file system in the image has 256 MB |
+| 4, ext4 `GLUUR-DATA` | 2080 MB | the rest of the card | `/data`: images for the virtual drive. Not in the image, the first start makes it |
 
-The system uses 70 MB now, and 16 MB more for its journal. 2 GB leaves room for
+Partition 3 lies before partition 2, so that the image stays small. The number of
+partition 2 has to stay, because the ramdisk looks for it.
+
+The system uses 70 MB now, and 16 MB more for its journal. The 2 GB leave room for
 years of packages, for the server's versions and for its settings. It never
 grows beyond that, so images cannot fill the system.
 
@@ -67,14 +72,18 @@ stock partition has 16 MB; that the boot ROM accepts 32 MB is **not tested**.
 U-Boot passes `root=/dev/mmcblk0p2`, but the ramdisk does not read it: it mounts
 `/dev/mmcblk0p2` by name, after `e2fsck` if the first try fails. It grows
 nothing. The service `gluur-fs` grows the file system to the size of partition 2
-at the first start, and `gluur-data` makes partition 3. Both go on after a power
+at the first start, and `gluur-data` makes partition 4. Both go on after a power
 cut. The `alpine` repository describes them.
 
 ## Writing the card
 
-**This erases the system and its settings.** Keep the old card, or a copy of it,
-to go back. The data partition of an earlier image with this layout comes back
-with its files at the first start. To give a card away, erase all of it. Data of
+**This erases the system, its settings and the files on the settings partition.** Keep the old card, or a copy of it,
+to go back. The data partition of an earlier image comes back
+with its files at the first start. This is also true for a card with the older
+layout, which had the data on partition 3 and no settings partition: the data
+starts at the same place, 2080 MB. If only the system on such a card is
+replaced and not the partition table, `/data` stays off, nothing is changed, and
+the start log says so. To give a card away, erase all of it. Data of
 other systems, such as the stock one, is overwritten.
 
 On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
@@ -85,13 +94,47 @@ On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
     sudo dd if=gluur.img of=/dev/rdiskN bs=4m
     sync
 
-Take the card out and put it in again. The volume `boot` appears. Then:
+Take the card out and put it in again. The volumes `GLUUR` and `boot` appear. Put
+your settings on `GLUUR` (next section), and then:
 
-    cp ~/.ssh/id_ed25519.pub /Volumes/boot/authorized_keys    # if not in the image
     touch /Volumes/boot/no-hw-pins                            # if not in the image
     diskutil eject /dev/diskN
 
+## Settings on the card
+
+`GLUUR` holds `README.txt` and `gluur.toml.example`, which explain every setting:
+first administrator, SSH, hostname, network, Wi-Fi, certificate. Copy the example
+to `gluur.toml`, fill in what you need, and add `authorized_keys`, `tls.crt` and
+`tls.key` if you want. The device imports them at the next start, removes them
+and writes `result.txt`. The texts come from `card/`; the example is that of the
+server's repository.
+
+Only the Rust server can import them. **In an image with the Go server** the files
+stay as they are, and `result.txt` says so. There SSH can only be switched on by a
+key in the image, by `authorized_keys` on `boot`, or on the web page:
+
+    cp ~/.ssh/id_ed25519.pub /Volumes/boot/authorized_keys
+
+SSH accepts keys only. It is off without a key on `boot`, unless it was switched
+on.
+
+## The Rust server
+
+With `server/gluur` in the inputs, the image starts that server. It defines the USB
+device and manages the network; the `alpine` repository describes what is around
+it. What differs for the owner:
+
+- The page is at `https://ADDRESS`. Without your own certificate the browser warns.
+- Put `[admin]` in `gluur.toml` before the first start. Otherwise the first login
+  needs a code, which only `logread` shows, over SSH.
+- Without `gluur_usb_id` in `/etc/conf.d/gluur` there is no keyboard, mouse and drive.
+- `[wifi]` is stored, but works only in an image with the flag `wifi`.
+- The display stays dark.
+- If the server does not start, Ethernet comes up with DHCP after about a minute.
+
 ## First start
+
+These steps are for the Go server; 1, 2, 4 and 6 are the same for the Rust server.
 
 1. Connect Ethernet with DHCP. Do not hold the button on the board while the
    power comes on, and do not make a file named `rec`: with either, the ramdisk
@@ -99,7 +142,7 @@ Take the card out and put it in again. The volume `boot` appears. Then:
 2. Switch on and wait three minutes. A PCIe card restarts once by itself, when
    it has found out what board it is.
 3. The display shows the address. Without a display, look in the DHCP server.
-4. `ssh root@ADDRESS`. Compare the host key with the one in `/etc/ssh` if you
+4. If SSH is on: `ssh root@ADDRESS`. Compare the host key with the one in `/etc/ssh` if you
    can; it is made at the first start and differs for each device.
 5. **Set a login on the web page at once.** Until then the server accepts its
    built-in one, `admin` with password `admin`. Keep the device on a trusted
@@ -122,10 +165,13 @@ crash is not in the log.
     tests/qemu.py IMAGE KEY KERNEL WORK       # starts it, see the file
 
 `inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 2,
-4, 8 and 64 GB, cuts the power at chosen sectors, takes about half an hour and
-3 GB of room. It uses the image's
+4, 8 and 64 GB, cuts the power at chosen sectors, takes about 45 minutes and
+2 GB of room. It uses the image's
 root file system and the ramdisk's own `init`, but a generic kernel, and an SD
 card at the same device name. It proves nothing about the boot ROM, U-Boot, our
-kernel and its modules, the GPIO pins, video, the display, USB or Wi-Fi.
+kernel and its modules, the GPIO pins, video, the display, USB or Wi-Fi. The
+settings are imported by `tests/standin-gluur`, a small script that is only for
+tests, or by the real program if `PROGRAM` names one. An image with the Rust
+server is tested with that server, but its video part finds no hardware there.
 
 License: GPL-3.0, see `LICENSE`.

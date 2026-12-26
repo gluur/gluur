@@ -19,10 +19,13 @@ import fit  # noqa: E402
 
 SECTOR = 512
 P1_START = 1  # as on the stock card
-P2_START = 65536  # 32 MB
-P2_SIZE = 2 << 30  # the partition; it never changes on the card
+P3_START = 65536  # 32 MB. Between the two others, so that the image stays small
+P3_SIZE = 16 << 20
+P2_START = P3_START + P3_SIZE // SECTOR
+P2_END = 2080 << 20  # it never changes on the card; the data partition follows
 P2_FILLED = 256 << 20  # the file system in the image; the first start grows it
 FIP_MAX = 1 << 20
+CARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "card")
 FLAGS = {
     "no-hw-pins": "leaves GPIO 503, 505 and 451 alone",
     "wifi": "switches Wi-Fi on",
@@ -142,6 +145,25 @@ def root_entries(data):
     return out, newest
 
 
+def use_rust_server(root, add, program):
+    """The program gluur in place of the Go server. It defines the USB device and manages the network."""
+    add("/usr/bin/gluur", program, 0o755)
+    path = "/etc/conf.d/gluur"
+    settings = root[path][1].decode()
+    for old, new in ("gluur_server=go", "gluur_server=rust"), ("usb_by_server=no", "usb_by_server=yes"):
+        if settings.count("\n%s\n" % old) != 1:
+            fail("the archive is too old for the Rust server: no %s in %s" % (old, path))
+        settings = settings.replace("\n%s\n" % old, "\n%s\n" % new)
+    root[path] = root[path][0], settings.encode()
+    link = stat.S_IFLNK | 0o777
+    root["/etc/resolv.conf"] = link, b"/run/gluur-net/resolv.conf"
+    # The server gives its programs no PATH, and then /sbin is not searched.
+    for name in "ip", "udhcpc", "wpa_supplicant":
+        if "/sbin/" + name not in root:
+            fail("not in the archive: /sbin/" + name)
+        root.setdefault("/usr/bin/" + name, (link, b"/sbin/" + name.encode()))
+
+
 def chs(sector):
     head, rest = sector // 63 % 255, sector % 63
     cylinder = min(sector // (63 * 255), 1023)
@@ -220,15 +242,23 @@ def main():
     for name, data in inputs.tree("firmware").items():
         add("/lib/firmware/" + name, data)
 
-    server = inputs.file("server/NanoKVM-Server")
+    rust = inputs.has("server/gluur")
+    if rust and inputs.has("server/NanoKVM-Server"):
+        fail("server/gluur and server/NanoKVM-Server: keep one")
+    program = "server/gluur" if rust else "server/NanoKVM-Server"
+    server = inputs.file(program)
     if not is_riscv(server):
-        fail("server/NanoKVM-Server is not a riscv64 program")
-    add("/kvmapp/server/NanoKVM-Server", server, 0o755)
-    web = inputs.tree("server/web")
-    if "index.html" not in web:
-        fail("missing in the inputs: server/web/index.html")
-    for name, data in web.items():
-        add("/kvmapp/server/web/" + name, data)
+        fail(program + " is not a riscv64 program")
+    if rust:
+        use_rust_server(root, add, server)
+        notes.append("Rust server")
+    else:
+        add("/kvmapp/server/NanoKVM-Server", server, 0o755)
+        web = inputs.tree("server/web")
+        if "index.html" not in web:
+            fail("missing in the inputs: server/web/index.html")
+        for name, data in web.items():
+            add("/kvmapp/server/web/" + name, data)
 
     # Nothing secret, and nothing that has to be different on each device
     for path in root:
@@ -262,7 +292,7 @@ def main():
     text += ["login key: " + k for k in described] or ["login key: none"]
     text += ["", "sha256 of the inputs:"] + ["%s  %s" % (v, k) for k, v in sorted(inputs.sums.items())]
     manifest = ("\n".join(text) + "\n").encode()
-    identity = hashlib.sha256(manifest + b"layout 2").digest()
+    identity = hashlib.sha256(manifest + b"layout 3").digest()
     version = "gluur-" + identity.hex()[:12]
     add("/etc/gluur-image", (version + "\n").encode())
     add("/usr/share/gluur/manifest.txt", manifest)
@@ -272,7 +302,11 @@ def main():
     if keys:
         first.append(("authorized_keys", keys))
     try:
-        p1, free = fat16.make(P2_START - P1_START, "boot", first)
+        p1, free = fat16.make(P3_START - P1_START, "boot", first)
+        # Lines end as Windows wants it; other editors do not mind.
+        p3, _ = fat16.make(P3_SIZE // SECTOR, "GLUUR", [
+            (name, read(os.path.join(CARD, name)).replace(b"\n", b"\r\n")) for name in ("README.txt", "gluur.toml.example")],
+            0x474c4346)
     except ValueError as e:
         fail(str(e))
     if free < len(boot) + (1 << 20):
@@ -285,8 +319,9 @@ def main():
         ext4.make(part, P2_FILLED, "rootfs", str(uuid.UUID(bytes=identity[:16], version=4)), time, root)
         mbr = bytearray(512)
         mbr[440:444] = identity[16:20]
-        mbr[446:462] = partition(True, 0x0c, P1_START, P2_START - P1_START)
-        mbr[462:478] = partition(False, 0x83, P2_START, P2_SIZE // SECTOR)
+        mbr[446:462] = partition(True, 0x0c, P1_START, P3_START - P1_START)
+        mbr[462:478] = partition(False, 0x83, P2_START, P2_END // SECTOR - P2_START)
+        mbr[478:494] = partition(False, 0x0e, P3_START, P3_SIZE // SECTOR)
         mbr[510:] = b"\x55\xaa"
         total = hashlib.sha256()
         with open(output, "wb") as out, open(part, "rb") as p2:
@@ -298,6 +333,7 @@ def main():
                     out.write(data)
             put(bytes(mbr))
             put(p1)
+            put(p3)
             while chunk := p2.read(1 << 20):
                 put(chunk)
             out.truncate(out.tell())
@@ -326,7 +362,7 @@ def main():
             print("  " + k)
         print("*" * 72)
     else:
-        print("no authorized_keys: nobody can log in over SSH until a key is on the first partition")
+        print("no authorized_keys: SSH is off until the configuration partition or the web page switches it on")
 
 
 main()

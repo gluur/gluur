@@ -14,13 +14,22 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 (cd "$(dirname "$image")" && sha256sum -c --quiet "$(basename "$image").sha256") || fail "checksum"
 
 sfdisk -d "$image" 2> /dev/null | sed -n 's/.*: start= *\([0-9]*\), size= *\([0-9]*\), type=\([0-9a-f]*\)\(.*\)/\1 \2 \3\4/p' > "$work/table"
-printf '1 65535 c, bootable\n65536 4194304 83\n' | diff - "$work/table" || fail "partition table"
+printf '1 65535 c, bootable\n98304 4161536 83\n65536 32768 e\n' | diff - "$work/table" || fail "partition table"
 dd if="$image" of="$work/p1" bs=512 skip=1 count=65535 status=none
-dd if="$image" of="$work/p2" bs=1M skip=32 conv=sparse status=none
-fsck.fat -n "$work/p1" > "$work/log" || fail "$(cat "$work/log")"
+dd if="$image" of="$work/p2" bs=1M skip=48 conv=sparse status=none
+dd if="$image" of="$work/p3" bs=1M skip=32 count=16 status=none
+for p in p1 p3; do fsck.fat -n "$work/$p" > "$work/log" || fail "$(cat "$work/log")"; done
 e2fsck -fn "$work/p2" > "$work/log" 2>&1 || fail "$(cat "$work/log")"
 ! dumpe2fs -h "$work/p2" 2> /dev/null | grep -E 'features.*orphan_file' || fail "a feature that kernel 5.10 does not know"
-echo "ok: checksum, partition table, both file systems"
+echo "ok: checksum, partition table, three file systems"
+
+[ "$(mlabel -s -i "$work/p3" ::)" = " Volume label is GLUUR      " ] || fail "name of the configuration partition: $(mlabel -s -i "$work/p3" ::)"
+[ "$(mdir -b -i "$work/p3" :: | LC_ALL=C sort | tr '\n' ' ')" = "::/README.txt ::/gluur.toml.example " ] || fail "files on the configuration partition"
+for f in README.txt gluur.toml.example; do
+	mcopy -i "$work/p3" "::$f" - | tr -d '\r' | cmp - "$(dirname "$0")/../card/$f" || fail "$f"
+done
+! mcopy -i "$work/p3" ::gluur.toml.example - | tr -d '\r' | grep -v '^#' | grep . || fail "the example has a setting that works"
+echo "ok: configuration partition: a text and an example, no settings"
 
 # fip.bin first and in one piece, as on the stock card
 fip=$(mshowfat -i "$work/p1" ::fip.bin)
@@ -46,9 +55,18 @@ walk / > "$work/list"
 mode() { grep -qE "^$1 0 0 [0-9]+ $2\$" "$work/list" || fail "mode of $2: $(grep " $2\$" "$work/list")"; }
 get() { debugfs -R "cat $1" "$work/p2" 2> /dev/null; }
 release=$(sed -n 's/^kernel: //p' "$work/manifest")
-mode 100755 /kvmapp/server/NanoKVM-Server
+if grep -q '  server/gluur$' "$work/manifest"; then
+	mode 100755 /usr/bin/gluur
+	for setting in gluur_server=rust usb_by_server=yes; do get /etc/conf.d/gluur | grep -qx $setting || fail "no $setting"; done
+	mode 120777 /etc/resolv.conf
+	debugfs -R "stat /etc/resolv.conf" "$work/p2" 2> /dev/null | grep -q '"/run/gluur-net/resolv.conf"' || fail "link /etc/resolv.conf"
+	! grep -E ' /kvmapp/server/.' "$work/list" || fail "two servers"
+else
+	mode 100755 /kvmapp/server/NanoKVM-Server
+	mode 100644 /kvmapp/server/web/index.html
+	for setting in gluur_server=go usb_by_server=no; do get /etc/conf.d/gluur | grep -qx $setting || fail "no $setting"; done
+fi
 mode 100755 /kvmapp/kvm_system/kvm_system
-mode 100644 /kvmapp/server/web/index.html
 mode 100644 /usr/share/fw_vcodec/coda980.bin
 mode 100644 "/lib/modules/$release/extra/soph_mipi_rx.ko"
 mode 100755 /etc/init.d/gluur
@@ -60,8 +78,10 @@ mode 120777 /sbin/init
 mode 120777 /etc/runlevels/default/gluur-bootlog
 mode 120777 /etc/runlevels/default/gluur-data
 mode 100755 /usr/lib/gluur/data
+mode 120777 /etc/runlevels/boot/gluur-config
+mode 100755 /usr/lib/gluur/config
 ! grep -E ' /(data|var/lib/gluur)/' "$work/list" || fail "the image has data or a note about it"
-sed -n 's/^\([0-9a-f]\{64\}\)  modules\/\(.*\)/\1 \/lib\/modules\/\2/p; s/^\([0-9a-f]\{64\}\)  server\/\(.*\)/\1 \/kvmapp\/server\/\2/p' "$work/manifest" > "$work/sums"
+sed -n 's/^\([0-9a-f]\{64\}\)  modules\/\(.*\)/\1 \/lib\/modules\/\2/p; s/^\([0-9a-f]\{64\}\)  server\/gluur$/\1 \/usr\/bin\/gluur/p; s/^\([0-9a-f]\{64\}\)  server\/\(.*\)/\1 \/kvmapp\/server\/\2/p' "$work/manifest" > "$work/sums"
 while read -r sum path; do
 	[ "$(get "$path" | sha256sum | cut -d ' ' -f 1)" = "$sum" ] || fail "not as in the manifest: $path"
 done < "$work/sums"

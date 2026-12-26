@@ -53,7 +53,7 @@ def _long(name, number):
     return out, short
 
 
-def make(sectors, label, files):
+def make(sectors, label, files, serial=0x474c5552):
     """files: list of (name, content), in this order. No directories."""
     if sectors > 0xffff:
         raise ValueError("larger than the 16-bit size that the stock card uses")
@@ -67,7 +67,7 @@ def make(sectors, label, files):
 
     boot = struct.pack("<3s8sHBHBHHBHHHII", b"\xeb\x3c\x90", b"mkfs.fat", SECTOR, PER_CLUSTER, RESERVED, 2,
                        ENTRIES, sectors, 0xf8, fat_sectors, 32, 2, 0, 0)
-    boot += struct.pack("<BBBI11s8s", 0x80, 0, 0x29, 0x474c5552, label.ljust(11).encode(), b"FAT16   ")
+    boot += struct.pack("<BBBI11s8s", 0x80, 0, 0x29, serial, label.ljust(11).encode(), b"FAT16   ")
     boot = boot.ljust(510, b"\0") + b"\x55\xaa"
 
     fat = [0xfff8, 0xffff]
@@ -90,7 +90,7 @@ def make(sectors, label, files):
             root += extra
         root += short + struct.pack("<BBBHHHHHHHI", 0x20, flags, 0, 0, DATE, DATE, 0, 0, DATE, first, len(content))
     if len(fat) > clusters + 2:
-        raise ValueError("the first partition is too small by %d KB" % ((len(fat) - clusters - 2) * 2))
+        raise ValueError("the partition '%s' is too small by %d KB" % (label, (len(fat) - clusters - 2) * 2))
     if len(root) > ENTRIES * 32:
         raise ValueError("too many files")
     table = struct.pack("<%dH" % len(fat), *fat).ljust(fat_sectors * SECTOR, b"\0")

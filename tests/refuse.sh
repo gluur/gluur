@@ -52,6 +52,8 @@ fresh; echo "no-such-flag" > "$work/in/flags"; refused "unknown flag"
 fresh; echo "hello" > "$work/in/authorized_keys"; refused "not a public key"
 fresh; ssh-keygen -q -t ed25519 -N '' -f "$work/k"; cp "$work/k" "$work/in/authorized_keys"; refused "PRIVATE key"
 fresh; cp "$work/in/fip.bin" "$work/in/server/NanoKVM-Server"; refused "not a riscv64 program"
+fresh; cp "$work/in/server/NanoKVM-Server" "$work/in/server/gluur"; refused "keep one"
+fresh; rm "$work/in/server/NanoKVM-Server"; cp "$work/in/fip.bin" "$work/in/server/gluur"; refused "server/gluur is not a riscv64 program"
 option=
 fresh; echo x > "$work/in/fip.bin"; refused "not a boot loader"
 echo "ok: $count wrong inputs are refused, each with its reason"
