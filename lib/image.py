@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import struct
+import subprocess
 import sys
 import tarfile
 import uuid
@@ -25,7 +26,8 @@ P2_START = P3_START + P3_SIZE // SECTOR
 P2_END = 2080 << 20  # it never changes on the card; the data partition follows
 P2_FILLED = 256 << 20  # the file system in the image; the first start grows it
 FIP_MAX = 1 << 20
-CARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "card")
+HERE = os.path.dirname(os.path.abspath(__file__))
+CARD = os.path.join(HERE, "..", "card")
 FLAGS = {
     "no-hw-pins": "leaves GPIO 503, 505 and 451 alone",
     "wifi": "switches Wi-Fi on",
@@ -176,13 +178,32 @@ def partition(active, kind, start, count):
     return struct.pack("<B3sB3sII", 0x80 if active else 0, chs(start), kind, chs(start + count - 1), start, count)
 
 
+def image_name(device):
+    """gluur-DEVICE-VERSION.img, with the version from the Git tag of this repository"""
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", device):
+        fail("DEVICE must be the slug of a device or family, such as sg2002")
+    try:
+        tag = subprocess.run(["git", "-C", HERE, "describe", "--tags", "--match", "v[0-9]*", "--dirty"],
+                             check=True, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        fail("no version: this repository has no Git tag such as v0.1.0")
+    if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?", tag):
+        fail("the Git tag %s is not a semantic version such as v0.1.0" % tag)
+    return "gluur-%s-%s.img" % (device, tag[1:])
+
+
 def main():
     args = sys.argv[1:]
     test = "--test" in args
     args = [a for a in args if a != "--test"]
-    if len(args) != 2 or args[0].startswith("-"):
-        sys.exit("usage: build-image.sh [--test] INPUTS OUTPUT.img")
-    inputs, output = Inputs(args[0]), args[1]
+    if any(a.startswith("-") for a in args) or not (len(args) == 2 or len(args) == 3 and not test):
+        sys.exit("usage: build-image.sh INPUTS DEVICE [FOLDER]\n       build-image.sh --test INPUTS OUTPUT.img")
+    if test:
+        output = args[1]
+    else:
+        output = os.path.join(args[2] if len(args) == 3 else os.path.join(HERE, "..", "out"), image_name(args[1]))
+        output = os.path.normpath(output)
+    inputs = Inputs(args[0])
     notes, warnings = [], []
 
     # What starts the board

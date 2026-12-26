@@ -3,10 +3,18 @@
 Puts the boot loader, kernel, Alpine system, server and firmware together into
 one image for the SD card of a KVM board with the SG2002 chip.
 
-    ./build-image.sh INPUTS out/gluur.img
+    ./build-image.sh INPUTS sg2002
 
-This writes `gluur.img`, `gluur.img.sha256` and `gluur.img.manifest.txt`. It
-needs Python 3.9 and e2fsprogs (`brew install e2fsprogs` on a Mac), no root
+This writes `out/gluur-sg2002-0.1.0.img`, and beside it the same name with
+`.sha256` and `.manifest.txt`. The name is `gluur-DEVICE-VERSION.img`:
+
+- `DEVICE` is the slug of a device or of a family of devices. `sg2002` is for all
+  boards with that chip.
+- `VERSION` comes from the semantic version tag in Git: `v0.1.0`, or
+  `v0.1.0-dev.3` before a release. Between tags, Git adds the number of commits
+  and the commit, and `-dirty` if there are changes that are not committed.
+
+It needs Python 3.9 and e2fsprogs (`brew install e2fsprogs` on a Mac), no root
 rights, and mounts nothing. The same inputs give the same image, byte for byte,
 with the same version of e2fsprogs.
 
@@ -94,10 +102,10 @@ other systems, such as the stock one, is overwritten.
 
 On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
 
-    shasum -a 256 -c gluur.img.sha256
+    shasum -a 256 -c gluur-sg2002-0.1.0.img.sha256
     diskutil list external                    # find the card by its size
     diskutil unmountDisk /dev/diskN
-    sudo dd if=gluur.img of=/dev/rdiskN bs=4m
+    sudo dd if=gluur-sg2002-0.1.0.img of=/dev/rdiskN bs=4m
     sync
 
 Take the card out and put it in again. The volumes `GLUUR` and `boot` appear. Put

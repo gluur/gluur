@@ -63,6 +63,13 @@ rust; echo 1209:0001 > "$work/in/usb-id"; echo "for tests" > "$work/in/private-i
 grep -q "PRIVATE IMAGE.*1209:0001" "$work/log" || fail "the builder does not say that the image is private"
 grep -q "^PRIVATE IMAGE" "$work/x.img.manifest.txt" || fail "the manifest does not say that the image is private"
 rm "$work"/x.img*
-option=
-fresh; echo x > "$work/in/fip.bin"; refused "not a boot loader"
+fresh; echo x > "$work/in/fip.bin"
+named() { # device, words of the message
+	if "$top/build-image.sh" "$work/in" "$1" "$work/out" > "$work/log" 2>&1; then fail "accepted, should say: $2"; fi
+	grep -qF "$2" "$work/log" || fail "should say \"$2\": $(cat "$work/log")"
+	[ -z "$(ls "$work/out" 2>/dev/null)" ] || fail "left an image: $2"
+	count=$((count + 1))
+}
+named sg2002 "not a boot loader"
+for device in SG2002 sg2002_x x.img -; do named "$device" "$([ "$device" = - ] && echo usage || echo "DEVICE must be the slug")"; done
 echo "ok: $count wrong inputs are refused, each with its reason"

@@ -1,7 +1,11 @@
 #!/bin/sh
 # Makes the SD card image of a Gluur device.
 #
-#   build-image.sh [--test] INPUTS OUTPUT.img
+#   build-image.sh INPUTS DEVICE [FOLDER]
+#   build-image.sh --test INPUTS OUTPUT.img
+#
+# The first form writes gluur-DEVICE-VERSION.img in FOLDER (default: out). The
+# version comes from the Git tag, such as v0.1.0.
 #
 # README.md says what INPUTS holds. --test takes stand-ins for the files that
 # cannot be here, and marks the image as one that does not start.
