@@ -7,7 +7,8 @@ A card for the first start of our own kernel and server on this board (RV1106, 3
 
     ./build-image.sh INPUTS picokvm
 
-This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`. It needs only Python 3.9.
+This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`. It needs only Python 3.9. The definition is in
+[`image.py`](image.py).
 
 ## Inputs
 
@@ -19,10 +20,11 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 | `modules/RELEASE/` | Modules of that kernel |
 | `busybox` | BusyBox for ARM, linked statically |
 | `server/gluur` | The Gluur server for ARM, linked statically |
-| `usb-id`, `private-image` | As for the other boards, see the main [README](../README.md#inputs) |
+| `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd` |
+| `private-image` | Optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 
 The boot loader and kernel will get their own repositories, `boot-rv1106` and `linux-rv1106`, when they have started on a board. The server is not public
-yet. The memory file of Rockchip is in [`firmware/rv1106`](../firmware/README.md).
+yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
 
 ## Layout
 
@@ -45,7 +47,8 @@ on the card first. So this card may start in both cases, but that is **not teste
 
 ## Tests
 
-    tests/picokvm.sh INPUTS                 # a good image, and wrong inputs
-    tests/picokvm.sh --start IMAGE QEMU     # kernel, system and server in a virtual machine
+The general tests are in the main [README](../../README.md#tests). Only for this image, from the top folder of the repository:
 
-The second one proves nothing about the memory file, the first stage, U-Boot or the hardware of the board.
+    images/picokvm/tests/start.py IMAGE     # kernel, system and server in a virtual machine
+
+It proves nothing about the memory file, the first stage, U-Boot or the hardware of the board.

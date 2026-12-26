@@ -96,3 +96,35 @@ def make(sectors, label, files, serial=0x474c5552):
     table = struct.pack("<%dH" % len(fat), *fat).ljust(fat_sectors * SECTOR, b"\0")
     out = boot.ljust(RESERVED * SECTOR, b"\0") + table * 2 + root.ljust(ENTRIES * 32, b"\0") + data
     return out.ljust(sectors * SECTOR, b"\0"), (clusters + 2 - len(fat)) * CLUSTER
+
+
+def read(data):
+    """Path -> content of the files in a FAT16 file system, also in folders. Short names, in lower case."""
+    reserved, copies, entries = struct.unpack_from("<HBH", data, 14)
+    size, cluster_size = struct.unpack_from("<H", data, 22)[0], data[13] * SECTOR
+    table = struct.unpack_from("<%dH" % (size * SECTOR // 2), data, reserved * SECTOR)
+    top = (reserved + copies * size) * SECTOR
+    first, out = top + entries * 32, {}
+
+    def chain(cluster):
+        found = b""
+        while 2 <= cluster < 0xfff0:
+            found += data[first + (cluster - 2) * cluster_size:][:cluster_size]
+            cluster = table[cluster]
+        return found
+
+    def folder(content, path):
+        for at in range(0, len(content), 32):
+            e = content[at:at + 32]
+            if not e[0]:
+                break
+            if e[0] in (0xe5, 0x2e) or e[11] & 8:
+                continue
+            name = path + (e[:8].decode("latin-1").strip() + "." + e[8:11].decode("latin-1").strip()).strip(".").lower()
+            cluster, length = struct.unpack_from("<HI", e, 26)
+            if e[11] & 16:
+                folder(chain(cluster), name + "/")
+            else:
+                out[name] = chain(cluster)[:length]
+    folder(data[top:first], "")
+    return out

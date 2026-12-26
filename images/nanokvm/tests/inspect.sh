@@ -1,7 +1,7 @@
 #!/bin/sh
 # Looks inside a finished image with other tools than those that made it.
 #
-#   tests/inspect.sh IMAGE
+#   images/nanokvm/tests/inspect.sh IMAGE
 #
 # Needs sfdisk, mtools, fsck.fat, e2fsprogs. Nothing is mounted.
 set -eu
@@ -58,7 +58,7 @@ release=$(sed -n 's/^kernel: //p' "$work/manifest")
 if grep -q '  server/gluur$' "$work/manifest"; then
 	mode 100755 /usr/bin/gluur
 	for setting in gluur_server=rust usb_by_server=yes; do get /etc/conf.d/gluur | grep -qx $setting || fail "no $setting"; done
-	get /etc/conf.d/gluur | grep -qx "gluur_usb_id=$(sed -n 's/^USB number: //p' "$work/manifest")" || fail "USB number"
+	get /etc/conf.d/gluur | grep -qx "gluur_usb_id=$(sed -n 's/^USB number: \([0-9a-f:]*\)$/\1/p' "$work/manifest" | grep : || :)" || fail "USB number"
 	mode 120777 /etc/resolv.conf
 	debugfs -R "stat /etc/resolv.conf" "$work/p2" 2> /dev/null | grep -q '"/run/gluur-net/resolv.conf"' || fail "link /etc/resolv.conf"
 	! grep -E ' /kvmapp/server/.' "$work/list" || fail "two servers"
@@ -96,4 +96,6 @@ sed -n 's/^flags: //p' "$work/manifest" | tr ' ' '\n' | grep -vx none >> "$work/
 if grep -q '  authorized_keys$' "$work/manifest"; then echo authorized_keys >> "$work/want"; fi
 mdir -b -i "$work/p1" :: | sed 's,^::/,,' | sort > "$work/have"
 sort "$work/want" | diff - "$work/have" || fail "files on the first partition"
+# WORDS, separated by spaces: names that may not be in the image
+for word in ${WORDS:-}; do ! grep -aqi -- "$word" "$image" || fail "the image has a word from WORDS in it"; done
 echo "ok: no keys, passwords or Wi-Fi settings; first partition: $(tr '\n' ' ' < "$work/have")"

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Starts an image in QEMU, from an emulated SD card, and looks at the result.
 
-    tests/qemu.py IMAGE KEY KERNEL WORK
+    images/nanokvm/tests/qemu.py IMAGE KEY KERNEL WORK
 
 The settings on the configuration partition are imported by standin-gluur, which
 only the test cards get. PROGRAM=FILE takes the real program of the server, for
@@ -41,7 +41,8 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib"))
+import cpio  # noqa: E402
 import fit  # noqa: E402
 
 os.environ["PATH"] += ":/usr/sbin:/sbin"
@@ -122,7 +123,7 @@ while [ ! -e /dev/mmcblk0p2 ] && [ $i -lt 30 ]; do /busybox sleep 1; i=$((i + 1)
 /busybox umount /dev
 exec /busybox sh /init.board
 """
-    init = fit.cpio(gzip.decompress(original))["init"]
+    init = cpio.read(gzip.decompress(original))["init"]
     with open(os.path.join(kernel, "bin/busybox.static"), "rb") as f:
         files.append(("busybox", 0o100755, f.read()))
     files += [("init", 0o100755, script.encode()), ("init.board", 0o100755, init)]

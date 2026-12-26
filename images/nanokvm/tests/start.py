@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""One start of a complete SG2002 image in QEMU, in a few minutes: system, web page, and Wi-Fi with a simulated radio.
+"""One start of a complete NanoKVM image in QEMU, in a few minutes: system, web page, and Wi-Fi with a simulated radio.
 
-    tests/start.py IMAGE KERNEL WORK
+    images/nanokvm/tests/start.py IMAGE KERNEL WORK
 
 KERNEL holds the unpacked packages linux-image and busybox-static of Debian for riscv64. QEMU=COMMAND names another program than
 qemu-system-riscv64, with its options. As in qemu.py, the kernel and drivers are not those of the board: this proves nothing about the
@@ -16,14 +16,14 @@ import re
 import shutil
 import socket
 import ssl
-import struct
 import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib"))
+import cpio  # noqa: E402
+import fat16  # noqa: E402
 import fit  # noqa: E402
-import rv1106  # noqa: E402
 
 image, kernel, work = map(os.path.abspath, sys.argv[1:4])
 MODULES = ("sdhci-pci", "mmc_block", "ext4", "vfat", "nls_cp437", "nls_ascii", "nls_utf8", "configfs", "virtio_pci", "virtio_net",
@@ -35,38 +35,10 @@ def fail(text):
 
 
 def fat_files(disk):
-    """Path -> content of the first partition (FAT16)."""
+    """Path -> content of the first partition"""
     with open(disk, "rb") as f:
         f.seek(512)
-        fat = f.read(65535 * 512)
-    reserved, copies, entries = struct.unpack_from("<HBH", fat, 14)
-    size, per = struct.unpack_from("<H", fat, 22)[0], fat[13] * 512
-    table = struct.unpack_from("<%dH" % (size * 256), fat, reserved * 512)
-    top = (reserved + copies * size) * 512
-    data_at, out = top + entries * 32, {}
-
-    def chain(cluster):
-        data = b""
-        while 2 <= cluster < 0xfff0:
-            data += fat[data_at + (cluster - 2) * per:][:per]
-            cluster = table[cluster]
-        return data
-
-    def folder(data, path):
-        for at in range(0, len(data), 32):
-            e = data[at:at + 32]
-            if not e[0]:
-                break
-            if e[0] in (0xe5, 0x2e) or e[11] & 8:
-                continue
-            name = path + (e[:8].decode("latin-1").strip() + "." + e[8:11].decode("latin-1").strip()).strip(".").lower()
-            cluster, length = struct.unpack_from("<HI", e, 26)
-            if e[11] & 16:
-                folder(chain(cluster), name + "/")
-            else:
-                out[name] = chain(cluster)[:length]
-    folder(fat[top:data_at], "")
-    return out
+        return fat16.read(f.read(65535 * 512))
 
 
 def ramdisk(boot):
@@ -101,8 +73,8 @@ exec /busybox sh /init.board
 """
     entries["busybox"] = 0o100755, open(os.path.join(kernel, "usr/bin/busybox"), "rb").read()
     entries["init"] = 0o100755, script.encode()
-    entries["init.board"] = 0o100755, fit.cpio(gzip.decompress(original))["init"]
-    return original.ljust(len(original) + 3 & ~3, b"\0") + gzip.compress(rv1106.archive(entries), 1)
+    entries["init.board"] = 0o100755, cpio.read(gzip.decompress(original))["init"]
+    return original.ljust(len(original) + 3 & ~3, b"\0") + gzip.compress(cpio.write(entries), 1)
 
 
 disk = os.path.join(work, "start.disk")

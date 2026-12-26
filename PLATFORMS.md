@@ -13,7 +13,8 @@ The steps and repositories for a new chip or board, in the order that worked for
 | Code for the board in the server | `server`, one crate for each board, `board-NAME` | BSD-3-Clause |
 | Pages about the device | `gluur.github.io` | BSD-3-Clause |
 
-- `CHIP` is the chip, because one boot loader and kernel can serve several boards. The slug of an **image** is a device (`picokvm`) or a family (`sg2002`).
+- `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
+  three models that can share one.
 - Make `boot-CHIP` and `linux-CHIP` only when a board has started with them. Until then, they can be one private working folder.
 - Do not make a second image builder or a repository for firmware only.
 
@@ -53,17 +54,58 @@ GPL code is not copied or translated into the server. Facts about the hardware a
 
 ### 6. Image, in this repository
 
-1. Put firmware in `firmware/CHIP/`, unchanged, with its licence file if it has one. Add origin (with the commit), licence and SHA-256 to
-   `firmware/README.md`. The builder checks the checksum of files that the start needs.
-2. Add the platform to the builder: `lib/CHIP.py`, called by `build-image.sh INPUTS DEVICE`. Use `lib/fat16.py`, `lib/ext4.py` and `Inputs` of `lib/image.py`.
-3. Keep these rules:
-   - The name is `gluur-SLUG-VERSION.img`, with the version from the Git tag.
-   - The same inputs give the same image. No clock, no random numbers.
-   - A wrong processor, kernel release or size is refused, and no file is left.
-   - A USB number for private tests is refused without `private-image`.
-   - Nobody has to put the card in a computer again after writing it. The first visitor of the page makes the administrator.
-4. Add `SLUG/README.md` and `tests/SLUG.sh`: a good image, the same image twice, every wrong input, and a start in a virtual machine.
-5. Build the images of the **other** platforms again, and compare them with those from before the change. They must be the same.
+1. Put the firmware in `firmware/CHIP/`, unchanged, with its licence file as `LICENSE.NAME` if it has one. Write the checksums of all files to
+   `SHA256SUMS`, and origin (with the commit) and licence to `firmware/README.md`.
+2. Copy `tests/example` to `images/DEVICE`, and change the definition. See "The definition" below.
+3. Write `images/DEVICE/README.md`: inputs, what is closed, what has run on a real board. Add the image to the main README.
+4. Run `tests/library.py`, and `tests/inputs.py INPUTS DEVICE`. They test every definition in the same way. Put cases that only this image can have in
+   `images/DEVICE/tests/wrong.py`.
+5. Write a start in a virtual machine: `images/DEVICE/tests/start.py`.
+6. After a change in `lib/`, build the images of the **other** devices again, and compare them with those from before.
+
+#### The definition
+
+`images/DEVICE/image.py` has two parts. `IMAGE` says what goes in and how the card is divided:
+
+```python
+IMAGE = Image(
+    title="Gluur SD card image",
+    boards=("Some KVM",),
+    chip="CHIP",                  # firmware/CHIP
+    processor="arm64",            # or riscv64, armv7
+    inputs=(
+        Input("boot.bin", "the boot loader", starts=b"BOOT", kind="a boot loader", limit=64 * KB),
+        Input("server/gluur", "the Gluur server", program=True),
+    ),
+    firmware=(Firmware("wifi", to="/lib/firmware"),),
+    options=("usb-id",),
+    disk=(
+        Raw("boot loader", start=32 * KB, size=1 * MB),
+        Fat("card", number=1, start=2 * MB, size=16 * MB, label="GLUUR"),
+    ),
+)
+```
+
+`assemble(b)` puts it together. It gets everything read and checked:
+
+```python
+def assemble(b):
+    b.put("boot loader", b.input("boot.bin"))               # fills a Raw
+    b.file("card", "gluur", b.input("server/gluur"))        # the next file of a Fat
+    b.system.add("/usr/bin/gluur", b.input("server/gluur"), 0o755)   # a file of the system, for an Ext4 or a ramdisk
+```
+
+All words are in [`lib/define.py`](lib/define.py). A definition does not have to do any of this, because the library does it for all images:
+
+- read the inputs, and refuse missing, empty, unknown, too large and wrong files, also programs and kernel modules for another processor or kernel
+- check the firmware, and let files in the inputs replace it
+- name the image `gluur-DEVICE-VERSION.img`, with the version from the Git tag, and write manifest and checksum
+- refuse overlapping parts, private keys, accounts with a password, and a USB number for private tests in an image for others
+- make the partition table, FAT16 and ext4, always the same from the same inputs, and leave no file after a mistake
+
+If two devices need the same code, move it to `lib/`, like `lib/rockchip.py`.
+
+One rule is for the definition itself: nobody has to put the card in a computer again after writing it. The first visitor of the page makes the administrator.
 
 ### 7. First start on a board
 

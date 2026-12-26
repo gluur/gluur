@@ -1,16 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Reads boot.sd, a U-Boot FIT image, and checks what the boot chain needs."""
-import gzip
+"""Reads images of U-Boot (FIT) and device trees, and checks the checksums in them."""
 import hashlib
-import re
 import struct
 import zlib
-
-CONFIG = "config-sg2002_licheervnano_sd"
-LOAD = 0x80200000
-BUFFER = 0x81800000  # where U-Boot loads boot.sd: the kernel must end before
-MAX_SIZE = 16 << 20
-ROOT = b"/dev/mmcblk0p2"
 
 
 class Error(Exception):
@@ -47,33 +39,8 @@ def nodes(blob):
             raise Error("damaged structure")
 
 
-def cpio(data):
-    """Name -> content of the files in a "newc" archive."""
-    out, pos = {}, 0
-    while data[pos:pos + 6] in (b"070701", b"070702"):
-        field = [int(data[pos + 6 + 8 * i:pos + 14 + 8 * i], 16) for i in range(13)]
-        name_end = pos + 110 + field[11]
-        name = data[pos + 110:name_end - 1].decode()
-        start = (name_end + 3) & ~3
-        if name == "TRAILER!!!":
-            break
-        out[name.removeprefix("./")] = data[start:start + field[6]]
-        pos = (start + field[6] + 3) & ~3
-    return out
-
-
-def check(blob):
-    """Returns the kernel release; raises Error if the board would not start."""
-    if len(blob) > MAX_SIZE:
-        raise Error("%d bytes, U-Boot has room for %d" % (len(blob), MAX_SIZE))
-    tree = nodes(blob)
-    config = tree.get("/configurations/" + CONFIG)
-    if config is None:
-        raise Error("no configuration " + CONFIG)
-
-    def image(kind):
-        return tree["/images/" + config[kind].rstrip(b"\0").decode()]
-
+def verify(tree):
+    """Checks every checksum."""
     for path, node in tree.items():
         if "/hash" not in path:
             continue
@@ -85,26 +52,3 @@ def check(blob):
             value = hashlib.new(algo, data).digest()
         if value != node["value"]:
             raise Error("wrong checksum: " + path)
-
-    kernel = image("kernel")
-    for key in "load", "entry":
-        if int.from_bytes(kernel[key], "big") != LOAD:
-            raise Error("kernel %s address is not %#x" % (key, LOAD))
-    data = kernel["data"]
-    if kernel["compression"].rstrip(b"\0") != b"none" or data[0x38:0x3c] != b"RSC\x05":
-        raise Error("the kernel is not an uncompressed riscv Image")
-    in_memory, = struct.unpack_from("<Q", data, 16)
-    if LOAD + in_memory > BUFFER:
-        raise Error("the kernel needs %d bytes and would overwrite boot.sd" % in_memory)
-    release = re.search(rb"Linux version (\d\S+) \(", data)
-    if not release:
-        raise Error("no kernel release found")
-
-    # The ramdisk mounts the root file system by a fixed name, whatever root= says.
-    ramdisk = image("ramdisk")["data"]
-    if ramdisk[:2] == b"\x1f\x8b":
-        ramdisk = gzip.decompress(ramdisk)
-    init = cpio(ramdisk).get("init", b"")
-    if not re.search(rb"^mount .*" + ROOT + rb" /realroot$", init, re.M):
-        raise Error("the ramdisk does not mount %s" % ROOT.decode())
-    return release.group(1).decode()
