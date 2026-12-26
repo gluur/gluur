@@ -32,10 +32,15 @@ The first login
 
 Put [admin] in gluur.toml. Then you can log in at once.
 
-Without it, the device asks for a setup code in the browser. The code is at the
-end of result.txt as long as there is no user. Each start of the device makes
-another code, so one that you read here with the card in a computer no longer
-works when the device has started again.
+Without it, the device asks for a setup code in the browser:
+
+1. Start the device with the card in it and wait two minutes.
+2. Switch it off, put the card in a computer and open result.txt on this drive.
+   The code is at the end.
+3. Put the card back, start the device and enter the code in the browser.
+
+The code stays the same until the first user is made with it. After that it no
+longer works, and it is gone from result.txt.
 
 Lost your password?
 -------------------

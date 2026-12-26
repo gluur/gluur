@@ -38,6 +38,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
@@ -800,7 +801,7 @@ if RUST:
     # --- the setup code
     def shown(text=None):
         """The text before the setup code, and what stands for the code."""
-        text = (get(disk, "result.txt") if text is None else text).decode()
+        text = (get(disk, "result.txt") if text is None else text).decode(errors="replace")
         before, _, after = text.partition("--- Setup code for the first login ---\r\n")
         return before, after.split("\r\n")[0].strip()
 
@@ -817,15 +818,23 @@ if RUST:
     if b"gluur_usb_id=1209:0001" not in subprocess.run(["debugfs", "-R", "cat /etc/conf.d/gluur", "%s?offset=%d" % (image, SYSTEM * 512)],
                                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout:
         print("    note: no USB number in this image")
+    NONE = "There is no code now."
+
+    def first_login(m, code, name):
+        """Makes the first user with the code, and nobody else after that."""
+        status, text = Browser(m).ask("POST", "/api/setup", {"code": code, "name": "owner", "password": SECRET})
+        if status >= 300:
+            fail("%s: the code %s does not work: %d %s" % (name, code, status, text))
+        log_in(m, name)
+
+    def is_code(text):
+        return re.fullmatch(r"[A-Z0-9]{4}(-[A-Z0-9]{4}){2}", text) is not None
+
     disk = card("code", 4 * GB)  # without settings
     log = os.path.join(work, "writes")
-    open(log, "wb").close()
     m = Machine(disk, "code")
     m.wait()
     until(m, lambda: code_of(m), "first start")
-    if not re.fullmatch(r"[A-Z0-9]{4}-[A-Z0-9]{4}", shown()[1]) or shown()[0]:
-        fail("the setup code: %s" % (shown(),))
-    print("    without settings: " + "; ".join(get(disk, "result.txt").decode().split("\r\n")))
     f = fact(m)
     check_data(f, "without settings", (4 * GB // 512 - SYSTEM_END) >> 11)  # also: the partition is not mounted or shown
     said = m.run("""ls /usr/bin/ip /usr/bin/udhcpc /usr/bin/wpa_supplicant 2> /dev/null; ls -l /run/gluur-setup-code | awk '{print $1, $3}'
@@ -834,22 +843,40 @@ if RUST:
     if said[0] != "-rw------- root" or said[1] != "0":
         fail("links, mode of the code or IPv6: %s" % said)
     print("    " + ", ".join(s for s in said[2:] if s))
-    first = shown()[1]
+    m.off()
+
+    # The device is off: the owner reads the card in a computer
+    text = get(disk, "result.txt")
+    before, code = shown(text)
+    if not is_code(code) or before:
+        fail("the setup code: %r" % text)
+    print("    without settings: " + "; ".join(text.decode().replace(code, "XXXX-XXXX-XXXX").split("\r\n")))
+    same = digest(disk, CONFIG * 512, 16 * MB)
+    spare = os.path.join(work, "spare")  # for [admin], below
+    subprocess.run(["cp", "--sparse=always", disk, spare], check=True)
+    m = Machine(disk, "code-second")
+    m.wait()
+    time.sleep(75)
+    if code_of(m) != code or digest(disk, CONFIG * 512, 16 * MB) != same:
+        fail("second start: the code is %r and was %r, or the partition was written" % (code_of(m), code))
     m.run("rc-service gluur restart > /dev/null 2>&1; sleep 5")
     until(m, lambda: code_of(m), "another start of the server")
-    if shown()[1] == first:
-        fail("the same code after another start")
     m.run("sed -i 's/^gluur_listen=.*/gluur_listen=[::]:443/' /etc/conf.d/gluur; rc-service gluur restart > /dev/null 2>&1; sleep 10")
     if m.run("grep -c ' 00000000000000000000000000000000:01BB ' /proc/net/tcp6 || :").strip() == "0" or not m.answer():
         fail("gluur_listen=[::]:443")
     until(m, lambda: code_of(m), "IPv6")
-    b = Browser(m)
-    status, text = b.ask("POST", "/api/setup", {"code": shown()[1], "name": "owner", "password": SECRET})
-    if status >= 300:
-        fail("the code from result.txt does not work: %d %s" % (status, text))
-    until(m, lambda: "There is no code now.", "after the setup")
+    if shown()[1] != code:
+        fail("another code after a restart of the server")
+    if Browser(m).ask("POST", "/api/setup", {"code": "AAAA-AAAA-AAAA", "name": "owner", "password": SECRET})[0] < 400:
+        fail("a wrong code works")
+    first_login(m, code, "the code from the card")
+    until(m, lambda: NONE, "after the setup")
+    if code_of(m) or Browser(m).ask("POST", "/api/setup", {"code": code, "name": "other", "password": SECRET})[0] < 400:
+        fail("the code is still valid after the setup")
     m.off()
     before = get(disk, "result.txt"), digest(disk, CONFIG * 512, 16 * MB)
+    if code.encode() in before[0]:
+        fail("the code is still in result.txt")
     m = Machine(disk, "code-again")
     m.wait()
     time.sleep(75)
@@ -859,67 +886,127 @@ if RUST:
         fail("a start without anything new writes to the partition")
     file_systems(disk)
     os.remove(disk)
-    ok("the setup code is in result.txt, follows the server, works, and goes; IPv4 only, IPv6 by a setting")
+    ok("the setup code: read from the card with the device off, it works after the next start, and then it is gone; IPv4 only, IPv6 by a setting")
 
-    # Power cuts while it is written: after an import without [admin], for three codes and the end of the last one
+    # The owner reads that a code is needed, and takes [admin] instead
+    put(spare, "gluur.toml", b'[admin]\nname = "owner"\npassword = "%s"\n' % SECRET.encode())
+    m = Machine(spare, "code-admin")
+    m.wait()
+    log_in(m, "[admin] after a code")
+    time.sleep(75)
+    if code_of(m) or Browser(m).ask("POST", "/api/setup", {"code": code, "name": "other", "password": SECRET})[0] < 400:
+        fail("[admin]: the code is still valid")
+    m.off()
+    text = get(spare, "result.txt")
+    if code.encode() in text or not text or shown(text)[1] not in ("", NONE):
+        fail("[admin]: result.txt says %r" % text)
+    os.remove(spare)
+    ok("[admin] on a card that had a code: the administrator can log in, and the code is gone")
+
+    # Power cuts from the start of the server until the code is on the card, and around the first login
+    open(log, "wb").close()
     disk = card("code", 4 * GB)
     put(disk, "gluur.toml", b'[device]\nhostname = "kvm-1"\n')
     rolling = os.path.join(work, "rolling")
     subprocess.run(["cp", "--sparse=always", disk, rolling], check=True)
     m = Machine(disk, "code-logged", log)
+    seen = []
+
+    def watch():
+        """How much was written at which time."""
+        while m.process.poll() is None:
+            with open(log, "rb") as f:
+                head = f.read(32)
+            if len(head) == 32:
+                seen.append((time.time(), struct.unpack("<QQQQ", head)[2]))
+            time.sleep(0.1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+    def written(moment):
+        """The number of sectors that were on the card at that time, or a bit less."""
+        return sum(1 for _, d in list(writes())[:max([n for t, n in seen if t <= moment], default=0)] if d)
+
     m.wait()
     until(m, lambda: code_of(m), "with an import", 200)
-    if "kvm-1" not in shown()[0]:
+    imported, code = shown()
+    if "kvm-1" not in imported or not is_code(code):
         fail("the text of the import is gone: %s" % (shown(),))
-    imported = shown()[0]
-    m.run("rc-service gluur restart > /dev/null 2>&1; sleep 10")
-    until(m, lambda: code_of(m), "with an import, again", 200)
-    if Browser(m).ask("POST", "/api/setup", {"code": shown()[1], "name": "owner", "password": SECRET})[0] >= 300:
-        fail("the code from result.txt does not work after an import")
-    until(m, lambda: "There is no code now.", "after the setup, logged", 200)
+    m.run("sync")
+    time.sleep(3)
+    shown_at = time.time()
+    age = m.run("p=$(pgrep -of '^/usr/bin/gluur run'); echo $(cut -d ' ' -f 1 /proc/uptime) $(awk '{print $22}' /proc/$p/stat)").split()
+    started_at = time.time() - (float(age[0]) - int(age[1]) / 100) - 2
+    login_at = time.time()
+    first_login(m, code, "after an import")
+    until(m, lambda: NONE, "after the setup, logged", 200)
+    m.run("sync")
+    time.sleep(3)
+    gone_at = time.time()
     m.off()
     os.remove(disk)
     disk = os.path.join(work, "cut")
-    changes = [i for i, (s, d) in enumerate(((s, d) for s, d in writes() if d), 1) if CONFIG <= s < SYSTEM]
-    # From the first sector that has a code in it
-    first = next(i for i, (s, d) in enumerate(((s, d) for s, d in writes() if d), 1) if CONFIG <= s < SYSTEM and b"--- Setup code" in d)
-    cuts = [c for c in changes if c >= first - 12]
-    cuts = sorted(set(cuts) | {c - 1 for c in cuts})
-    print("    %d sectors written to the partition; cuts around %d of them" % (len(changes), len([c for c in changes if c >= first - 12])))
-    pick = int(os.environ.get("CODE_CUTS", "24"))
-    if len(cuts) > pick:
-        cuts = sorted(random.Random(4).sample(cuts, pick))
-    stream, done, kept = (w for w in writes() if w[1]), 0, 0
+    sectors = [(s, code.encode() in d) for s, d in writes() if d]
+    begin, middle, login, end = (written(t) for t in (started_at, shown_at, login_at, gone_at))
+    has_code = [i for i, (_, c) in enumerate(sectors, 1) if c]
+    if not begin < has_code[0] <= has_code[-1] <= middle <= login < end:
+        fail("the order of the writes: %s, code in %s" % ((begin, middle, login, end), has_code))
+    dice, pick, cuts = random.Random(4), int(os.environ.get("CODE_CUTS", "20")), set()
+    for a, b in ((begin, middle), (login, end)):
+        # Around each sector with the code and each one on the configuration partition, and some others
+        near = {i - j for i in range(a + 1, b + 1) for j in (0, 1) if sectors[i - 1][1] or CONFIG <= sectors[i - 1][0] < SYSTEM}
+        others = sorted(set(range(a, b + 1)) - near)
+        chosen = set(dice.sample(sorted(near), min(len(near), pick * 2 // 3)))
+        chosen |= set(dice.sample(others, min(len(others), pick - len(chosen))))
+        print("    %d sectors, %d places near the code or the configuration partition; %d cuts" % (b - a, len(near), len(chosen)))
+        cuts |= chosen
+    stream, done, results = (w for w in writes() if w[1]), 0, {}
     with open(rolling, "r+b", buffering=0) as target:
-        for cut in cuts:
+        for cut in sorted(cuts):
             while done < cut:
                 sector, data = next(stream)
                 target.seek(sector * 512)
                 target.write(data)
                 done += 1
             subprocess.run(["cp", "--sparse=always", rolling, disk], check=True)
-            cut_text = shown()
+            name = "code: cut after %d" % cut
+            old = shown()[1]
             m = Machine(disk, "code-cut%d" % cut)
             m.wait()
-            check_data(fact(m), "code: cut after %d" % cut, (4 * GB // 512 - SYSTEM_END) >> 11)
+            check_data(fact(m), name, (4 * GB // 512 - SYSTEM_END) >> 11)
             if m.run("hostname") != "kvm-1\n":
-                fail("code: cut after %d: the import is lost" % cut)
+                fail(name + ": the import is lost")
+            user = Browser(m).ask("POST", "/api/login", {"name": "owner", "password": SECRET})[0] < 300
+            if user and cut <= login:
+                fail(name + ": a user before the first login")
+            if not user:
+                until(m, lambda: code_of(m), name, 120)
+                now = shown()[1]
+                # What the owner can have read must stay right
+                if not is_code(now) or is_code(old) and now != old or cut >= middle and now != code:
+                    fail("%s: the card said %r, now %r" % (name, old, now))
+                first_login(m, now, name)
+            if shown()[1]:
+                until(m, lambda: NONE, name, 120)
+            time.sleep(3)
             if code_of(m):
-                until(m, lambda: code_of(m), "code: cut after %d" % cut)
-            elif cut_text[1]:
-                until(m, lambda: "There is no code now.", "code: cut after %d" % cut, 120)
-            now = shown()
-            if now[0] == imported:
-                kept += 1
-            else:
-                print("    cut after %d: before %r, after %r" % (cut, cut_text, now))
-                if now[0].strip("\x00\r\n"):
-                    fail("code: cut after %d: another text" % cut)
+                fail(name + ": a code although there is a user")
             m.off()
+            now = shown()
+            if now[1] not in ("", NONE) or code.encode() in get(disk, "result.txt"):
+                fail("%s: in the end %r" % (name, now))
+            if now[0] != imported and now[0].strip("\x00\r\n"):
+                fail("%s: another text: %r" % (name, now))
+            what = "%s, card with %s: %s, text of the import %s" % (
+                "until the code" if cut <= middle else "first login", "the code" if is_code(old) else "no code" if old in ("", NONE) else "a part of it",
+                "user" if user else "code works", "kept" if now[0] == imported else "lost")
+            results[what] = results.get(what, 0) + 1
             file_systems(disk, fat=False)
             os.remove(disk)
     os.remove(rolling)
-    ok("power cut at %d places while result.txt is written: the next start puts it right; the text of the import is still there %d times" % (len(cuts), kept))
+    for what, times in sorted(results.items()):
+        print("    %d times: %s" % (times, what))
+    ok("power cut at %d places from the start of the server to the first login: a code that was on the card always works" % len(cuts))
 
 # --- power cuts, with settings to import at the same first start
 log = os.path.join(work, "writes")

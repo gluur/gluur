@@ -132,8 +132,9 @@ it. What differs for the owner:
 
 - The page is at `https://ADDRESS`. Without your own certificate the browser warns.
 - Put `[admin]` in `gluur.toml` before the first start. Otherwise the first login
-  needs a code. It is in `result.txt` on `GLUUR` and in `logread`, but each start makes
-  another one, so taking the card out to read it does not help.
+  needs a code. It is in `result.txt` on `GLUUR` about a minute after the first start,
+  and in `logread`. It stays valid until it is used: switch off, read the card in a
+  computer, put it back and start again. Then the code is gone from `result.txt`.
 - It listens on IPv4 only. `gluur_listen` in `/etc/conf.d/gluur` changes that; read
   the warning there.
 - Without a USB number (`usb-id`, or `gluur_usb_id` in `/etc/conf.d/gluur`) there is no keyboard, mouse and drive.
