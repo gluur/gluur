@@ -58,6 +58,7 @@ release=$(sed -n 's/^kernel: //p' "$work/manifest")
 if grep -q '  server/gluur$' "$work/manifest"; then
 	mode 100755 /usr/bin/gluur
 	for setting in gluur_server=rust usb_by_server=yes; do get /etc/conf.d/gluur | grep -qx $setting || fail "no $setting"; done
+	get /etc/conf.d/gluur | grep -qx "gluur_usb_id=$(sed -n 's/^USB number: //p' "$work/manifest")" || fail "USB number"
 	mode 120777 /etc/resolv.conf
 	debugfs -R "stat /etc/resolv.conf" "$work/p2" 2> /dev/null | grep -q '"/run/gluur-net/resolv.conf"' || fail "link /etc/resolv.conf"
 	! grep -E ' /kvmapp/server/.' "$work/list" || fail "two servers"

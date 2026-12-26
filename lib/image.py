@@ -145,23 +145,25 @@ def root_entries(data):
     return out, newest
 
 
-def use_rust_server(root, add, program):
+def is_test_number(usb_id):
+    """pid.codes keeps 1209:0001 to 1209:0010 for private tests. Nobody may give them to others."""
+    vendor, product = (int(v, 16) for v in usb_id.split(":"))
+    return vendor == 0x1209 and 1 <= product <= 0x10
+
+
+def use_rust_server(root, add, program, usb_id):
     """The program gluur in place of the Go server. It defines the USB device and manages the network."""
     add("/usr/bin/gluur", program, 0o755)
     path = "/etc/conf.d/gluur"
     settings = root[path][1].decode()
-    for old, new in ("gluur_server=go", "gluur_server=rust"), ("usb_by_server=no", "usb_by_server=yes"):
+    for old, new in (("gluur_server=go", "gluur_server=rust"), ("usb_by_server=no", "usb_by_server=yes"),
+                     ("gluur_usb_id=", "gluur_usb_id=" + usb_id)):
         if settings.count("\n%s\n" % old) != 1:
             fail("the archive is too old for the Rust server: no %s in %s" % (old, path))
         settings = settings.replace("\n%s\n" % old, "\n%s\n" % new)
     root[path] = root[path][0], settings.encode()
     link = stat.S_IFLNK | 0o777
     root["/etc/resolv.conf"] = link, b"/run/gluur-net/resolv.conf"
-    # The server gives its programs no PATH, and then /sbin is not searched.
-    for name in "ip", "udhcpc", "wpa_supplicant":
-        if "/sbin/" + name not in root:
-            fail("not in the archive: /sbin/" + name)
-        root.setdefault("/usr/bin/" + name, (link, b"/sbin/" + name.encode()))
 
 
 def chs(sector):
@@ -249,8 +251,19 @@ def main():
     server = inputs.file(program)
     if not is_riscv(server):
         fail(program + " is not a riscv64 program")
+    usb_id = (inputs.file("usb-id", required=False) or b"").decode().strip().lower()
+    private = inputs.file("private-image", required=False)
+    if usb_id and not re.fullmatch(r"(?!0000)[0-9a-f]{4}:[0-9a-f]{4}", usb_id):
+        fail("usb-id must be like 1234:abcd")
+    if usb_id and not rust:
+        fail("usb-id is only for the Rust server")
+    if usb_id and is_test_number(usb_id) and not private:
+        fail("%s is a USB number for private tests and may not be in a released image" % usb_id)
+    preset = re.findall(r"^gluur_usb_id=(.*)$", root["/etc/conf.d/gluur"][1].decode(), re.M)
+    if any(preset):
+        fail("the archive has a USB number already; use the input usb-id")
     if rust:
-        use_rust_server(root, add, server)
+        use_rust_server(root, add, server, usb_id)
         notes.append("Rust server")
     else:
         add("/kvmapp/server/NanoKVM-Server", server, 0o755)
@@ -288,6 +301,10 @@ def main():
     text = ["Gluur SD card image", "kernel: " + release]
     if test:
         text.append("TEST ONLY: made with stand-ins, does not start a board")
+    if private:
+        text.append("PRIVATE IMAGE: do not release")
+    if usb_id:
+        text.append("USB number: " + usb_id)
     text += ["flags: " + (" ".join(flags) or "none")]
     text += ["login key: " + k for k in described] or ["login key: none"]
     text += ["", "sha256 of the inputs:"] + ["%s  %s" % (v, k) for k, v in sorted(inputs.sums.items())]
@@ -352,6 +369,8 @@ def main():
         print("flag %s: %s" % (flag, FLAGS.get(flag, "Wi-Fi drivers are not loaded")))
     for w in warnings:
         print("WARNING: " + w)
+    if private:
+        print("WARNING: PRIVATE IMAGE, do not release it" + (" (USB number %s)" % usb_id if usb_id else ""))
     if test:
         print("WARNING: TEST ONLY, does not start a board")
     if described:

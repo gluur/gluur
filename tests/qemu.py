@@ -336,6 +336,21 @@ def check_data(f, name, room):
         fail("%s: sizes: %s" % (name, f))
 
 
+def writes():
+    """(sector, bytes) of every write, in order: the log of dm-log-writes."""
+    with open(log, "rb") as f:
+        head = f.read(4096)
+        magic, version, entries, unit = struct.unpack_from("<QQQI", head)
+        if magic != 0x6a736677736872:
+            fail("log of the writes")
+        f.seek(unit)
+        for _ in range(entries):
+            sector, count, flags, length = struct.unpack_from("<QQQQ", f.read(unit))
+            if flags & 4:
+                continue
+            yield sector, f.read(count * unit) if count else b""
+
+
 # --- files on the configuration partition
 SECRET = "Secret-word-1"
 TOML = b"""# made in a test
@@ -638,7 +653,8 @@ disk = card("settings", 4 * GB)
 subprocess.run(["mdel", "-i", disk + "@@512", "::authorized_keys"], check=True)
 add_program(disk)
 without_ssh(disk, "no-key")
-if on_card(disk) != {"readme.txt", "gluur.toml.example"}:
+# But for the setup code of the Rust server
+if on_card(disk) != {"readme.txt", "gluur.toml.example"} | ({"result.txt"} if RUST else set()):
     fail("a start without settings writes to the card: %s" % on_card(disk))
 
 # Files as Windows makes them
@@ -781,6 +797,130 @@ if RUST:
     os.remove(disk)
     ok("the server does not start: Ethernet with SSH after %d s; fixed address; stopped, killed and started again" % took)
 
+    # --- the setup code
+    def shown(text=None):
+        """The text before the setup code, and what stands for the code."""
+        text = (get(disk, "result.txt") if text is None else text).decode()
+        before, _, after = text.partition("--- Setup code for the first login ---\r\n")
+        return before, after.split("\r\n")[0].strip()
+
+    def code_of(m):
+        return m.run("cat /run/gluur-setup-code 2> /dev/null || :").strip()
+
+    def until(m, what, name, limit=60):
+        end = time.time() + limit
+        while not shown()[1] or shown()[1] != what():
+            if time.time() > end:
+                fail("%s: result.txt says %r, not %r: %s" % (name, shown(), what(), m.run("logread | grep -i 'setup code'")))
+            time.sleep(1)
+
+    if b"gluur_usb_id=1209:0001" not in subprocess.run(["debugfs", "-R", "cat /etc/conf.d/gluur", "%s?offset=%d" % (image, SYSTEM * 512)],
+                                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout:
+        print("    note: no USB number in this image")
+    disk = card("code", 4 * GB)  # without settings
+    log = os.path.join(work, "writes")
+    open(log, "wb").close()
+    m = Machine(disk, "code")
+    m.wait()
+    until(m, lambda: code_of(m), "first start")
+    if not re.fullmatch(r"[A-Z0-9]{4}-[A-Z0-9]{4}", shown()[1]) or shown()[0]:
+        fail("the setup code: %s" % (shown(),))
+    print("    without settings: " + "; ".join(get(disk, "result.txt").decode().split("\r\n")))
+    f = fact(m)
+    check_data(f, "without settings", (4 * GB // 512 - SYSTEM_END) >> 11)  # also: the partition is not mounted or shown
+    said = m.run("""ls /usr/bin/ip /usr/bin/udhcpc /usr/bin/wpa_supplicant 2> /dev/null; ls -l /run/gluur-setup-code | awk '{print $1, $3}'
+        grep -c ' 00000000000000000000000000000000:01BB ' /proc/net/tcp6 || :; pgrep -af '^/usr/bin/gluur run' | grep -o 'usb-id [^ ]*'; echo "$(pidof udhcpc | wc -w) udhcpc"
+        """).split("\n")
+    if said[0] != "-rw------- root" or said[1] != "0":
+        fail("links, mode of the code or IPv6: %s" % said)
+    print("    " + ", ".join(s for s in said[2:] if s))
+    first = shown()[1]
+    m.run("rc-service gluur restart > /dev/null 2>&1; sleep 5")
+    until(m, lambda: code_of(m), "another start of the server")
+    if shown()[1] == first:
+        fail("the same code after another start")
+    m.run("sed -i 's/^gluur_listen=.*/gluur_listen=[::]:443/' /etc/conf.d/gluur; rc-service gluur restart > /dev/null 2>&1; sleep 10")
+    if m.run("grep -c ' 00000000000000000000000000000000:01BB ' /proc/net/tcp6 || :").strip() == "0" or not m.answer():
+        fail("gluur_listen=[::]:443")
+    until(m, lambda: code_of(m), "IPv6")
+    b = Browser(m)
+    status, text = b.ask("POST", "/api/setup", {"code": shown()[1], "name": "owner", "password": SECRET})
+    if status >= 300:
+        fail("the code from result.txt does not work: %d %s" % (status, text))
+    until(m, lambda: "There is no code now.", "after the setup")
+    m.off()
+    before = get(disk, "result.txt"), digest(disk, CONFIG * 512, 16 * MB)
+    m = Machine(disk, "code-again")
+    m.wait()
+    time.sleep(75)
+    log_in(m, "the setup")
+    m.off()
+    if (get(disk, "result.txt"), digest(disk, CONFIG * 512, 16 * MB)) != before:
+        fail("a start without anything new writes to the partition")
+    file_systems(disk)
+    os.remove(disk)
+    ok("the setup code is in result.txt, follows the server, works, and goes; IPv4 only, IPv6 by a setting")
+
+    # Power cuts while it is written: after an import without [admin], for three codes and the end of the last one
+    disk = card("code", 4 * GB)
+    put(disk, "gluur.toml", b'[device]\nhostname = "kvm-1"\n')
+    rolling = os.path.join(work, "rolling")
+    subprocess.run(["cp", "--sparse=always", disk, rolling], check=True)
+    m = Machine(disk, "code-logged", log)
+    m.wait()
+    until(m, lambda: code_of(m), "with an import", 200)
+    if "kvm-1" not in shown()[0]:
+        fail("the text of the import is gone: %s" % (shown(),))
+    imported = shown()[0]
+    m.run("rc-service gluur restart > /dev/null 2>&1; sleep 10")
+    until(m, lambda: code_of(m), "with an import, again", 200)
+    if Browser(m).ask("POST", "/api/setup", {"code": shown()[1], "name": "owner", "password": SECRET})[0] >= 300:
+        fail("the code from result.txt does not work after an import")
+    until(m, lambda: "There is no code now.", "after the setup, logged", 200)
+    m.off()
+    os.remove(disk)
+    disk = os.path.join(work, "cut")
+    changes = [i for i, (s, d) in enumerate(((s, d) for s, d in writes() if d), 1) if CONFIG <= s < SYSTEM]
+    # From the first sector that has a code in it
+    first = next(i for i, (s, d) in enumerate(((s, d) for s, d in writes() if d), 1) if CONFIG <= s < SYSTEM and b"--- Setup code" in d)
+    cuts = [c for c in changes if c >= first - 12]
+    cuts = sorted(set(cuts) | {c - 1 for c in cuts})
+    print("    %d sectors written to the partition; cuts around %d of them" % (len(changes), len([c for c in changes if c >= first - 12])))
+    pick = int(os.environ.get("CODE_CUTS", "24"))
+    if len(cuts) > pick:
+        cuts = sorted(random.Random(4).sample(cuts, pick))
+    stream, done, kept = (w for w in writes() if w[1]), 0, 0
+    with open(rolling, "r+b", buffering=0) as target:
+        for cut in cuts:
+            while done < cut:
+                sector, data = next(stream)
+                target.seek(sector * 512)
+                target.write(data)
+                done += 1
+            subprocess.run(["cp", "--sparse=always", rolling, disk], check=True)
+            cut_text = shown()
+            m = Machine(disk, "code-cut%d" % cut)
+            m.wait()
+            check_data(fact(m), "code: cut after %d" % cut, (4 * GB // 512 - SYSTEM_END) >> 11)
+            if m.run("hostname") != "kvm-1\n":
+                fail("code: cut after %d: the import is lost" % cut)
+            if code_of(m):
+                until(m, lambda: code_of(m), "code: cut after %d" % cut)
+            elif cut_text[1]:
+                until(m, lambda: "There is no code now.", "code: cut after %d" % cut, 120)
+            now = shown()
+            if now[0] == imported:
+                kept += 1
+            else:
+                print("    cut after %d: before %r, after %r" % (cut, cut_text, now))
+                if now[0].strip("\x00\r\n"):
+                    fail("code: cut after %d: another text" % cut)
+            m.off()
+            file_systems(disk, fat=False)
+            os.remove(disk)
+    os.remove(rolling)
+    ok("power cut at %d places while result.txt is written: the next start puts it right; the text of the import is still there %d times" % (len(cuts), kept))
+
 # --- power cuts, with settings to import at the same first start
 log = os.path.join(work, "writes")
 open(log, "wb").close()
@@ -797,21 +937,6 @@ m = Machine(disk, "logged", log)
 m.wait()
 m.run("echo 'of the owner' > /data/file && sync")
 time.sleep(2)
-
-
-def writes():
-    """(sector, bytes) of every write, in order: the log of dm-log-writes."""
-    with open(log, "rb") as f:
-        head = f.read(4096)
-        magic, version, entries, unit = struct.unpack_from("<QQQI", head)
-        if magic != 0x6a736677736872:
-            fail("log of the writes")
-        f.seek(unit)
-        for _ in range(entries):
-            sector, count, flags, length = struct.unpack_from("<QQQQ", f.read(unit))
-            if flags & 4:
-                continue
-            yield sector, f.read(count * unit) if count else b""
 
 
 file_there = sum(1 for s, d in writes() if d)

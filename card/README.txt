@@ -27,6 +27,16 @@ stays as it is. After the import all these files are gone from this drive.
 Windows hides the ends of file names. If result.txt speaks of gluur.toml.txt,
 let the Explorer show file name extensions and remove the .txt.
 
+The first login
+---------------
+
+Put [admin] in gluur.toml. Then you can log in at once.
+
+Without it, the device asks for a setup code in the browser. The code is at the
+end of result.txt as long as there is no user. Each start of the device makes
+another code, so one that you read here with the card in a computer no longer
+works when the device has started again.
+
 Lost your password?
 -------------------
 

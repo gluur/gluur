@@ -24,6 +24,8 @@ with the same version of e2fsprogs.
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`, such as `monet.bin` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
 | `firmware/` | optional: files for `/lib/firmware` (Wi-Fi) |
+| `usb-id` | optional, for the Rust server: vendor and product number of its USB device, such as `1234:abcd` |
+| `private-image` | optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |
 
@@ -36,6 +38,10 @@ The builder refuses an image that cannot start: a different kernel release in
 checksum, a kernel too large for its place in memory, a ramdisk that mounts
 another partition. It also refuses private keys and accounts with a password.
 `--test` accepts a stand-in for `fip.bin` and marks the image as a test.
+
+**The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
+for private tests. The builder refuses it, and the others up to `1209:0010`, without
+the file `private-image`. A release needs a number of its own, or none.
 
 **With `authorized_keys` in the inputs, every device made from the image lets
 those keys in.** The builder prints them. Do not publish such an image.
@@ -126,8 +132,11 @@ it. What differs for the owner:
 
 - The page is at `https://ADDRESS`. Without your own certificate the browser warns.
 - Put `[admin]` in `gluur.toml` before the first start. Otherwise the first login
-  needs a code, which only `logread` shows, over SSH.
-- Without `gluur_usb_id` in `/etc/conf.d/gluur` there is no keyboard, mouse and drive.
+  needs a code. It is in `result.txt` on `GLUUR` and in `logread`, but each start makes
+  another one, so taking the card out to read it does not help.
+- It listens on IPv4 only. `gluur_listen` in `/etc/conf.d/gluur` changes that; read
+  the warning there.
+- Without a USB number (`usb-id`, or `gluur_usb_id` in `/etc/conf.d/gluur`) there is no keyboard, mouse and drive.
 - `[wifi]` is stored, but works only in an image with the flag `wifi`.
 - The display stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.

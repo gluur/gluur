@@ -54,6 +54,15 @@ fresh; ssh-keygen -q -t ed25519 -N '' -f "$work/k"; cp "$work/k" "$work/in/autho
 fresh; cp "$work/in/fip.bin" "$work/in/server/NanoKVM-Server"; refused "not a riscv64 program"
 fresh; cp "$work/in/server/NanoKVM-Server" "$work/in/server/gluur"; refused "keep one"
 fresh; rm "$work/in/server/NanoKVM-Server"; cp "$work/in/fip.bin" "$work/in/server/gluur"; refused "server/gluur is not a riscv64 program"
+fresh; echo 1234:abcd > "$work/in/usb-id"; refused "only for the Rust server"
+rust() { fresh; mv "$work/in/server/NanoKVM-Server" "$work/in/server/gluur"; }
+rust; echo 1234 > "$work/in/usb-id"; refused "must be like"
+for id in 1209:0001 1209:0010; do rust; echo $id > "$work/in/usb-id"; refused "may not be in a released image"; done
+rust; echo 1209:0001 > "$work/in/usb-id"; echo "for tests" > "$work/in/private-image"
+"$top/build-image.sh" $option "$work/in" "$work/x.img" > "$work/log" || fail "private image: $(cat "$work/log")"
+grep -q "PRIVATE IMAGE.*1209:0001" "$work/log" || fail "the builder does not say that the image is private"
+grep -q "^PRIVATE IMAGE" "$work/x.img.manifest.txt" || fail "the manifest does not say that the image is private"
+rm "$work"/x.img*
 option=
 fresh; echo x > "$work/in/fip.bin"; refused "not a boot loader"
 echo "ok: $count wrong inputs are refused, each with its reason"
