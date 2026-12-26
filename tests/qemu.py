@@ -38,7 +38,6 @@ import ssl
 import struct
 import subprocess
 import sys
-import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
@@ -132,8 +131,53 @@ exec /busybox sh /init.board
     return path
 
 
+def dns_name(packet, at):
+    """The name at this place, and where the next thing begins."""
+    parts, after = [], None
+    while packet[at]:
+        if packet[at] >= 0xC0:
+            after = after or at + 2
+            at = struct.unpack_from(">H", packet, at)[0] & 0x3FFF
+        else:
+            parts.append(packet[at + 1:at + 1 + packet[at]].decode(errors="replace"))
+            at += 1 + packet[at]
+    return ".".join(parts), after or at + 1
+
+
+def heard(dump):
+    """Names with addresses that were announced with mDNS, and host names in DHCP, from a file with network packets."""
+    names, asked, at = {}, set(), 24
+    while at + 16 <= len(dump):
+        size = struct.unpack_from("<I", dump, at + 8)[0]
+        frame, at = dump[at + 16:at + 16 + size], at + 16 + size
+        if len(frame) < 42 or frame[12:14] != b"\x08\0" or frame[23] != 17:
+            continue
+        udp = 14 + (frame[14] & 15) * 4
+        port, data = struct.unpack_from(">H", frame, udp + 2)[0], frame[udp + 8:]
+        if port == 67:
+            option = 240
+            while option + 1 < len(data) and data[option] != 255:
+                if data[option] == 12:
+                    asked.add(data[option + 2:option + 2 + data[option + 1]].decode())
+                option += 2 + data[option + 1] if data[option] else 1
+        elif port == 5353 and data[2] & 0x80:
+            questions, answers = struct.unpack_from(">HH", data, 4)
+            place = 12
+            for _ in range(questions):
+                place = dns_name(data, place)[1] + 4
+            for _ in range(answers):
+                name, place = dns_name(data, place)
+                kind, _, _, length = struct.unpack_from(">HHIH", data, place)
+                place += 10
+                if kind in (1, 28):
+                    names.setdefault(name.removesuffix(".local"), set()).add(".".join(map(str, data[place:place + 4])) if kind == 1 else "IPv6")
+                place += length
+    return names, asked
+
+
 class Machine:
-    def __init__(self, disk, name, log=None):
+    def __init__(self, disk, name, log=None, cable=None):
+        """cable: how the second network card is connected to that of another machine."""
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
@@ -155,7 +199,10 @@ class Machine:
                     "-device", "sdhci-pci", "-device", "sd-card,drive=card",
                     "-drive", "id=card,if=none," + drive,
                     "-netdev", "user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22,hostfwd=tcp:127.0.0.1:%d-:%d" % (self.port, self.web, 443 if RUST else 80),
-                    "-device", "virtio-net-pci,netdev=n,romfile="], stdin=subprocess.DEVNULL)
+                    "-device", "virtio-net-pci,netdev=n,romfile=",
+                    "-object", "filter-dump,id=d,netdev=n,file=" + os.path.join(work, name + ".pcap")] +
+            (["-netdev", "socket,id=c," + cable, "-device", "virtio-net-pci,netdev=c,romfile=,mac=52:54:00:00:77:%02x" % (1 if "listen" in cable else 2)]
+             if cable else []), stdin=subprocess.DEVNULL)
 
     def ssh(self, command, identity=key, timeout=120):
         return subprocess.run(["ssh", "-F", "none", "-i", identity, "-p", str(self.port), "-o", "IdentitiesOnly=yes",
@@ -175,6 +222,11 @@ class Machine:
                 return s.recv(100)
         except OSError:
             return b""
+
+    def announced(self):
+        """What a computer on the same network hears: names with their addresses from mDNS, and the names that a router gets with DHCP."""
+        with open(os.path.join(work, self.name + ".pcap"), "rb") as f:
+            return heard(f.read())
 
     def wait(self, limit=600, server=True):
         """Until the start is finished, which the start log knows, and until the Rust server answers."""
@@ -445,6 +497,15 @@ def log_in(m, name):
     return b
 
 
+def first_visitor(m, name="stranger", password="Another-word-2"):
+    """What the page does when somebody wants to become the first administrator."""
+    return Browser(m).ask("POST", "/api/setup", {"name": name, "password": password})
+
+
+def needs_setup(m):
+    return json.loads(Browser(m).ask("GET", "/api/state")[1])["setup"]
+
+
 def check_imported(m, name):
     """What TOML, KEYS and the certificate ask for. How the server keeps it is its own matter."""
     text = m.run("""cd /var/lib/gluur/state || exit 1
@@ -460,6 +521,8 @@ def check_imported(m, name):
         fail("%s: the new key cannot log in: %s" % (name, r.stderr))
     if RUST:
         log_in(m, name)
+        if first_visitor(m)[0] < 400:
+            fail("%s: the first visitor becomes administrator although the card has one" % name)
         if ssl.get_server_certificate(("127.0.0.1", m.web)).split() != CERT.decode().split():
             fail("%s: the server has another certificate" % name)
 
@@ -491,6 +554,112 @@ def without_ssh(disk, name):
     if banner:
         fail("%s: SSH answers: %s" % (name, banner))
 
+
+# --- what every owner does: write the image, change nothing, switch on, open the page. Only from outside, without SSH.
+def owner_finds_page(m, name, limit=600):
+    begin, seen = time.time(), {}
+    while "gluur" not in seen:
+        if time.time() - begin > limit:
+            fail("%s: no gluur.local: %s" % (name, m.tail()))
+        time.sleep(3)
+        seen, router = m.announced()
+    if seen["gluur"] != {"10.0.2.15"} or not [r for r in router if r.startswith("gluur")]:
+        fail("%s: names %s, for the router %s" % (name, seen, router))
+    named = round(time.time() - begin)
+    while True:
+        try:
+            if RUST:
+                c = http.client.HTTPSConnection("127.0.0.1", m.web, timeout=20, context=Browser(m).tls)
+            else:
+                c = http.client.HTTPConnection("127.0.0.1", m.web, timeout=20)
+            c.request("GET", "/", headers={"Host": "gluur.local"})
+            r = c.getresponse()
+            page, status = r.read().decode(errors="replace"), r.status
+            certificate = c.sock.getpeercert(True) if RUST and c.sock else None
+            c.close()
+            break
+        except (OSError, http.client.HTTPException) as e:
+            if time.time() - begin > limit:
+                fail("%s: no page: %s" % (name, e))
+            time.sleep(3)
+    if status != 200 or "<html" not in page.lower() and "<!doctype html" not in page.lower():
+        fail("%s: the page: %d %s" % (name, status, page[:200]))
+    print("    %s: gluur.local after %d s, the page after %d s (emulated)" % (name, named, time.time() - begin), flush=True)
+    return certificate
+
+
+disk = card("owner", 4 * GB)
+partition3 = digest(disk, CONFIG * 512, 16 * MB)
+if on_card(disk) != {"readme.txt", "gluur.toml.example"}:
+    fail("files on a fresh card: %s" % on_card(disk))
+certificates = []
+for name in "first start", "second start", "third start":
+    m = Machine(disk, "owner-" + name.split()[0])
+    certificates.append(owner_finds_page(m, name))
+    time.sleep(90 if name == "first start" else 20)
+    m.process.kill()  # the owner pulls the plug
+    m.process.wait()
+if certificates[0] != certificates[1] or certificates[1] != certificates[2]:
+    fail("another certificate after a start")
+if digest(disk, CONFIG * 512, 16 * MB) != partition3:
+    fail("the starts write to the configuration partition: %s" % on_card(disk))
+os.remove(disk)
+ok("no file changed on the card: gluur.local and the page are there, also after pulling the plug")
+
+# --- two devices on one network
+disks = [card("one", 4 * GB), card("two", 4 * GB)]
+
+
+def pair(first, second):
+    """Both on one cable. The one that listens has to be there first."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    machines = [None, None]
+    for i, how in (first, "listen"), (second, "connect"):
+        machines[i] = Machine(disks[i], "pair%d-%s" % (i, how), cable="%s=127.0.0.1:%d" % (how, port))
+        time.sleep(2)
+    for m in machines:
+        m.wait()
+    for i in first, second:
+        machines[i].run("ip link set eth1 up; ip addr add 192.168.77.%d/24 dev eth1" % (i + 1))
+        time.sleep(10)
+    return machines
+
+
+def names(machines):
+    return [m.run("cat /run/gluur-mdns-name").strip() for m in machines]
+
+
+machines = pair(0, 1)
+time.sleep(100)
+got = names(machines)
+if sorted(got) != ["gluur", "gluur-2"]:
+    fail("two devices on one network are called %s" % got)
+stored = [m.run("cat /var/lib/gluur/mdns-name").strip() for m in machines]
+for i in 0, 1:
+    # The other one is asked over the cable between them.
+    other = 1 - i
+    text = machines[i].run("ping -c 2 192.168.77.%d > /dev/null && nslookup -port=5353 -type=a %s.local 192.168.77.%d; nslookup -port=5353 -type=a %s.local 192.168.77.%d || :" % (
+        other + 1, got[other], other + 1, got[i], other + 1))
+    if text.count("192.168.77.%d\n" % (other + 1)) < 1 or "Name:\t%s.local" % got[other] not in text or "Name:\t%s.local" % got[i] in text:
+        fail("device %d asks device %d: %s" % (i, other, text))
+for m in machines:
+    m.off()
+print("    names: %s, stored: %s" % (got, stored))
+if sorted(stored) != ["gluur", "gluur-2"]:
+    # Each had its name before they met. The second one gives way each time.
+    print("    note: they met after they had stored their names")
+machines = pair(1, 0)  # the other one starts first
+time.sleep(30)
+again = names(machines)
+if sorted(again) != ["gluur", "gluur-2"] or stored == got and again != got:
+    fail("after another start they are called %s, before %s" % (again, got))
+for m in machines:
+    m.off()
+for disk in disks:
+    os.remove(disk)
+ok("two devices on one network have different names, %s" % ("and keep them" if again == got else "but they changed places"))
 
 # --- first starts on cards of all sizes
 start_log = ""
@@ -654,8 +823,7 @@ disk = card("settings", 4 * GB)
 subprocess.run(["mdel", "-i", disk + "@@512", "::authorized_keys"], check=True)
 add_program(disk)
 without_ssh(disk, "no-key")
-# But for the setup code of the Rust server
-if on_card(disk) != {"readme.txt", "gluur.toml.example"} | ({"result.txt"} if RUST else set()):
+if on_card(disk) != {"readme.txt", "gluur.toml.example"}:
     fail("a start without settings writes to the card: %s" % on_card(disk))
 
 # Files as Windows makes them
@@ -791,176 +959,114 @@ if RUST:
     # And when it can, it takes over.
     m.run("sed -i 's/^gluur_board=.*/gluur_board=/' /etc/conf.d/gluur; rc-service gluur restart > /dev/null 2>&1; sleep 30")
     m.wait()
-    text = m.run("pidof udhcpc | wc -w; ls /run/gluur; test -e /etc/resolv.conf && logread | grep -o 'Setup code' | sort -u; dmesg | grep -ci oops || :")
-    if fact(m)["server"] != "1" or not text.startswith("1\n") or "eth-active" in text or "Setup code" not in text:
+    text = m.run("pidof udhcpc | wc -w; ls /run/gluur; test -e /etc/resolv.conf && echo resolv; dmesg | grep -ci oops || :")
+    if fact(m)["server"] != "1" or not text.startswith("1\n") or "eth-active" in text or "resolv" not in text:
         fail("the server does not take over: " + text)
     m.off()
     os.remove(disk)
     ok("the server does not start: Ethernet with SSH after %d s; fixed address; stopped, killed and started again" % took)
 
-    # --- the setup code
-    def shown(text=None):
-        """The text before the setup code, and what stands for the code."""
-        text = (get(disk, "result.txt") if text is None else text).decode(errors="replace")
-        before, _, after = text.partition("--- Setup code for the first login ---\r\n")
-        return before, after.split("\r\n")[0].strip()
+    # --- the first administrator
+    def visitor_becomes_owner(m, name):
+        if not needs_setup(m):
+            fail(name + ": the page does not ask for the first administrator")
+        status, text = first_visitor(m, "owner", SECRET)
+        if status >= 300:
+            fail("%s: the first visitor: %d %s" % (name, status, text))
+        only_the_owner(m, name)
 
-    def code_of(m):
-        return m.run("cat /run/gluur-setup-code 2> /dev/null || :").strip()
+    def only_the_owner(m, name):
+        log_in(m, name)
+        if needs_setup(m) or first_visitor(m)[0] < 400:
+            fail(name + ": a second visitor becomes administrator")
 
-    def until(m, what, name, limit=60):
-        end = time.time() + limit
-        while not shown()[1] or shown()[1] != what():
-            if time.time() > end:
-                fail("%s: result.txt says %r, not %r: %s" % (name, shown(), what(), m.run("logread | grep -i 'setup code'")))
-            time.sleep(1)
-
+    room4 = (4 * GB // 512 - SYSTEM_END) >> 11
     if b"gluur_usb_id=1209:0001" not in subprocess.run(["debugfs", "-R", "cat /etc/conf.d/gluur", "%s?offset=%d" % (image, SYSTEM * 512)],
                                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout:
         print("    note: no USB number in this image")
-    NONE = "There is no code now."
-
-    def first_login(m, code, name):
-        """Makes the first user with the code, and nobody else after that."""
-        status, text = Browser(m).ask("POST", "/api/setup", {"code": code, "name": "owner", "password": SECRET})
-        if status >= 300:
-            fail("%s: the code %s does not work: %d %s" % (name, code, status, text))
-        log_in(m, name)
-
-    def is_code(text):
-        return re.fullmatch(r"[A-Z0-9]{4}(-[A-Z0-9]{4}){2}", text) is not None
-
-    disk = card("code", 4 * GB)  # without settings
-    log = os.path.join(work, "writes")
-    m = Machine(disk, "code")
+    disk = card("first", 4 * GB)  # without settings
+    spare = os.path.join(work, "spare")
+    m = Machine(disk, "first")
     m.wait()
-    until(m, lambda: code_of(m), "first start")
-    f = fact(m)
-    check_data(f, "without settings", (4 * GB // 512 - SYSTEM_END) >> 11)  # also: the partition is not mounted or shown
-    said = m.run("""ls /usr/bin/ip /usr/bin/udhcpc /usr/bin/wpa_supplicant 2> /dev/null; ls -l /run/gluur-setup-code | awk '{print $1, $3}'
+    check_data(fact(m), "without settings", room4)
+    said = m.run("""ls /usr/bin/ip /usr/bin/udhcpc /usr/bin/wpa_supplicant 2> /dev/null
         grep -c ' 00000000000000000000000000000000:01BB ' /proc/net/tcp6 || :; pgrep -af '^/usr/bin/gluur run' | grep -o 'usb-id [^ ]*'; echo "$(pidof udhcpc | wc -w) udhcpc"
         """).split("\n")
-    if said[0] != "-rw------- root" or said[1] != "0":
-        fail("links, mode of the code or IPv6: %s" % said)
-    print("    " + ", ".join(s for s in said[2:] if s))
+    if said[0] != "0":
+        fail("links or IPv6: %s" % said)
+    print("    " + ", ".join(s for s in said[1:] if s))
     m.off()
-
-    # The device is off: the owner reads the card in a computer
-    text = get(disk, "result.txt")
-    before, code = shown(text)
-    if not is_code(code) or before:
-        fail("the setup code: %r" % text)
-    print("    without settings: " + "; ".join(text.decode().replace(code, "XXXX-XXXX-XXXX").split("\r\n")))
-    same = digest(disk, CONFIG * 512, 16 * MB)
-    spare = os.path.join(work, "spare")  # for [admin], below
     subprocess.run(["cp", "--sparse=always", disk, spare], check=True)
-    m = Machine(disk, "code-second")
+    m = Machine(disk, "first-second")  # it still asks after another start
     m.wait()
-    time.sleep(75)
-    if code_of(m) != code or digest(disk, CONFIG * 512, 16 * MB) != same:
-        fail("second start: the code is %r and was %r, or the partition was written" % (code_of(m), code))
-    m.run("rc-service gluur restart > /dev/null 2>&1; sleep 5")
-    until(m, lambda: code_of(m), "another start of the server")
     m.run("sed -i 's/^gluur_listen=.*/gluur_listen=[::]:443/' /etc/conf.d/gluur; rc-service gluur restart > /dev/null 2>&1; sleep 10")
     if m.run("grep -c ' 00000000000000000000000000000000:01BB ' /proc/net/tcp6 || :").strip() == "0" or not m.answer():
         fail("gluur_listen=[::]:443")
-    until(m, lambda: code_of(m), "IPv6")
-    if shown()[1] != code:
-        fail("another code after a restart of the server")
-    if Browser(m).ask("POST", "/api/setup", {"code": "AAAA-AAAA-AAAA", "name": "owner", "password": SECRET})[0] < 400:
-        fail("a wrong code works")
-    first_login(m, code, "the code from the card")
-    until(m, lambda: NONE, "after the setup")
-    if code_of(m) or Browser(m).ask("POST", "/api/setup", {"code": code, "name": "other", "password": SECRET})[0] < 400:
-        fail("the code is still valid after the setup")
-    m.off()
-    before = get(disk, "result.txt"), digest(disk, CONFIG * 512, 16 * MB)
-    if code.encode() in before[0]:
-        fail("the code is still in result.txt")
-    m = Machine(disk, "code-again")
+    visitor_becomes_owner(m, "without settings")
+    m.run("rc-service gluur restart > /dev/null 2>&1; sleep 10")
     m.wait()
-    time.sleep(75)
-    log_in(m, "the setup")
+    only_the_owner(m, "after a restart of the server")
     m.off()
-    if (get(disk, "result.txt"), digest(disk, CONFIG * 512, 16 * MB)) != before:
-        fail("a start without anything new writes to the partition")
+    m = Machine(disk, "first-third")
+    m.wait()
+    only_the_owner(m, "after another start")
+    m.off()
     file_systems(disk)
     os.remove(disk)
-    ok("the setup code: read from the card with the device off, it works after the next start, and then it is gone; IPv4 only, IPv6 by a setting")
+    ok("without [admin]: the first visitor becomes administrator, the second does not, also after a start; IPv4 only, IPv6 by a setting")
 
-    # The owner reads that a code is needed, and takes [admin] instead
-    put(spare, "gluur.toml", b'[admin]\nname = "owner"\npassword = "%s"\n' % SECRET.encode())
-    m = Machine(spare, "code-admin")
+    # A mistake in gluur.toml: nothing is imported, so the page is open, as the texts say. [admin] without a mistake closes it.
+    admin = b'[admin]\nname = "owner"\npassword = "%s"\n' % SECRET.encode()
+    put(spare, "gluur.toml", admin + b"[device]\nhostnam = 1\n")
+    m = Machine(spare, "admin-mistake")
     m.wait()
-    log_in(m, "[admin] after a code")
-    time.sleep(75)
-    if code_of(m) or Browser(m).ask("POST", "/api/setup", {"code": code, "name": "other", "password": SECRET})[0] < 400:
-        fail("[admin]: the code is still valid")
+    is_open = needs_setup(m)
     m.off()
-    text = get(spare, "result.txt")
-    if code.encode() in text or not text or shown(text)[1] not in ("", NONE):
-        fail("[admin]: result.txt says %r" % text)
+    print("    a mistake beside [admin]: the page is %s; result.txt: %s" % (
+        "open to the first visitor" if is_open else "closed", " ".join(get(spare, "result.txt").decode(errors="replace").split())))
+    if not is_open or "gluur.toml" not in on_card(spare):
+        fail("a mistake beside [admin]: not as the texts say")
+    put(spare, "gluur.toml", admin)
+    m = Machine(spare, "admin")
+    m.wait()
+    only_the_owner(m, "[admin]")
+    m.off()
+    if b"Open https://gluur.local/" not in get(spare, "result.txt") or "gluur.toml" in on_card(spare) or SECRET.encode() in get(spare, "result.txt"):
+        fail("[admin]: on the card: %s" % on_card(spare))
     os.remove(spare)
-    ok("[admin] on a card that had a code: the administrator can log in, and the code is gone")
+    ok("[admin]: no visitor becomes administrator")
 
-    # Power cuts from the start of the server until the code is on the card, and around the first login
+    # Power cuts while the first visitor becomes administrator
+    log = os.path.join(work, "writes")
     open(log, "wb").close()
-    disk = card("code", 4 * GB)
-    put(disk, "gluur.toml", b'[device]\nhostname = "kvm-1"\n')
+    disk = card("first", 4 * GB)
     rolling = os.path.join(work, "rolling")
     subprocess.run(["cp", "--sparse=always", disk, rolling], check=True)
-    m = Machine(disk, "code-logged", log)
-    seen = []
-
-    def watch():
-        """How much was written at which time."""
-        while m.process.poll() is None:
-            with open(log, "rb") as f:
-                head = f.read(32)
-            if len(head) == 32:
-                seen.append((time.time(), struct.unpack("<QQQQ", head)[2]))
-            time.sleep(0.1)
-
-    threading.Thread(target=watch, daemon=True).start()
-
-    def written(moment):
-        """The number of sectors that were on the card at that time, or a bit less."""
-        return sum(1 for _, d in list(writes())[:max([n for t, n in seen if t <= moment], default=0)] if d)
-
+    m = Machine(disk, "first-logged", log)
     m.wait()
-    until(m, lambda: code_of(m), "with an import", 200)
-    imported, code = shown()
-    if "kvm-1" not in imported or not is_code(code):
-        fail("the text of the import is gone: %s" % (shown(),))
-    m.run("sync")
-    time.sleep(3)
-    shown_at = time.time()
-    age = m.run("p=$(pgrep -of '^/usr/bin/gluur run'); echo $(cut -d ' ' -f 1 /proc/uptime) $(awk '{print $22}' /proc/$p/stat)").split()
-    started_at = time.time() - (float(age[0]) - int(age[1]) / 100) - 2
-    login_at = time.time()
-    first_login(m, code, "after an import")
-    until(m, lambda: NONE, "after the setup, logged", 200)
-    m.run("sync")
-    time.sleep(3)
-    gone_at = time.time()
+
+    def written():
+        m.run("sync")
+        time.sleep(3)
+        return sum(1 for _, d in writes() if d)
+
+    begin = written()
+    if not needs_setup(m) or first_visitor(m, "owner", SECRET)[0] >= 300:
+        fail("the first visitor, logged")
+    answered = sum(1 for _, d in writes() if d)
+    only_the_owner(m, "logged")
+    end = written()
     m.off()
     os.remove(disk)
     disk = os.path.join(work, "cut")
-    sectors = [(s, code.encode() in d) for s, d in writes() if d]
-    begin, middle, login, end = (written(t) for t in (started_at, shown_at, login_at, gone_at))
-    has_code = [i for i, (_, c) in enumerate(sectors, 1) if c]
-    if not begin < has_code[0] <= has_code[-1] <= middle <= login < end:
-        fail("the order of the writes: %s, code in %s" % ((begin, middle, login, end), has_code))
-    dice, pick, cuts = random.Random(4), int(os.environ.get("CODE_CUTS", "20")), set()
-    for a, b in ((begin, middle), (login, end)):
-        # Around each sector with the code and each one on the configuration partition, and some others
-        near = {i - j for i in range(a + 1, b + 1) for j in (0, 1) if sectors[i - 1][1] or CONFIG <= sectors[i - 1][0] < SYSTEM}
-        others = sorted(set(range(a, b + 1)) - near)
-        chosen = set(dice.sample(sorted(near), min(len(near), pick * 2 // 3)))
-        chosen |= set(dice.sample(others, min(len(others), pick - len(chosen))))
-        print("    %d sectors, %d places near the code or the configuration partition; %d cuts" % (b - a, len(near), len(chosen)))
-        cuts |= chosen
-    stream, done, results = (w for w in writes() if w[1]), 0, {}
+    # Most of them from just before the administrator is written until the visitor has the answer
+    stored = next((i for i, d in enumerate((d for _, d in writes() if d), 1) if i > begin and b'"owner"' in d), 0)
+    if not begin < stored <= answered <= end:
+        fail("the order of the writes: %s" % ((begin, stored, answered, end),))
+    places, pick = range(stored - 2, answered + 1), int(os.environ.get("FIRST_CUTS", "20"))
+    cuts = {begin, answered, end} | set(random.Random(4).sample(places, min(len(places), pick)))
+    print("    %d sectors written, the administrator from %d to %d; %d cuts" % (end - begin, stored - begin, answered - begin, len(cuts)), flush=True)
+    stream, done, users = (w for w in writes() if w[1]), 0, 0
     with open(rolling, "r+b", buffering=0) as target:
         for cut in sorted(cuts):
             while done < cut:
@@ -969,44 +1075,24 @@ if RUST:
                 target.write(data)
                 done += 1
             subprocess.run(["cp", "--sparse=always", rolling, disk], check=True)
-            name = "code: cut after %d" % cut
-            old = shown()[1]
-            m = Machine(disk, "code-cut%d" % cut)
+            name = "first visitor: cut after %d" % cut
+            m = Machine(disk, "first-cut%d" % cut)
             m.wait()
-            check_data(fact(m), name, (4 * GB // 512 - SYSTEM_END) >> 11)
-            if m.run("hostname") != "kvm-1\n":
-                fail(name + ": the import is lost")
-            user = Browser(m).ask("POST", "/api/login", {"name": "owner", "password": SECRET})[0] < 300
-            if user and cut <= login:
-                fail(name + ": a user before the first login")
-            if not user:
-                until(m, lambda: code_of(m), name, 120)
-                now = shown()[1]
-                # What the owner can have read must stay right
-                if not is_code(now) or is_code(old) and now != old or cut >= middle and now != code:
-                    fail("%s: the card said %r, now %r" % (name, old, now))
-                first_login(m, now, name)
-            if shown()[1]:
-                until(m, lambda: NONE, name, 120)
-            time.sleep(3)
-            if code_of(m):
-                fail(name + ": a code although there is a user")
+            check_data(fact(m), name, room4)
+            if needs_setup(m):
+                if cut >= answered or users:
+                    fail(name + ": the administrator is gone")
+                visitor_becomes_owner(m, name)
+            else:
+                if cut == begin:
+                    fail(name + ": there is an administrator already")
+                users += 1
+                only_the_owner(m, name)
             m.off()
-            now = shown()
-            if now[1] not in ("", NONE) or code.encode() in get(disk, "result.txt"):
-                fail("%s: in the end %r" % (name, now))
-            if now[0] != imported and now[0].strip("\x00\r\n"):
-                fail("%s: another text: %r" % (name, now))
-            what = "%s, card with %s: %s, text of the import %s" % (
-                "until the code" if cut <= middle else "first login", "the code" if is_code(old) else "no code" if old in ("", NONE) else "a part of it",
-                "user" if user else "code works", "kept" if now[0] == imported else "lost")
-            results[what] = results.get(what, 0) + 1
             file_systems(disk, fat=False)
             os.remove(disk)
     os.remove(rolling)
-    for what, times in sorted(results.items()):
-        print("    %d times: %s" % (times, what))
-    ok("power cut at %d places from the start of the server to the first login: a code that was on the card always works" % len(cuts))
+    ok("power cut at %d places while the first visitor becomes administrator: %d times before, %d times after it was stored" % (len(cuts), len(cuts) - users, users))
 
 # --- power cuts, with settings to import at the same first start
 log = os.path.join(work, "writes")

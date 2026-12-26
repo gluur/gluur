@@ -11,12 +11,39 @@ This writes `out/gluur-sg2002-0.1.0.img`, and beside it the same name with
 - `DEVICE` is the slug of a device or of a family of devices. `sg2002` is for all
   boards with that chip.
 - `VERSION` comes from the semantic version tag in Git: `v0.1.0`, or
-  `v0.1.0-dev.3` before a release. Between tags, Git adds the number of commits
-  and the commit, and `-dirty` if there are changes that are not committed.
+  `v0.1.0-dev.3` before a release. After the tag, the number of commits and the
+  commit are added: `0.1.0-dev.3+1.g1a2b3c4`, and `.dirty` at the end if there are
+  changes that are not committed. The server has the same rule.
 
 It needs Python 3.9 and e2fsprogs (`brew install e2fsprogs` on a Mac), no root
 rights, and mounts nothing. The same inputs give the same image, byte for byte,
 with the same version of e2fsprogs.
+
+## Using an image
+
+Flash once, use once. No file on the card has to be made, changed or read.
+
+1. Write the image to the card, see "Writing the card".
+2. Put the card in the device. Connect Ethernet and switch on. Do not hold the
+   button on the board while the power comes on.
+3. Wait about three minutes. A PCIe card restarts once by itself.
+4. Open **https://gluur.local** on a computer in the same network. The browser
+   warns, because the device made its certificate itself.
+5. Choose the name and password of the administrator.
+
+**Do step 5 at once, on a network that you trust: the first person who opens the
+page becomes the administrator.** If others can reach the device before you, use
+`[admin]`, see "Settings on the card".
+
+If you have more than one device, the next ones are `gluur-2.local`,
+`gluur-3.local` and so on. If no such name works, look in the list of devices of
+your router for `gluur-` with four digits or letters, and open `https://` with that address.
+
+If the page wants a login that you never made, you see another device, or somebody else was
+faster. In the second case write the image again.
+
+With the Go server the page is at `http://`, and its login is `admin` with password
+`admin` until you set another one. Do that at once.
 
 ## Inputs
 
@@ -37,9 +64,14 @@ with the same version of e2fsprogs.
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |
 
-Known flags: `no-hw-pins`, `wifi`, `usb.disk0`, `usb.rndis0`, `usb.ncm`,
- `disable_hid`, `usb.notwakeup`, `BIOS`. Without `wifi` the image has
-a file `no-wifi` on partition 1, and no Wi-Fi driver is loaded.
+Normally there is no `flags`. Known flags: `no-hw-pins`, `wifi`, `usb.disk0`,
+`usb.rndis0`, `usb.ncm`, `disable_hid`, `usb.notwakeup`, `BIOS`.
+
+- **Wi-Fi is not supported yet.** The builder puts a file `no-wifi` on partition 1,
+  so no Wi-Fi driver is loaded. The flag `wifi` leaves it out, for tests only.
+- `no-hw-pins` is for tests only: no power and reset buttons on the web page, and
+  perhaps no picture. The start does not press these buttons without it either;
+  `HARDWARE.md` in the `alpine` repository has the reasons.
 
 The builder refuses an image that cannot start: a different kernel release in
 `boot.sd`, `modules/` and `nk_srtp.ko`, a `boot.sd` over 16 MB or with a wrong
@@ -107,21 +139,25 @@ On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
     diskutil unmountDisk /dev/diskN
     sudo dd if=gluur-sg2002-0.1.0.img of=/dev/rdiskN bs=4m
     sync
-
-Take the card out and put it in again. The volumes `GLUUR` and `boot` appear. Put
-your settings on `GLUUR` (next section), and then:
-
-    touch /Volumes/boot/no-hw-pins                            # if not in the image
     diskutil eject /dev/diskN
 
-## Settings on the card
+That is all. Put the card in the device.
 
-`GLUUR` holds `README.txt` and `gluur.toml.example`, which explain every setting:
-first administrator, SSH, hostname, network, Wi-Fi, certificate. Copy the example
+## Settings on the card (optional, for advanced users)
+
+Whoever wants to can give the device settings before its first start. After
+writing the card, put it in the computer again, so that the volume `GLUUR`
+appears. It holds `README.txt` and `gluur.toml.example`, which explain every setting:
+first administrator, SSH, hostname, network, certificate. Copy the example
 to `gluur.toml`, fill in what you need, and add `authorized_keys`, `tls.crt` and
 `tls.key` if you want. The device imports them at the next start, removes them
-and writes `result.txt`. The texts come from `card/`; the example is that of the
-server's repository.
+and writes `result.txt`, which nobody has to read. With a `hostname` the address is
+`https://HOSTNAME.local` in place of `gluur.local`. The texts come from `card/`; the
+example is that of the server's repository.
+
+If there is a mistake in the files, nothing is imported, `[admin]` neither. The
+device then starts as without settings, **so the page is open to the first person.**
+Make the administrator there.
 
 Only the Rust server can import them. **In an image with the Go server** the files
 stay as they are, and `result.txt` says so. There SSH can only be switched on by a
@@ -138,41 +174,19 @@ With `server/gluur` in the inputs, the image starts that server. It defines the 
 device and manages the network; the `alpine` repository describes what is around
 it. What differs for the owner:
 
-- The page is at `https://ADDRESS`. Without your own certificate the browser warns.
-- Put `[admin]` in `gluur.toml` before the first start. Otherwise the first login
-  needs a code. It is in `result.txt` on `GLUUR` about a minute after the first start,
-  and in `logread`. It stays valid until it is used: switch off, read the card in a
-  computer, put it back and start again. Then the code is gone from `result.txt`.
 - It listens on IPv4 only. `gluur_listen` in `/etc/conf.d/gluur` changes that; read
   the warning there.
 - Without a USB number (`usb-id`, or `gluur_usb_id` in `/etc/conf.d/gluur`) there is no keyboard, mouse and drive.
-- `[wifi]` is stored, but works only in an image with the flag `wifi`.
+- `[wifi]` is stored, but Wi-Fi is not supported yet.
 - The display stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 
-## First start
+## If it does not come up
 
-These steps are for the Go server; 1, 2, 4 and 6 are the same for the Rust server.
-
-1. Connect Ethernet with DHCP. Do not hold the button on the board while the
-   power comes on, and do not make a file named `rec`: with either, the ramdisk
-   shares the whole card over USB and does not start the system.
-2. Switch on and wait three minutes. A PCIe card restarts once by itself, when
-   it has found out what board it is.
-3. The display shows the address. Without a display, look in the DHCP server.
-4. If SSH is on: `ssh root@ADDRESS`. Compare the host key with the one in `/etc/ssh` if you
-   can; it is made at the first start and differs for each device.
-5. **Set a login on the web page at once.** Until then the server accepts its
-   built-in one, `admin` with password `admin`. Keep the device on a trusted
-   network until that is done. It also sets root's password.
-6. When all is well, delete `/boot/no-hw-pins` and restart.
-
-With `no-hw-pins` the power and reset buttons on the web page do nothing, the
-disk light of an alpha board is not read, and the reset of the HDMI receiver is
-not driven, so there may be no picture. That is no fault of the image.
-
-If it does not come up: put the card in a computer and read
-`log/start-NNNN.txt` on `boot`. No file there means that the start stopped
+Only for finding a fault: put the card in a computer and read
+`log/start-NNNN.txt` on `boot`. If there is a file named `rec` there, remove it:
+with it, or with the button held, the ramdisk shares the whole card over USB and
+does not start the system. No file there means that the start stopped
 before the system ran: `fip.bin`, `boot.sd` or the root file system. A kernel
 crash is not in the log.
 

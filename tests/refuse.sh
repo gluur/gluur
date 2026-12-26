@@ -64,6 +64,12 @@ grep -q "PRIVATE IMAGE.*1209:0001" "$work/log" || fail "the builder does not say
 grep -q "^PRIVATE IMAGE" "$work/x.img.manifest.txt" || fail "the manifest does not say that the image is private"
 rm "$work"/x.img*
 fresh; echo x > "$work/in/fip.bin"
+# A repository with a version of its own, because this copy may have none.
+git init -q "$work/git"
+commit() { git -C "$work/git" -c user.name=test -c user.email=test@localhost -c commit.gpgsign=false commit -q --allow-empty -m test; }
+commit
+git -C "$work/git" -c tag.gpgsign=false tag v0.0.1-dev.2
+export GIT_DIR="$work/git/.git" GIT_WORK_TREE="$work/git"
 named() { # device, words of the message
 	if "$top/build-image.sh" "$work/in" "$1" "$work/out" > "$work/log" 2>&1; then fail "accepted, should say: $2"; fi
 	grep -qF "$2" "$work/log" || fail "should say \"$2\": $(cat "$work/log")"
@@ -72,4 +78,17 @@ named() { # device, words of the message
 }
 named sg2002 "not a boot loader"
 for device in SG2002 sg2002_x x.img -; do named "$device" "$([ "$device" = - ] && echo usage || echo "DEVICE must be the slug")"; done
+# The name of an image, at a tag, after it, and with changes
+name() { # expected, as a pattern
+	got=$(cd "$top/lib" && python3 -B -c 'import image; print(image.image_name("sg2002"))') || fail "no name"
+	echo "$got" | grep -qxE "gluur-sg2002-$1\\.img" || fail "name of the image: $got, not $1"
+}
+name '0\.0\.1-dev\.2'
+echo a > "$work/git/file"; git -C "$work/git" add file
+name '0\.0\.1-dev\.2\+dirty'
+commit
+name '0\.0\.1-dev\.2\+1\.g[0-9a-f]+'
+echo b > "$work/git/file"
+name '0\.0\.1-dev\.2\+1\.g[0-9a-f]+\.dirty'
+echo "ok: the version of the image comes from the Git tag, and commits after it do not make it older"
 echo "ok: $count wrong inputs are refused, each with its reason"

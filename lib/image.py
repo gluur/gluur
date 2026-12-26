@@ -187,9 +187,12 @@ def image_name(device):
                              check=True, capture_output=True, text=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         fail("no version: this repository has no Git tag such as v0.1.0")
+    # As in the server: commits after the tag come behind a +. With a - they would make 0.1.0 older than itself.
+    tag, count, commit, dirty = re.fullmatch(r"(.*?)(?:-(\d+)-(g[0-9a-f]+))?(-dirty)?", tag).groups()
     if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?", tag):
         fail("the Git tag %s is not a semantic version such as v0.1.0" % tag)
-    return "gluur-%s-%s.img" % (device, tag[1:])
+    extra = ([count, commit] if count else []) + (["dirty"] if dirty else [])
+    return "gluur-%s-%s.img" % (device, "+".join([tag[1:]] + ([".".join(extra)] if extra else [])))
 
 
 def main():
@@ -405,4 +408,5 @@ def main():
         print("no authorized_keys: SSH is off until the configuration partition or the web page switches it on")
 
 
-main()
+if __name__ == "__main__":
+    main()

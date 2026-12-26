@@ -1,16 +1,50 @@
-Gluur: settings for the first start, and for later
-==================================================
+Gluur
+=====
 
-Put your settings on this drive before the first start. They are read when the
-device starts, before the network. You can also change settings this way later:
-switch the device off, put the card in a computer, add the files, start again.
+YOU DO NOT NEED THIS DRIVE. To use the device:
+
+1. Put the card in the device. Connect the network cable and switch it on.
+2. Wait about three minutes.
+3. Open https://gluur.local on a computer in the same network. The browser warns,
+   because the device made its certificate itself.
+4. Choose the name and password of the administrator.
+
+DO THIS AT ONCE, ON A NETWORK THAT YOU TRUST. The first person who opens the page
+becomes the administrator.
+
+If you have more than one device, the next ones are gluur-2.local, gluur-3.local
+and so on. If no such name works, look in the list of devices of your router for
+gluur- with four digits or letters, and open https:// with that address.
+
+If the page wants a login that you never made, you see another device, or somebody
+else was faster. In the second case write the image to the card again.
+
+Wi-Fi is not supported yet.
+
+
+For advanced users: settings before the first start
+===================================================
+
+This is optional. Do it after the image was written to the card, and before the
+card goes into the device.
 
 1. Copy gluur.toml.example to gluur.toml and open it in a text editor.
 2. Remove the # before the lines that you need, and fill them in.
 3. If you want, add the other files from the list below.
-4. Eject the card, put it in the device and switch it on.
-5. Look at result.txt on this drive to see what was done, or which line is
-   wrong. If anything is wrong, nothing is changed.
+
+The device reads them when it starts, before the network. It works the same way
+later, for example if you lost your password.
+
+With [admin] in gluur.toml there is an administrator from the first start, and
+nobody else can become the first one. Use it if others can reach the device
+before you.
+
+If anything in the files is wrong, NOTHING is imported, [admin] neither. The device
+then starts as without settings, so open the page at once and make the
+administrator there. result.txt on this drive says which line is wrong.
+
+With a hostname of your own the address is https://HOSTNAME.local, and not
+gluur.local.
 
 Files
 -----
@@ -26,21 +60,6 @@ stays as it is. After the import all these files are gone from this drive.
 
 Windows hides the ends of file names. If result.txt speaks of gluur.toml.txt,
 let the Explorer show file name extensions and remove the .txt.
-
-The first login
----------------
-
-Put [admin] in gluur.toml. Then you can log in at once.
-
-Without it, the device asks for a setup code in the browser:
-
-1. Start the device with the card in it and wait two minutes.
-2. Switch it off, put the card in a computer and open result.txt on this drive.
-   The code is at the end.
-3. Put the card back, start the device and enter the code in the browser.
-
-The code stays the same until the first user is made with it. After that it no
-longer works, and it is gone from result.txt.
 
 Lost your password?
 -------------------
