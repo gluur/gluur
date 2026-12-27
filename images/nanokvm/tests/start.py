@@ -129,22 +129,22 @@ def ask(port, method, path, body=None, cookie=""):
         c.close()
 
 
-def look_up(port, name):
-    """The seconds until avahi answers for the IPv4 and for the IPv6 address of the name; None: no answer. Programs wait for both."""
+def look_up(port, name, pcap):
+    """The seconds until avahi answers for the IPv4 and for the IPv6 address of the name; None: no answer. Programs wait for both.
+    QEMU does not let the answer out of its network, so it is read from the recorded packets."""
     question = b"".join(bytes([len(w)]) + w.encode() for w in name.split(".")) + b"\0"
     seconds = {}
     for what, kind in ("IPv4", 1), ("IPv6", 28):
+        begin, seconds[what] = time.time(), None
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.settimeout(3)
-            begin = time.time()
             s.sendto(struct.pack(">6H", kind, 0, 1, 0, 0, 0) + question + struct.pack(">2H", kind, 1), ("127.0.0.1", port))
-            try:
-                answer = s.recv(4096)
-            except OSError:
-                answer = b""
-        # behind the name in the first answer
-        found = len(answer) > 12 and struct.unpack(">H", answer[6:8])[0] > 0 and struct.pack(">H", kind) in answer[12 + len(question) + 4:]
-        seconds[what] = time.time() - begin if found else None
+        # The question again, and behind it the first answer: the name, as two bytes that point to it, and the kind
+        want = re.compile(re.escape(struct.pack(">3H", kind, 0x8400, 1)) + b"\0[^\0].{4}" + re.escape(question + struct.pack(">2H", kind, 1) + b"\xc0\x0c" + struct.pack(">H", kind)), re.S)
+        while seconds[what] is None and time.time() - begin < 3:
+            time.sleep(0.05)
+            with open(pcap, "rb") as f:
+                if want.search(f.read()):
+                    seconds[what] = time.time() - begin
     return seconds
 
 
@@ -207,7 +207,7 @@ def start(image, kernel, work):
             time.sleep(5)
             seen["log"] = "".join(common.start_logs(disk))
         seen["ssh"] = ssh_answers(ssh)
-        seen["look_up"] = look_up(mdns, "gluur.local")
+        seen["look_up"] = look_up(mdns, "gluur.local", pcap)
         owner = {"name": "owner", "password": SECRET}
         seen["first"] = ask(port, "POST", "/api/setup", owner)[0]
         seen["second"] = ask(port, "POST", "/api/setup", {"name": "stranger", "password": "Another-word-2"})[0]
