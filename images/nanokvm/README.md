@@ -206,7 +206,9 @@ The build also writes the two parts of an update, from the same files as the ima
 The tool `gluur-sign` of the `gluur/server` repository makes the signed file of them. VERSION is also in `/etc/gluur-system-version`, and
 the server compares both, so take exactly this version. SERVER is the version of the server that is inside, see `parts.lock` without the `v`:
 
-    gluur-sign prepare --system VERSION SERVER nanokvm-cube update.tosign out/gluur-nanokvm-VERSION.kernel out/gluur-nanokvm-VERSION.system
+    gluur-sign prepare --system VERSION SERVER nanokvm-cube,nanokvm-pcie update.tosign out/gluur-nanokvm-VERSION.kernel out/gluur-nanokvm-VERSION.system
+
+The file names its boards, and a device takes no other one. Never add `nanokvm-lite` here: it has [an image of its own](../nanokvm-lite/README.md).
 
 An update never has `fip.bin`, `uEnv.txt` or files of partition 1 in it. If those have to change, the card must be written again.
 
