@@ -243,7 +243,7 @@ def main():
     if (a.what == "show") == bool(a.inputs) or a.versions and a.what != "update" or any("=" not in v for v in a.versions):
         p.error("see --help")
     try:
-        path = os.path.join(define.load(a.device).HERE, parts.NAME)
+        path = define.own(define.load(a.device), parts.NAME)
         listed = parts.load(path)
         if not listed:
             fail("no images/%s/%s" % (a.device, parts.NAME))

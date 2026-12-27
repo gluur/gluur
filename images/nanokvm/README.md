@@ -1,4 +1,4 @@
-# Image for the NanoKVM Cube, Lite and PCIe
+# Image for the NanoKVM Cube and PCIe
 
 A complete system for these boards, which have the chip SG2002: boot loader, kernel, Alpine Linux, the Gluur server and all firmware.
 
@@ -9,6 +9,8 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 
 This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update, see
 "Updates of the system". The definition is in [`image.py`](image.py).
+
+The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from this one.
 
 ## Features
 

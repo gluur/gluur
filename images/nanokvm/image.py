@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Complete system for the NanoKVM Cube, Lite and PCIe. See README.md."""
+"""Complete system for the NanoKVM Cube and PCIe. See README.md. The image for the Lite is made from this one."""
 import fit
 from define import MB, SECTOR, Empty, Extended, Fat, Firmware, Image, Input, Raw, Squash
 
@@ -10,7 +10,7 @@ SETTINGS = "/etc/conf.d/gluur"
 
 IMAGE = Image(
     title="Gluur SD card image",
-    boards=("NanoKVM Cube", "NanoKVM Lite", "NanoKVM PCIe"),
+    boards=("NanoKVM Cube", "NanoKVM PCIe"),
     chip="sg2002",
     processor="riscv64",
     inputs=(

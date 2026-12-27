@@ -1,0 +1,4 @@
+# What the image for the NanoKVM Lite promises: as ../nanokvm/features, with these differences. A line with - is a feature that it does not have.
+no-power: No power and reset buttons: not in the web page, not for programs, and the pins stay alone
+-shown-name
+-screen

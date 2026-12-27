@@ -14,7 +14,7 @@ The steps and repositories for a new chip or board, in the order that worked for
 | Pages about the device | `gluur/gluur.github.io` | BSD-3-Clause |
 
 - `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
-  three models that can share one.
+  two models that can share one.
 - Make `gluur/boot-CHIP` and `gluur/linux-CHIP` only when a board has started with them. Until then, they can be one private working folder.
 - Do not make a second image builder or a repository for firmware only.
 
@@ -107,6 +107,11 @@ All words are in [`lib/define.py`](lib/define.py). A definition does not have to
 - make the partition table, FAT16 and squashfs, always the same from the same inputs, and leave no file after a mistake
 
 If two devices need the same code, move it to `lib/`, like `lib/rockchip.py`.
+
+If the hardware is the same but for some part, and the software cannot find out which one it runs on, make a second image from the first one.
+`images/nanokvm-lite` does that: `BASE = define.load("nanokvm")`, a copy of its `IMAGE` with other `boards`, and an `assemble()` that calls the
+first one and adds one file. Files that are not in the folder, such as `parts.lock` and those in `card/`, come from the folder of `BASE`. The file
+`features` has only the differences: more features, and `-NAME` for one that this image does not have.
 
 One rule is for the definition itself: nobody has to put the card in a computer again after writing it. The first visitor of the page makes the administrator.
 

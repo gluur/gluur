@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Does a finished image have everything that images/nanokvm/features promises?
+"""Does a finished image have everything that images/nanokvm/features promises, or for the NanoKVM Lite images/nanokvm-lite/features?
 
     images/nanokvm/tests/features.py IMAGE                 looks at the files in the image
     images/nanokvm/tests/features.py IMAGE KERNEL WORK     also starts it once in QEMU; KERNEL and WORK as for start.py
@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path[:0] = [HERE, os.path.join(TOP, "lib")]
 import common  # noqa: E402
+import define  # noqa: E402
 import fat16  # noqa: E402
 import parts  # noqa: E402
 import start  # noqa: E402
@@ -59,11 +60,6 @@ def lines(path):
         return [line.rstrip("\n") for line in f if line.strip() and not line.startswith("#")]
 
 
-def promised():
-    """Name -> text"""
-    return dict(line.split(": ", 1) for line in lines(os.path.join(HERE, "..", "features")))
-
-
 class Card:
     """The files of an image"""
 
@@ -81,6 +77,10 @@ class Card:
         found = re.search(r"^kernel: (\S+)$", self.manifest, re.M)
         need(found and self.file("/etc/passwd"), "this is no NanoKVM image")
         self.modules = "/lib/modules/%s/" % found.group(1)
+        mark = self.file("/etc/gluur-board")
+        need(mark in (b"", b"nanokvm-lite\n") and bool(mark) == ("/etc/gluur-board" in self.system), "an unknown board in /etc/gluur-board")
+        self.definition = define.load(mark.decode().strip() or "nanokvm")
+        need("\nfor: %s\n" % ", ".join(self.definition.IMAGE.boards) in self.manifest, "the manifest is for another board than the system")
 
     def file(self, path):
         return self.system.get(path, (0, b""))[1]
@@ -224,6 +224,14 @@ def screen(card, seen):
         need(status == 200 and json.loads(text)["possible"], "the page has no settings for the display: %d %s" % (status, text))
 
 
+@check("no-power")
+def no_power(card):
+    need(card.file("/etc/gluur-board") == b"nanokvm-lite\n", "the system does not say that it is for the Lite")
+    need("marked_board" in card.file("/usr/lib/gluur/board").decode(), "the start does not leave the pins of the buttons alone")
+    need("marked_board" in card.file("/usr/lib/gluur/server-run").decode(), "nobody tells the server")
+    need(b"nanokvm-lite" in card.file("/usr/bin/gluur"), "the server does not know the NanoKVM Lite")
+
+
 def aic8800(card, folder, path=""):
     card.driver("extra/aic8800_bsp.ko", "extra/aic8800_fdrv.ko")
     card.firmware("lib-firmware/aic8800_sdio/%s/" % folder, 5)
@@ -327,13 +335,14 @@ def versions(card):
 def main():
     if len(sys.argv) not in (2, 4):
         sys.exit(__doc__)
-    features = promised()
-    if set(features) != set(CHECKS):
-        sys.exit("FAIL: features and checks are not the same: %s" % sorted(set(features) ^ set(CHECKS)))
+    known = {name for slug in ("nanokvm", "nanokvm-lite") for name in define.features(define.load(slug))}
+    if known != set(CHECKS):
+        sys.exit("FAIL: features and checks are not the same: %s" % sorted(known ^ set(CHECKS)))
     try:
         card = Card(sys.argv[1])
     except Missing as e:
         sys.exit("FAIL: %s" % e)
+    features = define.features(card.definition)
     seen, broken = None, False
     if len(sys.argv) == 4:
         try:

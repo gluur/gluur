@@ -95,7 +95,7 @@ def cases(image, folder):
 
 def list_cases(module, folder):
     """Good inputs in other versions than the list says. Only possible if INPUTS has all files of the list; stand-ins are not compared."""
-    listed = parts.load(os.path.join(module.HERE, parts.NAME))
+    listed = parts.load(define.own(module, parts.NAME))
     for name, part in listed.items():
         file = part["file"]
         if file.startswith("firmware/"):
@@ -117,7 +117,7 @@ def main():
         sys.exit(__doc__)
     inputs, slug = sys.argv[1:]
     module = define.load(slug)
-    more = os.path.join(module.HERE, "tests", "wrong.py")
+    more = define.own(module, "tests/wrong.py")
     failed = []
     with tempfile.TemporaryDirectory(prefix="inputs.") as work:
         good = work + "/good"
@@ -137,11 +137,11 @@ def main():
 
         # As the list says, or not: then the cases of the list cannot be tried.
         first = run(good, work + "/listed", [])
-        have_all = os.path.exists(os.path.join(module.HERE, parts.NAME)) and first.returncode == 0
+        have_all = os.path.exists(define.own(module, parts.NAME)) and first.returncode == 0
         if have_all:
             listed += [(w, c, []) for w, c in list_cases(module, good)]
             listed.append((None, lambda d: put(d, "usb-id", b"1234:abcd") if "usb-id" in module.IMAGE.options else None, []))
-        elif "not as in images/" in first.stderr:
+        elif "not as in " in first.stderr:
             print("note  INPUTS has other files than %s, so the cases of the list are left out" % parts.NAME)
         elif first.returncode:
             sys.exit("FAIL: the good inputs: " + first.stderr)

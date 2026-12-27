@@ -9,7 +9,8 @@ people who want to build an image themselves. The [main page](README.md) says wh
 
 | Image | Boards | What it is |
 |---|---|---|
-| [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube, Lite and PCIe | Complete system |
+| [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube and PCIe | Complete system |
+| [`nanokvm-lite`](images/nanokvm-lite/README.md) | NanoKVM Lite | The same system, without power control and display |
 | [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Card for the first tests |
 
 An image has everything that the board needs to start, show video and use the network, also closed parts if there is nothing else. What we
@@ -39,7 +40,7 @@ This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.s
 
 | Folder | Contents |
 |---|---|
-| `images/DEVICE/` | One folder for each image: definition (`image.py`), page, own files, own tests |
+| `images/DEVICE/` | One folder for each image: definition (`image.py`), page, own files, own tests. An image that is made from another one has only the differences |
 | `firmware/CHIP/` | [All firmware files](firmware/README.md), with origin and checksums. By chip, because boards with one chip share them |
 | `tools/` | The list of parts |
 | `lib/` | What all images share: reading and checking inputs, version, manifest, partitions, file systems |

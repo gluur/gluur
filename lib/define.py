@@ -4,6 +4,7 @@
     IMAGE = Image(...)       what goes in, and how the card is divided
     def assemble(b): ...     puts it together; `b` is a Build, see build.py
     def prepare(b): ...      optional: before the firmware is in b.system
+    BASE = load("...")       optional: another image from which this one is made. Files that are not in this folder come from there.
 
 PLATFORMS.md explains how to add one, and tests/example is a small one that works.
 """
@@ -183,14 +184,40 @@ def load(slug, folder=None):
     spec = importlib.util.spec_from_file_location("image_" + slug.replace("-", "_"), path)
     module = importlib.util.module_from_spec(spec)
     module.HERE = os.path.dirname(path)
+    module.BASE = None
     # A definition can have files with more code beside it.
     sys.path.insert(0, module.HERE)
     try:
         spec.loader.exec_module(module)
     finally:
         sys.path.remove(module.HERE)
+    # Where files such as card/... and parts.lock are looked for
+    module.FOLDERS = [module.HERE] + (module.BASE.FOLDERS if module.BASE else [])
     check(slug, module.IMAGE)
     return module
+
+
+def own(module, name):
+    """The path of a file of the definition: in its folder, or in that of the image it is made from"""
+    paths = [os.path.join(folder, name) for folder in module.FOLDERS]
+    return next((p for p in paths if os.path.exists(p)), paths[0])
+
+
+def features(module):
+    """What the image promises, name -> text: the file `features`. For an image made from another one it has only the differences: more
+    features, and lines such as `-name` for those that this image does not have."""
+    out = dict(features(module.BASE)) if module.BASE else {}
+    path = os.path.join(module.HERE, "features")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f.read().splitlines():
+                if line.startswith("-"):
+                    if out.pop(line[1:], None) is None:
+                        raise Wrong("%s: no feature %s to leave out" % (path, line[1:]))
+                elif line and line[0] != "#":
+                    name, text = line.split(": ", 1)
+                    out[name] = text
+    return out
 
 
 def slugs(folder=None):

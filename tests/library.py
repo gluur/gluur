@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stdout
 
 sys.dont_write_bytecode = True
@@ -37,7 +38,8 @@ class Definitions(unittest.TestCase):
             with self.subTest(slug):
                 module = define.load(slug)
                 self.assertTrue(callable(module.assemble))
-                text = open(os.path.join(module.HERE, "README.md")).read()
+                text = open(os.path.join(module.FOLDERS[-1], "README.md")).read()
+                self.assertTrue(os.path.exists(os.path.join(module.HERE, "README.md")))
                 for i in module.IMAGE.inputs:
                     self.assertIn("`" + i.name, text, "not in the README")
                 self.assertIn("`%s`" % slug, open(os.path.join(define.TOP, "BUILDING.md")).read())
@@ -45,9 +47,12 @@ class Definitions(unittest.TestCase):
     def test_features(self):
         """The README has the same list as the file `features`, if there is one."""
         for slug in define.slugs():
-            here = define.load(slug).HERE
+            module = define.load(slug)
+            here = module.HERE
             if os.path.exists(os.path.join(here, "features")):
-                listed = [line.split(": ", 1)[1] for line in build.read(os.path.join(here, "features")).decode().splitlines() if line and line[0] != "#"]
+                before = define.features(module.BASE) if module.BASE else {}
+                now = define.features(module)
+                listed = [text for name, text in now.items() if before.get(name) != text] + ["Not: " + text for name, text in before.items() if name not in now]
                 text = build.read(os.path.join(here, "README.md")).decode().split("\n## Features\n\n")[1].split("\n\n")[0]
                 self.assertEqual(text.splitlines(), ["- " + line for line in listed], slug)
 
@@ -55,7 +60,7 @@ class Definitions(unittest.TestCase):
         """Each file of parts.lock is an input or a firmware file, and each input that is needed has a part."""
         for slug in define.slugs():
             module = define.load(slug)
-            listed = parts.load(os.path.join(module.HERE, parts.NAME))
+            listed = parts.load(define.own(module, parts.NAME))
             names = {i.name + ("/" if i.folder else ""): i.required for i in module.IMAGE.inputs}
             for name, part in listed.items():
                 self.assertTrue(part["file"] in names or os.path.exists(os.path.join(define.TOP, part["file"])), (slug, name))
@@ -72,6 +77,23 @@ class Definitions(unittest.TestCase):
             lines = found.pop("SHA256SUMS").decode().splitlines()
             listed = {name: value for value, name in (line.split(None, 1) for line in lines)}
             self.assertEqual(listed, {n: hashlib.sha256(d).hexdigest() for n, d in found.items() if not n.startswith("LICENSE")})
+
+    def test_lite(self):
+        """The image for the NanoKVM Lite is that of the Cube with a mark: the same inputs, disk and files."""
+        cube, lite = define.load("nanokvm"), define.load("nanokvm-lite")
+        self.assertEqual(dataclasses.replace(lite.IMAGE, boards=cube.IMAGE.boards), cube.IMAGE)
+        for name in parts.NAME, "card/uEnv.txt", "card/README.txt", "card/gluur.toml.example":
+            self.assertEqual(define.own(lite, name), os.path.join(cube.HERE, name))
+
+        class Card:
+            def __init__(self):
+                self.system = System()
+
+        b = Card()
+        with unittest.mock.patch.object(lite.BASE, "assemble") as same:
+            lite.assemble(b)
+        same.assert_called_once_with(b)
+        self.assertEqual({n: d for n, (_, d) in b.system.items() if n.startswith("/etc/")}, {"/etc/gluur-board": b"nanokvm-lite\n"})
 
     def test_mistakes(self):
         example = define.load("example", HERE).IMAGE

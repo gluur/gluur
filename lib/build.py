@@ -65,7 +65,7 @@ class Build:
 
     def __init__(self, module, inputs, slug, test=False, unlocked=False):
         self.image, self.slug, self.test = module.IMAGE, slug, test
-        self.here = module.HERE       # the folder of the definition
+        self.module = module          # the definition
         self.version = version(test, unlocked)  # 0.1.0-dev.7
         self.unlocked = unlocked
         self.system = System()        # the files of the system
@@ -88,8 +88,8 @@ class Build:
         return self.inputs[name] if name in self.inputs else fail("missing in the inputs: " + name)
 
     def own(self, name):
-        """A file from the folder of the definition"""
-        return read(os.path.join(self.here, name))
+        """A file of the definition"""
+        return read(define.own(self.module, name))
 
     def firmware(self, name):
         """A file of firmware/CHIP that has no `to`"""
@@ -204,7 +204,7 @@ class Build:
 
     def _compare_with_list(self):
         """Only the listed versions, if there is a list. Options such as keys are not parts."""
-        listed = parts.load(os.path.join(self.here, parts.NAME))
+        listed = parts.load(define.own(self.module, parts.NAME))
         self.parts = []
         if not listed:
             return
@@ -213,8 +213,8 @@ class Build:
             ignore |= {i.name for i in self.image.inputs if i.stand_in}
         wrong = {n: text for n, text in parts.differences(listed, self.sums, ignore).items() if not (n in listed and listed[n]["file"] in ignore)}
         if wrong and not self.unlocked:
-            fail("not as in images/%s/%s:\n  %s\nSee tools/parts.py. --unlocked builds it all the same, but not as a release." % (
-                self.slug, parts.NAME, "\n  ".join(wrong.values())))
+            fail("not as in %s:\n  %s\nSee tools/parts.py. --unlocked builds it all the same, but not as a release." % (
+                os.path.relpath(define.own(self.module, parts.NAME), define.TOP), "\n  ".join(wrong.values())))
         self.parts = ["", "parts:"] + parts.describe(listed, wrong)
         self.parts += ["  NOT IN THE LIST: " + n for n in wrong if n not in listed]
 
@@ -314,7 +314,7 @@ def main():
     try:
         if args == ["--list"]:
             for slug in define.slugs():
-                print("%-10s %s" % (slug, ", ".join(define.load(slug).IMAGE.boards)))
+                print("%-14s %s" % (slug, ", ".join(define.load(slug).IMAGE.boards)))
         elif len(args) == 2 and args[0] == "--inputs":
             image = define.load(args[1]).IMAGE
             for i in image.inputs:
