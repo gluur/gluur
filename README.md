@@ -32,14 +32,17 @@ Not all of this has been tried on every device.
 
 ## Devices
 
-| Device | State | How to install |
+| Device | Stage | What was tried on it |
 |---|---|---|
-| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | Video, keyboard, mouse, and drive work | SD card image, not published yet |
-| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | Video works | SD card image, not published yet |
-| [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | Only the video encoder was tested | Package, not published yet |
-| PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | Never tried on the device | Package, not published yet |
-| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development, never tried on the device | Nothing to install yet |
-| Luckfox PicoKVM | In development, as our test board for the JetKVM | [Test card](images/picokvm/README.md); it needs the server, which is not public yet |
+| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, and drive work |
+| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | Nothing yet. It has the same board as the Cube |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video works |
+| [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | Only the video encoder |
+| PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Nothing yet |
+| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Nothing yet |
+| Luckfox PicoKVM | In development | Nothing yet. It is our test board for the JetKVM, with a [test card](images/picokvm/README.md) |
+
+One SD card image is for all supported devices. For the others, there is nothing to install yet.
 
 The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
