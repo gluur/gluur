@@ -1,9 +1,4 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://gluur.github.io/img/wordmark-white.svg">
-    <img src="https://gluur.github.io/img/wordmark.svg" alt="Gluur" width="260">
-  </picture>
-</p>
+<p align="center"><img src="docs/hero.svg" alt="Gluur: a yellow face peeks over a wall" width="100%"></p>
 
 <p align="center">See and control a computer from your browser, even when its operating system does not run.</p>
 
