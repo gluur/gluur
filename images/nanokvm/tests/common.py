@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """What the tests in QEMU share."""
 import gzip
+import hashlib
 import struct
+import zlib
 
 import cpio
+
+crc32 = zlib.crc32
 
 # What Linux does itself if the ramdisk has no /init. Needed here because the drivers of another kernel have to be loaded first.
 AS_THE_KERNEL = b"""#!/busybox sh
@@ -22,6 +26,36 @@ def first_script(ramdisk):
     """What starts the system, from the ramdisk in boot.sd"""
     files = cpio.read(gzip.decompress(ramdisk) if ramdisk[:2] == b"\x1f\x8b" else ramdisk)
     return files.get("init", AS_THE_KERNEL)
+
+
+def write_fit(tree):
+    """The nodes of an image of U-Boot, as fit.nodes gives them, as a file again, with new checksums"""
+    names, out, open_nodes = bytearray(), bytearray(), []
+
+    def close(to):
+        while len(open_nodes) > to:
+            open_nodes.pop()
+            out.extend(struct.pack(">I", 2))
+    for path, node in tree.items():
+        parts = path.split("/")
+        close(len(parts) - 1)
+        open_nodes.append(parts[-1])
+        name = parts[-1].encode() + b"\0"
+        out.extend(struct.pack(">I", 1) + name.ljust(len(name) + 3 & ~3, b"\0"))
+        if "/hash" in path:
+            data, algo = tree[path.rsplit("/", 1)[0]]["data"], node["algo"].rstrip(b"\0").decode()
+            node = dict(node, value=struct.pack(">I", zlib.crc32(data)) if algo == "crc32" else hashlib.new(algo, data).digest())
+        for key, value in node.items():
+            at = names.find(b"\0" + key.encode() + b"\0") + 1 if names else -1
+            if at < 1:
+                names.extend(b"" if names else b"\0")
+                at = len(names)
+                names.extend(key.encode() + b"\0")
+            out.extend(struct.pack(">III", 3, len(value), at) + value.ljust(len(value) + 3 & ~3, b"\0"))
+    close(0)
+    out.extend(struct.pack(">I", 9))
+    head = struct.pack(">10I", 0xd00dfeed, 56 + len(out) + len(names), 56, 56 + len(out), 40, 17, 16, 0, len(names), len(out))
+    return head + bytes(16) + bytes(out) + bytes(names)
 
 
 def dns_name(packet, at):
