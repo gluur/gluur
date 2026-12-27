@@ -35,15 +35,23 @@ sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
 note = revision 9; built from firmware/coda980 there
 
 [alpine]
-version = v0.1.0-rc.1
-commit = e11383f285530a535236e326abdf2bb73f47d7aa
+version = v0.1.0-rc.2
+commit = 0240470d2e6d290278e86ffd1cc81e2d4d783cb9
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = bd37d38893706ffd2966b052efe741e0d49c439e1e0b34e474ae6c5613d74536
+sha256 = f077299b1035f892d7da1974602f9a949621f14570df11f4eb84a241b8d40621
 
 [server]
-version = v0.1.0-rc.1
-commit = aca7f394baad0f4899a6fb25904a38da988650c0
+version = v0.1.0-rc.2
+commit = bbad2ae8f63db49af6099416ba0630262a9bdbbe
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = 273dcca0a081739b39b632044cf394ee28a89629076c11f65a05d3d73a29a90f
+sha256 = 8365cda3375a69914536fd3f19a73d2d2fded19511dcb6a39020801d0c1bfd7f
+
+[licences]
+version = v0.1.0-rc.2
+commit = bbad2ae8f63db49af6099416ba0630262a9bdbbe
+repository = https://github.com/gluur/server
+file = licences/
+sha256 = 620393c6710fe123e974c5703ba3de0d256e931db6135548bb10ecc2b55332ca
+note = server.txt and COPYRIGHT-library.html.gz from tools/licences.py there; kernel-and-firmware.txt is LICENSES.txt of the kernel release
