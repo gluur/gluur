@@ -124,7 +124,11 @@ refuses private keys and accounts with a password.
 
 **The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
 for private tests. The builder refuses it, and the others up to `1209:0010`, without
-the file `private-image`. A release needs a number of its own, or none.
+the file `private-image`. A finished version needs a number of its own, or none.
+
+Release candidates and other test versions use `1d6b:0104`, a number of the Linux
+Foundation that many devices share. The builder refuses it for a version without
+something like `-rc.2` at its end.
 
 **With `authorized_keys` in the inputs, every device made from the image lets
 those keys in.** The builder prints them. Do not publish such an image.
@@ -291,7 +295,8 @@ The server shows the web page, defines the USB device and manages the network; t
 
 - It listens on IPv4 only. `gluur_listen` in `/var/lib/gluur/gluur.conf` changes that; read
   the warning in `/etc/conf.d/gluur`.
-- Without a USB number (`usb-id`, or `gluur_usb_id` in `/var/lib/gluur/gluur.conf`) there is no keyboard, mouse and drive.
+- The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. Without one there is no keyboard,
+  mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
   and shows the next page. **It has not been tried on a real display yet.** On older

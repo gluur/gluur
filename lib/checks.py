@@ -41,13 +41,18 @@ def module(name, data, processor, release):
         fail("%s is for kernel %s, not %s" % (name, found.group(1).decode(), release))
 
 
-def usb_number(text, private):
-    """pid.codes keeps 1209:0001 to 1209:0010 for private tests. Nobody may give them to others."""
+def usb_number(text, private, version):
+    """pid.codes keeps 1209:0001 to 1209:0010 for private tests. Nobody may give them to others.
+
+    1d6b:0104 is the shared number of the Linux Foundation for a device with several functions. Only test versions may use it.
+    """
     if not re.fullmatch(r"(?!0000)[0-9a-f]{4}:[0-9a-f]{4}", text):
         fail("usb-id must be like 1234:abcd")
     vendor, product = (int(v, 16) for v in text.split(":"))
     if vendor == 0x1209 and 1 <= product <= 0x10 and not private:
         fail("%s is a USB number for private tests and may not be in a released image" % text)
+    if vendor == 0x1d6b and "-" not in version.split("+")[0]:
+        fail("%s is a shared USB number, only for versions such as 1.0.0-rc.1, and not for %s" % (text, version))
 
 
 def public_keys(data):

@@ -221,7 +221,7 @@ class Build:
     def _read_options(self):
         self.usb_id = self.inputs["usb-id"].decode().strip().lower()
         if self.usb_id:
-            checks.usb_number(self.usb_id, self.private)
+            checks.usb_number(self.usb_id, self.private, self.version)
         self.keys = self.inputs["authorized_keys"]
         self.key_texts = checks.public_keys(self.keys) if self.keys else []
         self.flags = self.inputs["flags"].decode().split()

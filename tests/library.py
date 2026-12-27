@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import build  # noqa: E402
+import checks  # noqa: E402
 import cpio  # noqa: E402
 import define  # noqa: E402
 import disk  # noqa: E402
@@ -288,6 +289,17 @@ class Parts(unittest.TestCase):
         listed = {"boot": {"file": "boot.bin", "version": "v1.0.0", "repository": "x", "sha256": hashlib.sha256(b"right").hexdigest(), "download": "https://example.org/x"}}
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "another version"):
             tool.fetch_all(listed, self.work + "/in")
+
+
+class UsbNumber(unittest.TestCase):
+    def test_who_may_use_it(self):
+        for text, private, version in (("1234:abcd", False, "1.0.0"), ("1209:0001", True, "1.0.0"), ("1209:0011", False, "1.0.0"),
+                                       ("1d6b:0104", False, "0.1.0-rc.2"), ("1d6b:0104", False, "0.1.0-dev.7+12.g1007b94")):
+            checks.usb_number(text, private, version)
+        for text, private, version, says in (("1209:0001", False, "0.1.0-rc.2", "for private tests"), ("1d6b:0104", False, "1.0.0", "shared USB number"),
+                                             ("1d6b:0104", True, "1.0.0+3.g1a2b3c4-dirty", "shared USB number"), ("0000:0001", True, "1.0.0", "like 1234:abcd")):
+            with self.subTest(text, version=version), self.assertRaisesRegex(SystemExit, says):
+                checks.usb_number(text, private, version)
 
 
 class Version(unittest.TestCase):
