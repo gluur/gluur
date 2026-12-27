@@ -41,11 +41,15 @@ def check(blob):
     if not release:
         raise fit.Error("no kernel release found")
 
-    # The ramdisk mounts the root file system by a fixed name, whatever root= says.
+    # An /init in the ramdisk mounts the root file system by a fixed name, whatever root= says. Without one, the kernel
+    # mounts root= itself, and U-Boot's command line has the same name there.
     ramdisk = image("ramdisk")["data"]
     if ramdisk[:2] == b"\x1f\x8b":
         ramdisk = gzip.decompress(ramdisk)
-    init = cpio.read(ramdisk).get("init", b"")
-    if not re.search(rb"^mount .*" + ROOT + rb" /realroot$", init, re.M):
-        raise fit.Error("the ramdisk does not mount %s" % ROOT.decode())
+    files = cpio.read(ramdisk)
+    if "dev/console" not in files:
+        raise fit.Error("the ramdisk has no /dev/console, or is damaged")
+    init = files.get("init")
+    if init is not None and not re.search(rb"^mount .*" + ROOT + rb" /realroot$", init, re.M):
+        raise fit.Error("the /init of the ramdisk does not mount %s" % ROOT.decode())
     return release.group(1).decode()
