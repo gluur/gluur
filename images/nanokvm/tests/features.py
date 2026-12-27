@@ -129,6 +129,7 @@ def first_administrator(card, seen):
 def name_in_network(card, seen):
     card.has("/usr/sbin/avahi-daemon", "/usr/lib/gluur/mdns", "/etc/runlevels/default/gluur-mdns")
     need(not seen or "gluur" in seen["names"], "announced: %s" % (seen and seen["names"]))
+    need(not seen or None not in seen["look_up"].values(), "no answer for the name: %s" % (seen and seen["look_up"]))
 
 
 @check("shown-name")
@@ -334,6 +335,9 @@ def versions(card):
     listed = parts.load(os.path.join(HERE, "..", parts.NAME))["alpine"]["version"]
     need(card.file("/usr/share/gluur/alpine-version").decode().strip() == listed, "the system is not alpine %s" % listed)
     need(card.file("/usr/share/gluur/manifest.txt").decode() == card.manifest, "another manifest in the system")
+    for name in "/etc/motd", "/etc/issue":
+        text = card.file(name).decode("ascii").lower()
+        need("gluur" in text and "welcome to alpine" not in text and "setup-alpine" not in text, name + " is not ours")
 
 
 def main():

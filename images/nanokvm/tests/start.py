@@ -22,6 +22,7 @@ import os
 import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import time
@@ -32,6 +33,7 @@ import common  # noqa: E402
 import cpio  # noqa: E402
 import fat16  # noqa: E402
 import fit  # noqa: E402
+import kernel as options  # noqa: E402
 
 LIMIT = float(os.environ.get("LIMIT", "500"))
 MODULES = ("crc32c_generic", "sdhci-pci", "mmc_block", "squashfs", "loop", "nf_tables", "ext4", "vfat", "nls_cp437", "nls_ascii", "nls_utf8", "configfs", "virtio_pci", "virtio_net",
@@ -127,6 +129,25 @@ def ask(port, method, path, body=None, cookie=""):
         c.close()
 
 
+def look_up(port, name):
+    """The seconds until avahi answers for the IPv4 and for the IPv6 address of the name; None: no answer. Programs wait for both."""
+    question = b"".join(bytes([len(w)]) + w.encode() for w in name.split(".")) + b"\0"
+    seconds = {}
+    for what, kind in ("IPv4", 1), ("IPv6", 28):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(3)
+            begin = time.time()
+            s.sendto(struct.pack(">6H", kind, 0, 1, 0, 0, 0) + question + struct.pack(">2H", kind, 1), ("127.0.0.1", port))
+            try:
+                answer = s.recv(4096)
+            except OSError:
+                answer = b""
+        # behind the name in the first answer
+        found = len(answer) > 12 and struct.unpack(">H", answer[6:8])[0] > 0 and struct.pack(">H", kind) in answer[12 + len(question) + 4:]
+        seconds[what] = time.time() - begin if found else None
+    return seconds
+
+
 def ssh_answers(port):
     try:
         with socket.create_connection(("127.0.0.1", port), 5) as s:
@@ -138,8 +159,10 @@ def ssh_answers(port):
 
 def start(image, kernel, work):
     """Starts the image once, as a new owner does. What was seen:
-    page, seconds, first (makes the administrator), second (another one is refused), login, state, ssh, names, log, console"""
+    page, seconds, first (makes the administrator), second (another one is refused), login, state, ssh, names, log, look_up, console"""
     image, kernel, work = map(os.path.abspath, (image, kernel, work))
+    if os.path.isfile(kernel):
+        options.check(kernel, image)
     disk, console, pcap = (os.path.join(work, "start." + n) for n in ("disk", "console", "pcap"))
     common.copy(image, disk)
     os.truncate(disk, 4 << 30)
@@ -149,7 +172,7 @@ def start(image, kernel, work):
     linux = kernel
     if os.path.isdir(kernel):
         linux, = [os.path.join(kernel, "boot", f) for f in os.listdir(os.path.join(kernel, "boot")) if f.startswith("vmlinu")]
-    port, ssh, begin = free_port(), free_port(), time.time()
+    port, ssh, mdns, begin = free_port(), free_port(), free_port(), time.time()
     seen = {"page": "", "ssh": False}
     machine = subprocess.Popen(
         os.environ.get("QEMU", "qemu-system-riscv64").split() +
@@ -157,7 +180,7 @@ def start(image, kernel, work):
          "-kernel", linux, "-initrd", os.path.join(work, "start.ramdisk"),
          "-append", common.COMMAND_LINE,
          "-device", "sdhci-pci", "-device", "sd-card,drive=card", "-drive", "id=card,if=none,format=raw,file=" + disk,
-         "-netdev", "user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:%d-:443,hostfwd=tcp:127.0.0.1:%d-:22" % (port, ssh),
+         "-netdev", "user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:%d-:443,hostfwd=tcp:127.0.0.1:%d-:22,hostfwd=udp:127.0.0.1:%d-:5353" % (port, ssh, mdns),
          "-device", "virtio-net-pci,netdev=n,romfile=", "-object", "filter-dump,id=d,netdev=n,file=" + pcap],
         stdin=subprocess.DEVNULL)
 
@@ -184,6 +207,7 @@ def start(image, kernel, work):
             time.sleep(5)
             seen["log"] = "".join(common.start_logs(disk))
         seen["ssh"] = ssh_answers(ssh)
+        seen["look_up"] = look_up(mdns, "gluur.local")
         owner = {"name": "owner", "password": SECRET}
         seen["first"] = ask(port, "POST", "/api/setup", owner)[0]
         seen["second"] = ask(port, "POST", "/api/setup", {"name": "stranger", "password": "Another-word-2"})[0]
@@ -213,6 +237,8 @@ def main():
     print("ok    the first visitor becomes administrator, the second does not")
     if "gluur" not in seen["names"]:
         fail("not announced as gluur.local, only: %s" % seen["names"])
+    if None in seen["look_up"].values():
+        fail("no answer for gluur.local: %s" % seen["look_up"])
     print("ok    announced as gluur.local")
     if os.path.isdir(sys.argv[2]):
         text = seen["log"] + seen["console"]
