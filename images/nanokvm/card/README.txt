@@ -76,8 +76,9 @@ removed, and open sessions end.
 SSH
 ---
 
-SSH is off, unless you switch it on in gluur.toml or in the web page, or keys were
-built into the image. Log in as root, with the password of the first
+SSH is off, unless you switch it on in gluur.toml or in the web page, or there is
+a key: in authorized_keys here, or built into the image. Once somebody has
+switched it off, it stays off, with keys too. Log in as root, with the password of the first
 administrator or with a key from authorized_keys. SSH does not ask for the
 login code.
 

@@ -264,8 +264,8 @@ SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
 - After a few wrong passwords an address has to wait before it can try again.
 - Switching SSH off or changing the password ends open SSH sessions.
 
-If there is a file `authorized_keys` on the partition `boot`, from the inputs or from
-you, SSH is on without the switch.
+As long as nobody has used the switch, a key also switches SSH on: one in `authorized_keys` on the partition `boot`, from the inputs or
+from you, or on the volume `GLUUR`. Off stays off, with keys too.
 
 ## The server
 
@@ -296,6 +296,7 @@ before the system ran: `fip.bin`, the kernel or the system. A kernel crash is no
 The general tests are in the page about [building](../../BUILDING.md#tests). Only for this image, from the top folder of the repository:
 
     images/nanokvm/tests/inspect.sh IMAGE               # what is in it, with other tools
+    images/nanokvm/tests/no_usb.py IMAGE [UBOOT KERNEL WORK]   # only for an image without `usb-id`: nothing in it makes a USB device
     images/nanokvm/tests/features.py IMAGE [KERNEL WORK]    # everything in the list of features? With KERNEL it is also started once
     images/nanokvm/tests/start.py IMAGE KERNEL WORK     # one start with a simulated Wi-Fi radio, a few minutes
     images/nanokvm/tests/qemu.py IMAGE KEY KERNEL WORK  # many starts, about two hours

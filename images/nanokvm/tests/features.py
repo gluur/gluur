@@ -153,6 +153,8 @@ def ssh_login(card):
     need("--system-changed /usr/lib/gluur/system-changed" in card.file("/usr/lib/gluur/server-run").decode(), "the server does not tell about a change")
     need(re.search(r"^gluur_system=/var/lib/gluur/state/system$", card.file("/etc/conf.d/gluur").decode(), re.M), "it is switched off")
     need(b"--system-settings" in card.file("/usr/bin/gluur"), "this server cannot switch SSH")
+    need(re.search(r"^gluur_system_keys=/boot/authorized_keys$", card.file("/etc/conf.d/gluur").decode(), re.M), "the server does not hear of keys in the image")
+    need(b"--system-keys" in card.file("/usr/bin/gluur"), "this server does not know keys in the image")
 
 
 @check("settings")
