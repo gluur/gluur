@@ -71,6 +71,14 @@ def main():
         o.password = ssh.FIRST
         o.log_in("setup")
         time.sleep(15)
+        # In v0.1.0-rc.1 root sometimes does not get the first password. The next login to the page repairs that.
+        lost = 0
+        while not o.get("/api/ssh")["root"] and lost < 5:
+            lost += 1
+            o.log_in("root has no password")
+            time.sleep(20)
+        if lost:
+            print("    the old system: root had no password after the setup, and has it after %d more logins" % lost, flush=True)
         o.must("on", True, root=True)
         if with_usb:
             usb.check("the old system", o, ssh.FIRST, old_number)
