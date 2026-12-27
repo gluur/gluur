@@ -23,6 +23,8 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 | `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd` |
 | `private-image` | Optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 
+[`inputs.sh`](inputs.sh) collects them from the build folder of the boot loader and the kernel.
+
 The boot loader and kernel will get their own repositories, `boot-rv1106` and `linux-rv1106`, when they have started on a board. The server is not public
 yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
 

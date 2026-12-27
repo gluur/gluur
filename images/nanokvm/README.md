@@ -146,7 +146,8 @@ Linux reads that without a problem. Programs such as GParted may complain about 
 
 Windows and macOS show partitions 1 and 3 and cannot read the others.
 
-The system has about 45 MB of files and takes 17 MB on the card, with XZ and blocks of 128 KB. With LZ4 it would take 23 MB.
+The system has about 45 MB of files and takes 17 MB on the card, with XZ and blocks of 128 KB. With LZ4 it would take 23 MB. In QEMU both
+start in the same time, about 15 seconds; nobody has measured it on a device yet.
 
 | Card | `/data` |
 |---|---|
