@@ -53,7 +53,7 @@ real board; the note at the top says what does.
 | H.264 encoder firmware, `coda980.bin` | **Ours**, in place of the original |
 | Driver for encrypted video, `nk_srtp` | **Ours** |
 | Kernel, other drivers, Alpine | Open source, with our fixes |
-| Boot loader, `fip.bin` | The original file of the stock system. [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) builds an open one, which has not started a board yet |
+| Boot loader, `fip.bin` | The original file of the stock system. [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) builds an open one, which has started a NanoKVM PCIe. The images do not use it yet |
 | H.265 encoder firmware, Wi-Fi and Bluetooth firmware | Closed, from the makers |
 
 ## Using an image
