@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The words of a definition. Each folder images/DEVICE has an image.py with
 
     IMAGE = Image(...)       what goes in, and how the card is divided

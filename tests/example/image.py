@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """A small definition that works, to copy for a new device. No real board: tests/library.py builds it."""
 from define import KB, MB, Fat, Image, Input, Raw
 

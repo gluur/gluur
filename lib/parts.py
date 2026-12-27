@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The list of parts: which file of which version an image is made from. images/DEVICE/parts.lock has one section for each part:
 
     [server]

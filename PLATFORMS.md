@@ -8,8 +8,8 @@ The steps and repositories for a new chip or board, in the order that worked for
 | Part | Repository | Licence of our own files |
 |---|---|---|
 | Boot loader: build scripts, patches, pinned sources | `boot-CHIP`, such as `boot-sg2002` | Like the files that the patches change |
-| Kernel, drivers, device trees, our own firmware as source | `linux-CHIP`, such as `linux-sg2002` | Like the kernel, GPL-2.0 |
-| Image builder and **all** firmware files that an image needs | `image`, this one, for all platforms | GPL-3.0; firmware keeps its own |
+| Kernel, drivers, device trees, our own firmware as source | `linux-CHIP`, such as `linux-sg2002` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
+| Image builder and **all** firmware files that an image needs | `image`, this one, for all platforms | BSD-3-Clause; firmware keeps its own |
 | Code for the board in the server | `server`, one crate for each board, `board-NAME` | BSD-3-Clause |
 | Pages about the device | `gluur.github.io` | BSD-3-Clause |
 

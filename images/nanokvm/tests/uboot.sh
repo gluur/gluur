@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 # Builds the U-Boot for uboot.py: the version of the board, with the start commands of its fip.bin, for a machine of QEMU.
 #
 #     images/nanokvm/tests/uboot.py commands FIP.BIN > COMMANDS

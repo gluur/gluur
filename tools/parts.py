@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The list of parts of an image, images/DEVICE/parts.lock.
 
     tools/parts.py show DEVICE                         listed and newest version of each part

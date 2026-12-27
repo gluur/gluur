@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Reads images of U-Boot (FIT) and device trees, and checks the checksums in them."""
 import hashlib
 import struct

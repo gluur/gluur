@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """One start of a complete NanoKVM image in QEMU, in a few minutes: what a new owner sees, and Wi-Fi with a simulated radio.
 
     images/nanokvm/tests/start.py IMAGE KERNEL WORK

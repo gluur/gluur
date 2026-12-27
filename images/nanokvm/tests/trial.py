@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """A whole card with two systems in QEMU, from U-Boot on: a trial that nobody confirms, one that somebody does, broken and hanging ones.
 
     images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK

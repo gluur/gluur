@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """An image from good inputs, the same one twice, and inputs that must not become one.
 
     tests/inputs.py INPUTS DEVICE     (complete inputs; copied, not changed. --test is used)

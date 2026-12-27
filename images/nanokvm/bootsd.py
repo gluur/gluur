@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Checks what the boot chain of the SG2002 needs in boot.sd, a U-Boot image."""
 import gzip
 import re

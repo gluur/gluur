@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The files of a system: path -> (mode with type, content or link target). They never exist as such on the machine that builds."""
 import io
 import os

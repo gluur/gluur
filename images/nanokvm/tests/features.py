@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Does a finished image have everything that images/nanokvm/features promises?
 
     images/nanokvm/tests/features.py IMAGE                 looks at the files in the image

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Does card/uEnv.txt start the right system? Runs its commands in U-Boot in QEMU, with every state of the mark and with faults.
 
     images/nanokvm/tests/uboot.py UBOOT KERNEL BOOT.SD WORK

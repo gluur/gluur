@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The first stage for Rockchip's newer chips (header "RKNS", version 2)."""
 import hashlib
 import struct

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The mark that says which of the two systems starts: two copies of 512 bytes, each in the form of a U-Boot environment.
 
     bytes 0 to 3    CRC-32 of bytes 4 to 511, the usual one of zlib, little-endian

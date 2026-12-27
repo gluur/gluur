@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Makes a read-only squashfs file system from a list of files, and reads one.
 
 The same files give the same bytes, with the same version of liblzma. The form is that of version 4.0, see

@@ -56,4 +56,4 @@ Each image has a test of its own that starts it in a virtual machine. That prove
 
 ## Licence
 
-GPL-3.0, see `LICENSE`. The files in `firmware/` are not covered by it; see [`firmware/README.md`](firmware/README.md).
+BSD-3-Clause, see `LICENSE`. The files in `firmware/` are not covered by it; see [`firmware/README.md`](firmware/README.md).

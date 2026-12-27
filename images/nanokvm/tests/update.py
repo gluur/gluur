@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Updates of the whole system over the web page, with U-Boot, the layout, the read-only system and the server, in QEMU.
 
     images/nanokvm/tests/update.py UBOOT KERNEL IMAGE KEY PROGRAMS WORK

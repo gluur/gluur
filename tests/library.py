@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """The shared library and all definitions. Needs no inputs: tests/library.py"""
 import dataclasses
 import hashlib

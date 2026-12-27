@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Starts the kernel, system and server of an image in QEMU.
 
     images/picokvm/tests/start.py IMAGE

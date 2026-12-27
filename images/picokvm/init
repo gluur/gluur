@@ -1,5 +1,5 @@
 #!/bin/busybox sh
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 # The whole system of the test card: starts everything it finds, writes a report to the card, and runs the server.
 # Nothing is kept: users and settings are gone after a restart. No login over the network; a shell only at the serial line.
 /bin/busybox --install -s /bin

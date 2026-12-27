@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Starts an image in QEMU, from an emulated SD card, and looks at the result.
 
     images/nanokvm/tests/qemu.py IMAGE KEY KERNEL WORK

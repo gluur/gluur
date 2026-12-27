@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Complete system for the NanoKVM Cube, Lite and PCIe. See README.md."""
 import fit
 from define import MB, SECTOR, Empty, Extended, Fat, Firmware, Image, Input, Raw, Squash

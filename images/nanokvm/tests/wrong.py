@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Wrong inputs that only this image can have, for tests/inputs.py, which also gives put, get and remove."""
 import copy
 import glob

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Writes a FAT16 file system like the one on the stock card.
 
 The boot ROM of the chip is closed and has to find fip.bin in it. So this keeps

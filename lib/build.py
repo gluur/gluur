@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Makes an image from its definition in images/DEVICE/image.py. See build-image.sh, and define.py for the definitions."""
 import fnmatch
 import hashlib

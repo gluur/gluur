@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-3-Clause
 """Writes the image: the partition table and all parts of the definition."""
 import hashlib
 import os
