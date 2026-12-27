@@ -233,6 +233,67 @@ def new_device(o, ok):
     ok("no secret in the logs; off ends the open session at once and stays after a start; on again works")
 
 
+GLUUR = 65536 * 512  # where the volume for settings begins
+
+
+def put(disk, name, data):
+    subprocess.run(["mcopy", "-o", "-i", "%s@@%d" % (disk, GLUUR), "-", "::" + name], input=data, check=True)
+
+
+def left(disk):
+    names = subprocess.run(["mdir", "-b", "-i", "%s@@%d" % (disk, GLUUR), "::"], check=True, stdout=subprocess.PIPE, text=True).stdout
+    return {n.split("/")[-1].lower() for n in names.split()}
+
+
+def key_from_the_volume(o, work, ok):
+    """The way in for help: the owner puts a public key on GLUUR of a card that has run already."""
+    key = os.path.join(work, "help")
+    for f in key, key + ".pub":
+        if os.path.exists(f):
+            os.remove(f)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "help", "-f", key], check=True)
+    with open(key + ".pub", "rb") as f:
+        public = f.read()
+
+    def with_key(what, may):
+        r = subprocess.run(["ssh", "-F", "none", "-i", key, "-o", "IdentitiesOnly=yes", "-o", "PasswordAuthentication=no", *o.command("echo in")[3:5],
+                            "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "StrictHostKeyChecking=no",
+                            "-o", "UserKnownHostsFile=/dev/null", "root@127.0.0.1", "echo in"], text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+        if (r.stdout == "in\n") != may:
+            fail("%s: the key %s: %s" % (what, "does not work" if may else "works", r.stderr))
+
+    def again(what, **files):
+        """The card goes to another computer, gets files, and comes back."""
+        time.sleep(5)  # what the page has just stored
+        o.device.off()
+        for name, data in files.items():
+            put(o.disk, name.replace("__", "."), data)
+        o.device = None
+        o.power()
+        o.starts(what)
+        if {n.replace("__", ".").lower() for n in files} & left(o.disk):
+            fail("%s: still on the card: %s" % (what, left(o.disk)))
+
+    o.starts("a new device")
+    status, text = o.ask("POST", "/api/setup", {"name": "owner", "password": FIRST})
+    if status >= 300:
+        fail("setup: %d %s" % (status, text))
+    o.password = FIRST
+    o.log_in("setup")
+    o.no_ssh("no key yet")
+    again("a key on the volume", authorized_keys=public)
+    with_key("a key on the volume", True)
+    o.is_ssh("a key on the volume", on=True, keys=True)
+    o.must("off in the page", False)
+    again("the key again, after off", authorized_keys=public)
+    o.no_ssh("the key again, after off")
+    o.is_ssh("the key again, after off", on=False)
+    again("with [ssh]", authorized_keys=public, gluur__toml=b"[ssh]\r\nenabled = true\r\n")
+    with_key("with [ssh]", True)
+    o.is_ssh("with [ssh]", on=True, keys=True)
+    ok("a public key on the volume GLUUR opens SSH on a device in use; after off in the page it also takes [ssh] in gluur.toml")
+
+
 class Kit:
     """Cards with a server that takes test keys, and signed files of systems. PROGRAMS as for update.py"""
 
@@ -303,9 +364,16 @@ def main():
         new_device(o, ok)
     finally:
         o.device.off()
+    os.remove(new.disk)
+    used = kit.card(image, "key", "2.0.0")
+    o = Owner(program, used.disk, work)
+    try:
+        key_from_the_volume(o, work, ok)
+    finally:
+        o.device.off()
+    os.remove(used.disk)
     if not old:
         return
-    os.remove(new.disk)
 
     before = kit.card(old[0], "back", "1.0.0", old[1])
     kit.pack(new, "2.0.0", "nanokvm-cube", "new.update")
