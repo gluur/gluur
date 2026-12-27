@@ -27,7 +27,7 @@ import fit  # noqa: E402
 
 image, kernel, work = map(os.path.abspath, sys.argv[1:4])
 MODULES = ("sdhci-pci", "mmc_block", "ext4", "vfat", "nls_cp437", "nls_ascii", "nls_utf8", "configfs", "virtio_pci", "virtio_net",
-           "af_packet", "libcomposite", "tun", "nf_tables", "nft_compat", "crc32c_generic", "mac80211_hwsim")
+           "af_packet", "libcomposite", "crc32c_generic", "mac80211_hwsim")
 
 
 def fail(text):

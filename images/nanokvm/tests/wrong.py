@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Wrong inputs that only this image can have, for tests/inputs.py, which also gives put, get and remove. INPUTS has the Rust server."""
+"""Wrong inputs that only this image can have, for tests/inputs.py, which also gives put, get and remove."""
+import copy
 import glob
+import io
 import os
+import tarfile
 
 SRTP = "extra/nk_srtp.ko"
 
@@ -34,19 +37,42 @@ def other_srtp(folder):
     put(folder, "nk_srtp.ko", data.replace(b"vermagic=5.10", b"vermagic=5.11"))  # noqa: F821
 
 
-def go_server(folder):
-    put(folder, "server/NanoKVM-Server", get(folder, "server/gluur"))  # noqa: F821
-    remove(folder, "server/gluur")  # noqa: F821
+def older_archive(folder):
+    """With an empty folder /kvmapp, as in archives for another server"""
+    path, = glob.glob(os.path.join(folder, "gluur-alpine-*"))
+    changed(path, folder="./kvmapp")
 
 
-def go_with(name, data):
-    def change(folder):
-        go_server(folder)
-        if os.path.exists(folder + "/usb-id"):
-            remove(folder, "usb-id")  # noqa: F821
-        if name:
-            put(folder, name, data)  # noqa: F821
-    return change
+def older_settings(folder):
+    path, = glob.glob(os.path.join(folder, "gluur-alpine-*"))
+    changed(path, line=b"gluur_server=rust\n")
+
+
+def number_inside(folder):
+    path, = glob.glob(os.path.join(folder, "gluur-alpine-*"))
+    changed(path, line=b"gluur_usb_id=\n")
+
+
+def changed(path, folder="", line=b""):
+    """The archive again, with one more folder, or one more line in the settings of the server"""
+    with tarfile.open(path) as old:
+        files = old.getmembers()
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:gz", compresslevel=1) as new:
+            for m in files:
+                data = old.extractfile(m).read() if m.isreg() else b""
+                if m.name == "./etc/conf.d/gluur":
+                    data += line
+                    m = copy.copy(m)
+                    m.size = len(data)
+                new.addfile(m, io.BytesIO(data) if m.isreg() else None)
+            if folder:
+                m = copy.copy(files[0])
+                m.name = folder
+                new.addfile(m)
+    os.remove(path)  # it is a link to the good one
+    with open(path, "wb") as f:
+        f.write(out.getvalue())
 
 
 WRONG = [
@@ -58,8 +84,7 @@ WRONG = [
     ("boot.sd: wrong checksum", patch("boot.sd", b"PREEMPT", b"preempt")),
     ("boot.sd: cut off", cut("boot.sd", 5000000)),
     ("U-Boot has room for", lambda d: put(d, "boot.sd", get(d, "boot.sd") + bytes(5000000))),  # noqa: F821
-    ("server/gluur and server/NanoKVM-Server: keep one", lambda d: put(d, "server/NanoKVM-Server", get(d, "server/gluur"))),  # noqa: F821
-    ("missing in the inputs: server/gluur", lambda d: remove(d, "server/gluur")),  # noqa: F821
-    ("missing in the inputs: server/web/index.html", go_with("", b"")),
-    ("usb-id is only for the Rust server", go_with("usb-id", b"1234:abcd")),
+    ("too old, it has /kvmapp", older_archive),
+    ("too old, it has gluur_server=", older_settings),
+    ("needs one empty gluur_usb_id=", number_inside),
 ]

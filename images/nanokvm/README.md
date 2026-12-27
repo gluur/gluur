@@ -42,9 +42,6 @@ your router for `gluur-` with four digits or letters, and open `https://` with t
 If the page wants a login that you never made, you see another device, or somebody else was
 faster. In the second case write the image again.
 
-With the Go server the page is at `http://`, and its login is `admin` with password
-`admin` until you set another one. Do that at once.
-
 ## Inputs
 
 | File | Contents |
@@ -53,19 +50,17 @@ With the Go server the page is at `http://`, and its login is `admin` with passw
 | `boot.sd` | kernel, device tree and ramdisk, from the releases of [`linux-sg2002`](https://github.com/gluur/linux-sg2002/releases) |
 | `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same release |
 | `gluur-alpine-*.tar.gz` | the system, from the `alpine` repository; exactly one |
-| `server/NanoKVM-Server`, `server/web/` | the Go server and its web page, or: |
-| `server/gluur` | the Rust server, in place of those two |
+| `server/gluur` | the server, from the `server` repository, for riscv64 |
 | `coda980.bin` | optional: other firmware for the video encoder than that in `firmware/` |
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
 | `firmware/` | optional: more files for `/lib/firmware`; the same name wins over `firmware/` of this repository |
-| `usb-id` | optional, for the Rust server: vendor and product number of its USB device, such as `1234:abcd` |
+| `usb-id` | optional: vendor and product number of its USB device, such as `1234:abcd` |
 | `private-image` | optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |
 
-Normally there is no `flags`. Known flags: `no-hw-pins`, `no-wifi`, `usb.disk0`,
-`usb.rndis0`, `usb.ncm`, `disable_hid`, `usb.notwakeup`, `BIOS`.
+Normally there is no `flags`. Known flags: `no-hw-pins` and `no-wifi`.
 
 - **Wi-Fi** is on, with drivers and firmware for the chips AIC8800 and RTL8733BS. No real
   Wi-Fi chip was tried yet. If the start hangs, make an empty file `no-wifi` on
@@ -77,7 +72,8 @@ Normally there is no `flags`. Known flags: `no-hw-pins`, `no-wifi`, `usb.disk0`,
 The builder refuses an image that cannot start: a different kernel release in
 `boot.sd`, `modules/` and `nk_srtp.ko`, a `boot.sd` over 16 MB or with a wrong
 checksum, a kernel too large for its place in memory, a ramdisk that mounts
-another partition. It also refuses private keys and accounts with a password.
+another partition, or an Alpine archive that is made for another server. It also
+refuses private keys and accounts with a password.
 `--test` accepts a stand-in for `fip.bin` and marks the image as a test.
 
 **The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
@@ -99,7 +95,7 @@ those keys in.** The builder prints them. Do not publish such an image.
 Partition 3 lies before partition 2, so that the image stays small. The number of
 partition 2 has to stay, because the ramdisk looks for it.
 
-The system uses 70 MB now, and 16 MB more for its journal. The 2 GB leave room for
+The system uses about 60 MB now, and 16 MB more for its journal. The 2 GB leave room for
 years of packages, for the server's versions and for its settings. It never
 grows beyond that, so images cannot fill the system.
 
@@ -163,26 +159,21 @@ first administrator until the file is corrected or removed** and the device has
 started again. The same happens if the partition `GLUUR` is damaged and cannot be
 mounted; then write the image again.
 
-Only the Rust server can import them. **In an image with the Go server** the files
-stay as they are, and `result.txt` says so. There SSH can only be switched on by a
-key in the image, by `authorized_keys` on `boot`, or on the web page:
+SSH accepts keys only. It is off, unless the settings switch it on or there is a
+file `authorized_keys` on the partition `boot`, from the inputs or from you.
 
-    cp ~/.ssh/id_ed25519.pub /Volumes/boot/authorized_keys
+## The server
 
-SSH accepts keys only. It is off without a key on `boot`, unless it was switched
-on.
-
-## The Rust server
-
-With `server/gluur` in the inputs, the image starts that server. It defines the USB
-device and manages the network; the `alpine` repository describes what is around
-it. What differs for the owner:
+The server shows the web page, defines the USB device and manages the network; the
+`alpine` repository describes what is around it. What the owner should know:
 
 - It listens on IPv4 only. `gluur_listen` in `/etc/conf.d/gluur` changes that; read
   the warning there.
 - Without a USB number (`usb-id`, or `gluur_usb_id` in `/etc/conf.d/gluur`) there is no keyboard, mouse and drive.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
-- The display stays dark.
+- The small display shows the address and the state. The button of the device wakes it
+  and shows the next page. **It has not been tried on a real display yet.** On older
+  Cubes, where the display is on another bus, it stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 
 ## If it does not come up
@@ -207,7 +198,5 @@ The general tests are in the main [README](../../README.md#tests). Only for this
 2 GB of room. It uses the image's
 root file system and the ramdisk's own `init`, but a generic kernel, and an SD
 card at the same device name. It proves nothing about the boot ROM, U-Boot, our
-kernel and its modules, the GPIO pins, video, the display, USB or Wi-Fi. The
-settings are imported by `tests/standin-gluur`, a small script that is only for
-tests, or by the real program if `PROGRAM` names one. An image with the Rust
-server is tested with that server, but its video part finds no hardware there.
+kernel and its modules, the GPIO pins, video, the display, USB or Wi-Fi. The server
+runs there, but it finds no video hardware and no display.
