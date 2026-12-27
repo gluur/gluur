@@ -32,6 +32,7 @@ import uboot  # noqa: E402
 TRIAL = 220
 # The server restarts a system on trial at once if it cannot read the version.
 VERSIONS = {"a": "1.0.0", "b": "2.0.0"}
+UNMOUNT = 20  # seconds, for an emulated computer
 QEMU = [word for word in uboot.QEMU if word != "-no-reboot"]
 GB = 1 << 30
 
@@ -83,8 +84,17 @@ class Device:
                 said = self.process.poll() is None and self.run("logread | grep gluur: | tail -n 25", check=False)
                 fail("%s: no start in time\n%s" % (what, said or self.text()[-3000:]))
             time.sleep(1)
+        steps = {}  # of the end of the system before: when they were seen, to a second
         while not (found := re.search(r"Kernel command line: (.*)\n", self.text()[self.seen:])):
+            for step in "Unmounting /data", "The system is going down", "Restarting system":
+                if step in self.text()[self.seen:]:
+                    steps.setdefault(step, time.time())
             late()
+        if len(steps) == 3:
+            unmount, down, off = steps.values()
+            print("    before %s: /data unmounted in %d s, switched off %d s later" % (what, down - unmount, off - down), flush=True)
+            if down - unmount > UNMOUNT:
+                fail("%s: the system before took %d s to unmount /data" % (what, down - unmount))
         self.end = self.text()[self.seen:][:found.start()]
         self.seen += found.end()
         took = time.time() - begin

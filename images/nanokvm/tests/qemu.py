@@ -226,6 +226,8 @@ class Machine:
         self.ssh("sync; poweroff")
         try:
             self.process.wait(120)
+            if time.time() - begin > 40:
+                print("    slow: %s took %d s to switch off" % (self.name, time.time() - begin), flush=True)
             spent["switch off"].append(time.time() - begin)
         except subprocess.TimeoutExpired:
             self.process.kill()
