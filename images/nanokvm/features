@@ -1,0 +1,21 @@
+# What the NanoKVM image promises: a name and the line for the README. tests/features.py has a check for each name, and
+# tests/library.py compares the README with this list.
+page: The web page, over HTTPS with a certificate that the device makes itself
+first-administrator: The first visitor chooses name and password of the administrator; nobody after that can
+name: The name `gluur.local` in the local network
+ssh-off: SSH is off until there is a key
+settings: The volume `GLUUR` for settings, which nobody has to use
+data: `/data` on the rest of the card, for the images of the virtual drive
+accounts: Each part of the server has a locked account of its own
+video: Drivers for the HDMI input and the video encoder
+h264: Our own firmware for the H.264 encoder
+h265: Firmware for the H.265 encoder
+srtp: Encryption of the video in hardware
+screen: The small display, with address and state
+wifi-aic8800d80: Wi-Fi with the chip AIC8800D80
+wifi-aic8800dc: Wi-Fi with the chip AIC8800DC
+wifi-aic8800d80x2: Wi-Fi with the chip AIC8800D80X2
+wifi-rtl8733bs: Wi-Fi with the chip RTL8733BS
+bluetooth: Firmware for Bluetooth on these four chips; Gluur does not use it yet
+one-server: Our server only, and nothing of the server of the stock system
+versions: The manifest on the card names the version of each part

@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Does a finished image have everything that images/nanokvm/features promises?
+
+    images/nanokvm/tests/features.py IMAGE                 looks at the files in the image
+    images/nanokvm/tests/features.py IMAGE KERNEL WORK     also starts it once in QEMU; KERNEL and WORK as for start.py
+
+Each feature has a check here. All are tried, also after one that is missing. Needs debugfs from e2fsprogs. That a file is there does not
+prove that the hardware works with it.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOP = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+sys.path[:0] = [HERE, os.path.join(TOP, "lib")]
+os.environ["PATH"] += ":/usr/sbin:/sbin:/opt/homebrew/opt/e2fsprogs/sbin:/usr/local/opt/e2fsprogs/sbin"
+import fat16  # noqa: E402
+import parts  # noqa: E402
+import start  # noqa: E402
+
+ROLES = {"web": 8101, "video": 8102, "input": 8103, "drive": 8104, "net": 8105, "screen": 8106}
+SETTINGS, SYSTEM = 32 << 20, 48 << 20
+CHECKS, LIVE = {}, set()
+
+
+class Missing(Exception):
+    pass
+
+
+def check(name, live=False):
+    """Registers the check of a feature. A live one also gets what a start showed, or None without a start."""
+    def add(f):
+        CHECKS[name] = f
+        if live:
+            LIVE.add(name)
+        return f
+    return add
+
+
+def need(ok, text):
+    if not ok:
+        raise Missing(text)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def lines(path):
+    with open(path, encoding="utf-8") as f:
+        return [line.rstrip("\n") for line in f if line.strip() and not line.startswith("#")]
+
+
+def promised():
+    """Name -> text"""
+    return dict(line.split(": ", 1) for line in lines(os.path.join(HERE, "..", "features")))
+
+
+class Card:
+    """The files of an image"""
+
+    def __init__(self, image):
+        self.image = image
+        self.boot = start.fat_files(image)
+        with open(image, "rb") as f:
+            f.seek(SETTINGS)
+            self.head = f.read(512)
+            f.seek(SETTINGS)
+            self.settings = fat16.read(f.read(16 << 20)) if self.head[510:] == b"\x55\xaa" else {}
+        self.sums = {name: value for value, name in (line.split(None, 1) for line in lines(os.path.join(TOP, "firmware", "sg2002", "SHA256SUMS")))}
+        self.manifest = self.boot.get("manifest.txt", b"").decode()
+        found = re.search(r"^kernel: (\S+)$", self.manifest, re.M)
+        need(found and self.file("/etc/passwd"), "this is no NanoKVM image")
+        self.modules = "/lib/modules/%s/" % found.group(1)
+
+    def debugfs(self, command):
+        return subprocess.run(["debugfs", "-R", command, "%s?offset=%d" % (self.image, SYSTEM)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+
+    def file(self, path):
+        return self.debugfs("cat " + path)
+
+    def names(self, folder):
+        return {line.split("/")[5] for line in self.debugfs("ls -p " + folder).decode().splitlines() if line.count("/") > 5} - {".", "..", ""}
+
+    def has(self, *paths):
+        for path in paths:
+            need(self.names(os.path.dirname(path) or "/") & {os.path.basename(path)}, "no " + path)
+
+    def driver(self, *names):
+        for name in names:
+            need(self.file(self.modules + name)[:4] == b"\x7fELF", "no driver " + name)
+
+    def firmware(self, start_of_name, least):
+        """All files of firmware/sg2002 whose name starts so, as in SHA256SUMS"""
+        to = {"fw_vcodec/": "/usr/share/fw_vcodec/", "lib-firmware/": "/lib/firmware/"}
+        listed = [n for n in self.sums if n.startswith(start_of_name)]
+        need(len(listed) >= least, "only %d files %s in SHA256SUMS" % (len(listed), start_of_name))
+        for name in listed:
+            place = next(v + name[len(k):] for k, v in to.items() if name.startswith(k))
+            need(sha256(self.file(place)) == self.sums[name], "%s is not there, or another one" % place)
+
+    def loads(self, *words, script="kmod"):
+        script = self.file("/usr/lib/gluur/" + script).decode()
+        for word in words:
+            need(word in script, "nothing loads or finds " + word)
+
+
+@check("page", live=True)
+def page(card, seen):
+    need(card.file("/usr/bin/gluur")[:4] == b"\x7fELF", "no server")
+    card.has("/etc/runlevels/default/gluur")
+    need(not seen or "<html" in seen["page"].lower(), "no page")
+
+
+@check("first-administrator", live=True)
+def first_administrator(card, seen):
+    if seen:
+        need(seen["first"] < 300 and seen["login"] < 300, "the first visitor cannot become administrator: %(first)d, login %(login)d" % seen)
+        need(seen["second"] >= 400, "a second visitor becomes administrator")
+
+
+@check("name", live=True)
+def name_in_network(card, seen):
+    card.has("/usr/sbin/avahi-daemon", "/usr/lib/gluur/mdns", "/etc/runlevels/default/gluur-mdns")
+    need(not seen or "gluur" in seen["names"], "announced: %s" % (seen and seen["names"]))
+
+
+@check("ssh-off", live=True)
+def ssh_off(card, seen):
+    card.has("/usr/sbin/sshd", "/usr/lib/gluur/ssh")
+    need(not card.names("/root/.ssh"), "a key in /root/.ssh")
+    need(not seen or not seen["ssh"], "SSH answers without a key")
+
+
+@check("settings")
+def settings(card):
+    need(card.head[43:54] == b"GLUUR      ", "no volume GLUUR")
+    wanted = []
+    for name in "README.txt", "gluur.toml.example":
+        with open(os.path.join(HERE, "..", "card", name), "rb") as f:
+            wanted.append(f.read().replace(b"\n", b"\r\n"))
+    need(sorted(card.settings.values()) == sorted(wanted), "not only the text and the example on GLUUR: %s" % sorted(card.settings))
+    card.has("/usr/lib/gluur/config", "/etc/runlevels/boot/gluur-config")
+
+
+@check("data", live=True)
+def data(card, seen):
+    card.has("/usr/lib/gluur/data", "/etc/runlevels/default/gluur-data", "/data")
+    if seen:
+        need(re.search(r"^/dev/mmcblk0p4 .* /data$", seen["log"], re.M), "/data is not mounted")
+        status, text = seen["ask"]["/api/images"]
+        need(status == 200 and json.loads(text)["free"] > 1 << 30, "the server has no room for images: %d %s" % (status, text))
+
+
+@check("accounts", live=True)
+def accounts(card, seen):
+    users, secrets = card.file("/etc/passwd").decode().splitlines(), card.file("/etc/shadow").decode().splitlines()
+    for role, number in ROLES.items():
+        need(any(re.fullmatch("gluur-%s:x:%d:%d:.*:/sbin/nologin" % (role, number, number), u) for u in users), "no account gluur-%s with number %d" % (role, number))
+        need(any(s.startswith("gluur-%s:!:" % role) for s in secrets), "gluur-%s is not locked" % role)
+    if seen:
+        # The names are cut off in the list of processes.
+        running = set(re.findall(r"^ *\d+ (gluur-\w+) +\d+ gluur$", seen["log"], re.M))
+        for role in set(ROLES) - {"video"}:  # it ends without the hardware
+            need(any(("gluur-" + role).startswith(r) for r in running), "the part %s does not run under its account: %s" % (role, sorted(running)))
+
+
+@check("video")
+def video(card):
+    names = "soph_sys", "soph_base", "soph_mipi_rx", "soph_vi", "soph_vpss", "soph_vcodec", "soph_vc_driver"
+    card.driver(*("extra/%s.ko" % n for n in names))
+    card.loads(*names)
+
+
+@check("h264")
+def h264(card):
+    listed = parts.load(os.path.join(HERE, "..", parts.NAME))["h264-firmware"]
+    need(sha256(card.file("/usr/share/fw_vcodec/coda980.bin")) == listed["sha256"], "coda980.bin is not our version %s" % listed["version"])
+
+
+@check("h265")
+def h265(card):
+    card.firmware("fw_vcodec/monet.bin", 1)
+
+
+@check("srtp")
+def srtp(card):
+    card.driver("extra/nk_srtp.ko")
+    card.loads("nk_srtp", script="server-prepare")
+
+
+@check("screen", live=True)
+def screen(card, seen):
+    need(b"--screen-first-page" in card.file("/usr/bin/gluur"), "the server has no part for the display")
+    need(b"\ngluur-screen:x:8106:8106:" in card.file("/etc/passwd"), "no account gluur-screen")
+    card.driver("kernel/drivers/i2c/busses/i2c-gpio.ko", "kernel/drivers/i2c/algos/i2c-algo-bit.ko")
+    board = card.file("/usr/lib/gluur/board").decode()
+    need("i2c-gpio" in board and "OLED_RST" in board, "nothing prepares the display")
+    if seen:
+        status, text = seen["ask"]["/api/screen"]
+        need(status == 200 and json.loads(text)["possible"], "the page has no settings for the display: %d %s" % (status, text))
+
+
+def aic8800(card, folder, path=""):
+    card.driver("extra/aic8800_bsp.ko", "extra/aic8800_fdrv.ko")
+    card.firmware("lib-firmware/aic8800_sdio/%s/" % folder, 5)
+    card.loads("aic8800_bsp", "aic8800_fdrv", *([path] if path else []))
+    if path:
+        need(b"parmtype=aic_fw_path:" in card.file(card.modules + "extra/aic8800_bsp.ko"), "the driver looks only in the folder of another chip")
+
+
+@check("wifi-aic8800d80")
+def wifi_d80(card):
+    aic8800(card, "aic8800_and_aic8800D80")
+    need(b"/lib/firmware/aic8800_sdio/aic8800_and_aic8800D80\0" in card.file(card.modules + "extra/aic8800_bsp.ko"), "the driver looks in another folder")
+
+
+@check("wifi-aic8800dc")
+def wifi_dc(card):
+    aic8800(card, "aic8800DC", "aic8800DC")
+
+
+@check("wifi-aic8800d80x2")
+def wifi_d80x2(card):
+    aic8800(card, "aic8800D80X2", "aic8800D80X2")
+
+
+@check("wifi-rtl8733bs")
+def wifi_rtl(card):
+    card.driver("extra/8733bs.ko")  # with its firmware inside
+    card.loads("8733bs")
+
+
+@check("bluetooth")
+def bluetooth(card):
+    card.firmware("lib-firmware/rtl_bt/", 2)
+    for folder in "aic8800_and_aic8800D80", "aic8800DC", "aic8800D80X2":
+        card.firmware("lib-firmware/aic8800_sdio/%s/fw_patch" % folder, 2)
+
+
+@check("one-server")
+def one_server(card):
+    need("kvmapp" not in card.names("/"), "there is /kvmapp")
+    old = sorted(n for n in card.names("/etc/init.d") if re.match(r"S\d\d", n))
+    need(not old, "scripts of the stock system: " + " ".join(old))
+    need(b"gluur_server=" not in card.file("/etc/conf.d/gluur"), "a choice between two servers")
+
+
+@check("versions")
+def versions(card):
+    for name, part in parts.load(os.path.join(HERE, "..", parts.NAME)).items():
+        need(re.search("^  %s: .+  %s$" % (re.escape(name), re.escape(part["repository"])), card.manifest, re.M), "nothing about " + name)
+    need(card.file("/usr/share/gluur/manifest.txt").decode() == card.manifest, "another manifest in the system")
+
+
+def main():
+    if len(sys.argv) not in (2, 4):
+        sys.exit(__doc__)
+    features = promised()
+    if set(features) != set(CHECKS):
+        sys.exit("FAIL: features and checks are not the same: %s" % sorted(set(features) ^ set(CHECKS)))
+    try:
+        card = Card(sys.argv[1])
+    except Missing as e:
+        sys.exit("FAIL: %s" % e)
+    seen, broken = None, False
+    if len(sys.argv) == 4:
+        try:
+            seen = start.start(*sys.argv[1:])
+        except SystemExit as e:
+            print("FAIL  the start: %s" % e)
+            broken = True
+    missing = []
+    for name, text in features.items():
+        try:
+            CHECKS[name](*((card, seen) if name in LIVE else (card,)))
+            print("%s  %-20s %s" % ("part" if name in LIVE and not seen else "ok  ", name, text))
+        except Missing as e:
+            missing.append(name)
+            print("FAIL  %-20s %s: %s" % (name, text, e))
+    if not seen:
+        print("part: only the files were looked at. With KERNEL and WORK the image is also started.")
+    if missing or broken:
+        sys.exit("FAIL: missing in the image: " + (", ".join(missing) or "it does not start"))
+    print("ok: all %d features%s" % (len(features), "" if seen else ", by their files"))
+
+
+if __name__ == "__main__":
+    main()
