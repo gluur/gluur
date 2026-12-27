@@ -1,0 +1,59 @@
+# Building an image
+
+Puts the boot loader, kernel, system, server and firmware together into one image for the SD card of a KVM device. This page is for
+people who want to build an image themselves. The [main page](README.md) says what Gluur is.
+
+> [!WARNING]
+> No image from this repository has started on a real board yet. `gluur/server` and `gluur/alpine` are not public yet, so you cannot make
+> a complete image from public parts only.
+
+| Image | Boards | What it is |
+|---|---|---|
+| [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube, Lite and PCIe | Complete system |
+| [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Card for the first tests |
+
+An image has everything that the board needs to start, show video and use the network, also closed parts if there is nothing else. What we
+wrote ourselves comes first. The page of each image says what is ours and what is closed.
+
+## Running the builder
+
+    ./build-image.sh INPUTS DEVICE
+
+`DEVICE` is a name from the first column. `INPUTS` is a folder with the files that are built elsewhere:
+
+    ./build-image.sh --list              # all images
+    ./build-image.sh --inputs nanokvm    # what INPUTS holds for one of them
+
+This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.sha256` and `.manifest.txt`.
+
+- `VERSION` comes from the semantic version tag in Git: `v0.1.0`, or `v0.1.0-dev.3` before a release. After the tag, the number of commits and
+  the commit are added: `0.1.0-dev.3+1.g1a2b3c4`, and `.dirty` at the end if there are changes that are not committed. The server has the same rule.
+- It needs Python 3.9 and nothing else. It needs no root rights and mounts nothing.
+- The same inputs give the same image, byte for byte, with the same version of liblzma.
+- `images/DEVICE/parts.lock`, if there is one, lists each part with version, commit, checksum and origin. The builder refuses other files.
+  With `--unlocked` it takes them, but the version then ends in `.unlocked`, and the manifest says that the image is no release. An image
+  names the versions of its parts in its manifest. [`tools/parts.py`](tools/parts.py) shows, changes and fetches the parts.
+- A wrong or unknown file in `INPUTS` ends the build with a reason, and leaves no image.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `images/DEVICE/` | One folder for each image: definition (`image.py`), page, own files, own tests |
+| `firmware/CHIP/` | [All firmware files](firmware/README.md), with origin and checksums. By chip, because boards with one chip share them |
+| `tools/` | The list of parts |
+| `lib/` | What all images share: reading and checking inputs, version, manifest, partitions, file systems |
+| `tests/` | Tests for the library and for every image, and a small example |
+
+To add a device, see [Adding a platform](PLATFORMS.md).
+
+## Tests
+
+    tests/library.py                  # the library and all definitions; needs no inputs
+    tests/inputs.py INPUTS DEVICE     # the same image twice, and wrong inputs
+
+Each image has a test of its own that starts it in a virtual machine. That proves nothing about the boot loader and the hardware.
+
+## Licence
+
+BSD-3-Clause, see `LICENSE`. The files in `firmware/` are not covered by it; see [`firmware/README.md`](firmware/README.md).

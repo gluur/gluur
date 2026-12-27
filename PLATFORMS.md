@@ -7,15 +7,15 @@ The steps and repositories for a new chip or board, in the order that worked for
 
 | Part | Repository | Licence of our own files |
 |---|---|---|
-| Boot loader: build scripts, patches, pinned sources | `boot-CHIP`, such as `boot-sg2002` | Like the files that the patches change |
-| Kernel, drivers, device trees, our own firmware as source | `linux-CHIP`, such as `linux-sg2002` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
-| Image builder and **all** firmware files that an image needs | `image`, this one, for all platforms | BSD-3-Clause; firmware keeps its own |
-| Code for the board in the server | `server`, one crate for each board, `board-NAME` | BSD-3-Clause |
-| Pages about the device | `gluur.github.io` | BSD-3-Clause |
+| Boot loader: build scripts, patches, pinned sources | `gluur/boot-CHIP`, such as `gluur/boot-sg2002` | Like the files that the patches change |
+| Kernel, drivers, device trees, our own firmware as source | `gluur/linux-CHIP`, such as `gluur/linux-sg2002` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
+| Image builder and **all** firmware files that an image needs | `gluur/gluur`, this one, for all platforms | BSD-3-Clause; firmware keeps its own |
+| Code for the board in the server | `gluur/server`, one crate for each board, `board-NAME` | BSD-3-Clause |
+| Pages about the device | `gluur/gluur.github.io` | BSD-3-Clause |
 
 - `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
   three models that can share one.
-- Make `boot-CHIP` and `linux-CHIP` only when a board has started with them. Until then, they can be one private working folder.
+- Make `gluur/boot-CHIP` and `gluur/linux-CHIP` only when a board has started with them. Until then, they can be one private working folder.
 - Do not make a second image builder or a repository for firmware only.
 
 ## Steps
@@ -31,7 +31,7 @@ Write down for each fact where it comes from. Before anything is built, answer:
 
 ### 2. Keep the licences apart
 
-GPL code is not copied or translated into the server. Facts about the hardware are fine, code is not. Drivers and patches go to `linux-CHIP` and `boot-CHIP`.
+GPL code is not copied or translated into the server. Facts about the hardware are fine, code is not. Drivers and patches go to `gluur/linux-CHIP` and `gluur/boot-CHIP`.
 
 ### 3. Server first, without a board
 
@@ -59,7 +59,7 @@ GPL code is not copied or translated into the server. Facts about the hardware a
 2. Copy `tests/example` to `images/DEVICE`, and change the definition. See "The definition" below.
 3. As soon as other people can use the image: list its parts in `images/DEVICE/parts.lock`, see [`lib/parts.py`](lib/parts.py) for the words. Write
    what it promises in `images/DEVICE/features`, with a check for each line, as for `nanokvm`. The README must have the same lines.
-   Write `images/DEVICE/README.md`: inputs, what is closed, what has run on a real board. Add the image to the main README.
+   Write `images/DEVICE/README.md`: inputs, what is closed, what has run on a real board. Add the image to `README.md` and `BUILDING.md`.
 4. Run `tests/library.py`, and `tests/inputs.py INPUTS DEVICE`. They test every definition in the same way. Put cases that only this image can have in
    `images/DEVICE/tests/wrong.py`.
 5. Write a start in a virtual machine: `images/DEVICE/tests/start.py`.

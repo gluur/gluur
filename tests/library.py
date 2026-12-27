@@ -40,7 +40,7 @@ class Definitions(unittest.TestCase):
                 text = open(os.path.join(module.HERE, "README.md")).read()
                 for i in module.IMAGE.inputs:
                     self.assertIn("`" + i.name, text, "not in the README")
-                self.assertIn("`%s`" % slug, open(os.path.join(define.TOP, "README.md")).read())
+                self.assertIn("`%s`" % slug, open(os.path.join(define.TOP, "BUILDING.md")).read())
 
     def test_features(self):
         """The README has the same list as the file `features`, if there is one."""

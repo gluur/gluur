@@ -48,7 +48,7 @@ real board.
 | H.264 encoder firmware, `coda980.bin` | **Ours**, in place of the original |
 | Driver for encrypted video, `nk_srtp` | **Ours** |
 | Kernel, other drivers, Alpine | Open source, with our fixes |
-| Boot loader, `fip.bin` | The original file of the stock system. [`boot-sg2002`](https://github.com/gluur/boot-sg2002) builds an open one, which has not started a board yet |
+| Boot loader, `fip.bin` | The original file of the stock system. [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) builds an open one, which has not started a board yet |
 | H.265 encoder firmware, Wi-Fi and Bluetooth firmware | Closed, from the makers |
 
 ## Using an image
@@ -76,7 +76,7 @@ faster. In the second case write the image again.
 
 ## Inputs
 
-[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. `server` and `alpine` are
+[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. `gluur/server` and `gluur/alpine` are
 not public yet, so only their owner can make a complete image.
 
     tools/parts.py fetch nanokvm INPUTS        # gets the public parts, and says what is missing
@@ -87,10 +87,10 @@ not public yet, so only their owner can make a complete image.
 | File | Contents |
 |---|---|
 | `fip.bin` | first boot loader and U-Boot, from the first partition of Sipeed's image `20260610_NanoKVM_Rev1_4_3.img` |
-| `boot.sd` | kernel, device tree and ramdisk, from the releases of [`linux-sg2002`](https://github.com/gluur/linux-sg2002/releases) |
+| `boot.sd` | kernel, device tree and ramdisk, from the releases of [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002/releases) |
 | `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same release |
-| `gluur-alpine-*.tar.gz` | the system, from the `alpine` repository; exactly one |
-| `server/gluur` | the server, from the `server` repository, for riscv64 |
+| `gluur-alpine-*.tar.gz` | the system, from the `gluur/alpine` repository; exactly one |
+| `server/gluur` | the server, from the `gluur/server` repository, for riscv64 |
 | `coda980.bin` | optional: other firmware for the video encoder than that in `firmware/` |
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
@@ -107,7 +107,7 @@ Normally there is no `flags`. Known flags: `no-hw-pins` and `no-wifi`.
   partition 1, or build with that flag: then no Wi-Fi driver is loaded.
 - `no-hw-pins` is for tests only: no power and reset buttons on the web page, and
   perhaps no picture. The start does not press these buttons without it either;
-  `HARDWARE.md` in the `alpine` repository has the reasons.
+  `HARDWARE.md` in the `gluur/alpine` repository has the reasons.
 
 The builder refuses an image that cannot start: a different kernel release in
 `boot.sd`, `modules/` and `nk_srtp.ko`, a `boot.sd` over 16 MB or with a wrong
@@ -139,7 +139,7 @@ those keys in.** The builder prints them. Do not publish such an image.
 | 9, ext4 `GLUUR-DATA` | 1618 MB | the rest of the card | `/data`: images for the virtual drive |
 
 MB is 1048576 bytes here. The image has kernel and system a. The first start makes partitions 8 and 9; an update writes kernel and system b.
-The server and the `alpine` repository have the same places in their code, so nobody may change them.
+The server and the `gluur/alpine` repository have the same places in their code, so nobody may change them.
 
 Partition 9 begins behind the end of the extended partition, so that the first start does not have to change the first sector of the card.
 Linux reads that without a problem. Programs such as GParted may complain about it.
@@ -171,7 +171,7 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
 - After an update the mark says that the other system starts once. U-Boot takes that out of the mark, and checks that, before it starts it.
   So whatever happens then, the next start uses the kept one.
 - The server keeps a new system when somebody has used it. If that does not happen within 10 minutes, the server restarts the device, and
-  if the server does not run, the guard of the `alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
+  if the server does not run, the guard of the `gluur/alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
@@ -200,7 +200,7 @@ The build also writes the two parts of an update, from the same files as the ima
 | `gluur-nanokvm-VERSION.kernel` | `boot.sd` |
 | `gluur-nanokvm-VERSION.system` | the read-only system, with modules, firmware and server |
 
-The tool `gluur-sign` of the `server` repository makes the signed file of them. VERSION is also in `/etc/gluur-system-version`, and
+The tool `gluur-sign` of the `gluur/server` repository makes the signed file of them. VERSION is also in `/etc/gluur-system-version`, and
 the server compares both, so take exactly this version. SERVER is the version of the server that is inside, see `parts.lock` without the `v`:
 
     gluur-sign prepare --system VERSION SERVER nanokvm-cube update.tosign out/gluur-nanokvm-VERSION.kernel out/gluur-nanokvm-VERSION.system
@@ -250,7 +250,7 @@ file `authorized_keys` on the partition `boot`, from the inputs or from you.
 ## The server
 
 The server shows the web page, defines the USB device and manages the network; the
-`alpine` repository describes what is around it. What the owner should know:
+`gluur/alpine` repository describes what is around it. What the owner should know:
 
 - It listens on IPv4 only. `gluur_listen` in `/var/lib/gluur/gluur.conf` changes that; read
   the warning in `/etc/conf.d/gluur`.
@@ -273,7 +273,7 @@ before the system ran: `fip.bin`, the kernel or the system. A kernel crash is no
 
 ## Tests
 
-The general tests are in the main [README](../../README.md#tests). Only for this image, from the top folder of the repository:
+The general tests are in the page about [building](../../BUILDING.md#tests). Only for this image, from the top folder of the repository:
 
     images/nanokvm/tests/inspect.sh IMAGE               # what is in it, with other tools
     images/nanokvm/tests/features.py IMAGE [KERNEL WORK]    # everything in the list of features? With KERNEL it is also started once

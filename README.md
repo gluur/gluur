@@ -1,59 +1,111 @@
-# Gluur SD card images
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://gluur.github.io/img/wordmark-white.svg">
+    <img src="https://gluur.github.io/img/wordmark.svg" alt="Gluur" width="260">
+  </picture>
+</p>
 
-Puts the boot loader, kernel, system, server and firmware together into one image for the SD card of a KVM device. It is a part of
-[Gluur](https://gluur.github.io), open source software to see and control a computer from a browser.
+<p align="center">See and control a computer from your browser, even when its operating system does not run.</p>
+
+<p align="center">
+  <a href="https://gluur.github.io">Documentation</a> ·
+  <a href="https://gluur.github.io/docs/hardware/">Supported hardware</a> ·
+  <a href="https://github.com/gluur/gluur/releases">Downloads</a>
+</p>
+
+Gluur is open source software for a KVM over IP: a small device that you connect to the HDMI and USB ports of a computer. You then use that computer from a browser, also in the BIOS, during an installation, or after a crash. Nothing is installed on the computer.
 
 > [!WARNING]
-> No image from this repository has started on a real board yet. The server and the Alpine system are not public yet, so you cannot make a
-> complete image from public parts only.
+> **There is no image to download yet.** Gluur is in development. The first image has to pass its tests on a real device before we publish it. [What works today](https://gluur.github.io/docs/project/status/) has the details.
 
-| Image | Boards | What it is |
+![The Gluur page in a browser, showing the screen of a simulated computer and buttons for keys, power, disk, full screen, and settings](https://gluur.github.io/img/live.png)
+
+## What Gluur does
+
+- Shows the screen as H.264 video and sends your keyboard and mouse
+- Starts the computer from a CD or disk image that you upload
+- Presses the power and reset buttons, if you connect them
+- Gives each user their own login and permissions, with optional passkeys
+- Uses HTTPS only, and needs no cloud service
+
+Not all of this has been tried on every device.
+
+## Devices
+
+| Device | State | How to install |
 |---|---|---|
-| [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube, Lite and PCIe | Complete system |
-| [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Card for the first tests |
+| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | Video, keyboard, mouse, and drive work | SD card image, not published yet |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | Video works | SD card image, not published yet |
+| [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | Only the video encoder was tested | Package, not published yet |
+| PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | Never tried on the device | Package, not published yet |
+| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development, never tried on the device | Nothing to install yet |
+| Luckfox PicoKVM | In development, as our test board for the JetKVM | [Test card](images/picokvm/README.md); some of its parts are not public yet |
 
-An image has everything that the board needs to start, show video and use the network, also closed parts if there is nothing else. What we
-wrote ourselves comes first. The page of each image says what is ours and what is closed.
+The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
-## Building an image
+## Installing on a NanoKVM
 
-    ./build-image.sh INPUTS DEVICE
+These steps will work when the first image is published. You need an SD card of 4 GB or more.
 
-`DEVICE` is a name from the first column. `INPUTS` is a folder with the files that are built elsewhere:
+1. Download the image for your device from [Releases](https://github.com/gluur/gluur/releases).
+2. Write it to the SD card. **This erases the card**, so keep the original one, or a copy of it, to go back.
+3. Put the card in the device, and connect HDMI, USB, and the network.
+4. Open `https://gluur.local` in a browser. The browser warns about the certificate, because the device made it itself.
+5. Choose a name and a password. The first visitor becomes the administrator, so do this right away.
 
-    ./build-image.sh --list              # all images
-    ./build-image.sh --inputs nanokvm    # what INPUTS holds for one of them
+[Setting up a device](https://gluur.github.io/docs/getting-started/setting-up/) explains each step.
 
-This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.sha256` and `.manifest.txt`.
+> [!IMPORTANT]
+> Whoever controls the device controls the computer. Do not make the page reachable from the internet. Use a VPN to reach it from outside.
 
-- `VERSION` comes from the semantic version tag in Git: `v0.1.0`, or `v0.1.0-dev.3` before a release. After the tag, the number of commits and
-  the commit are added: `0.1.0-dev.3+1.g1a2b3c4`, and `.dirty` at the end if there are changes that are not committed. The server has the same rule.
-- It needs Python 3.9 and nothing else. It needs no root rights and mounts nothing.
-- The same inputs give the same image, byte for byte, with the same version of liblzma.
-- `images/DEVICE/parts.lock`, if there is one, lists each part with version, commit, checksum and origin. The builder refuses other files.
-  With `--unlocked` it takes them, but the version then ends in `.unlocked`, and the manifest says that the image is no release. An image
-  names the versions of its parts in its manifest. [`tools/parts.py`](tools/parts.py) shows, changes and fetches the parts.
-- A wrong or unknown file in `INPUTS` ends the build with a reason, and leaves no image.
+## JetKVM and PicoKVM
 
-## Layout
+Both devices have the same chip, the Rockchip RV1106. The original JetKVM system uses a closed driver for the video encoder. We are building a system for this chip without it.
 
-| Folder | Contents |
+| Part | State |
 |---|---|
-| `images/DEVICE/` | One folder for each image: definition (`image.py`), page, own files, own tests |
-| `firmware/CHIP/` | [All firmware files](firmware/README.md), with origin and checksums. By chip, because boards with one chip share them |
-| `tools/` | The list of parts |
-| `lib/` | What all images share: reading and checking inputs, version, manifest, partitions, file systems |
-| `tests/` | Tests for the library and for every image, and a small example |
+| Server for 32-bit ARM, in `gluur/server` | Runs in a virtual machine |
+| Power and reset buttons, through the ATX board of JetKVM | Tested against a simulated board |
+| Linux 7.4 with an open driver for the H.264 encoder, in `gluur/linux-rv1106` | Starts in a virtual machine. The encoder has not run on a real chip |
+| Boot loader, in `gluur/boot-rv1106` | Builds, and has not started a board |
+| [Test card for the PicoKVM](images/picokvm/README.md) | Kernel, system, and server start in a virtual machine |
+| Reading the HDMI input | Tested against a simulated device |
+| Touch screen | Not started |
 
-To add a device, see [Adding a platform](PLATFORMS.md).
+The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552). The first test on a real board will be on a PicoKVM.
 
-## Tests
+## What is open, and what is not
 
-    tests/library.py                  # the library and all definitions; needs no inputs
-    tests/inputs.py INPUTS DEVICE     # the same image twice, and wrong inputs
+On devices like the NanoKVM, important parts of the video path come only as finished files without source. We replace them with open ones where we can. For the NanoKVM, we wrote the firmware of the H.264 encoder, the control of the video, the encryption driver, and the server.
 
-Each image has a test of its own that starts it in a virtual machine. That proves nothing about the boot loader and the hardware.
+An image also needs some finished files by others. The firmware is in [`firmware/`](firmware/README.md), with its origin and checksums:
 
-## Licence
+| Device | File | Why it is there |
+|---|---|---|
+| NanoKVM | Original boot loader by Sipeed | It is known to start the boards. Our own, in [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002), has not been tried on one yet |
+| NanoKVM | Firmware for Wi-Fi and Bluetooth | These chips do not work without it |
+| NanoKVM | Firmware for the H.265 encoder | For other programs; Gluur itself uses H.264 |
+| JetKVM and PicoKVM | Memory setup by Rockchip at the start | The device cannot start without it, and we know of no open version |
 
-BSD-3-Clause, see `LICENSE`. The files in `firmware/` are not covered by it; see [`firmware/README.md`](firmware/README.md).
+The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it is. [Open video stack](https://gluur.github.io/docs/project/open-video/) lists every part.
+
+## Repositories
+
+| Repository | Contents | Public |
+|---|---|---|
+| [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, and the firmware files | Yes |
+| `gluur/server` | Server and page in the browser, for all devices | Not yet |
+| `gluur/alpine` | System for the NanoKVM, based on Alpine Linux | Not yet |
+| [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002) | Kernel, drivers, and encoder firmware for the NanoKVM | Yes |
+| [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) | Boot loader for the NanoKVM | Yes |
+| `gluur/linux-rv1106` | Kernel and drivers for the JetKVM and PicoKVM | Not yet |
+| `gluur/boot-rv1106` | Boot loader for the JetKVM and PicoKVM | Not yet |
+| [`gluur/gluur.github.io`](https://github.com/gluur/gluur.github.io) | Documentation | Yes |
+
+The names of the kernel and boot loader repositories end in the chip, because devices with the same chip share them.
+
+To make an image yourself, see [Building an image](BUILDING.md). It needs parts from repositories that are not public yet. For a new device, see [Adding a platform](PLATFORMS.md).
+
+## License
+
+Our own files here are under the [BSD 3-Clause License](LICENSE). The files in `firmware/` have [terms of their own](firmware/README.md). Names of devices belong to their makers.

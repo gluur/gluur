@@ -25,8 +25,7 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 
 [`inputs.sh`](inputs.sh) collects them from the build folder of the boot loader and the kernel.
 
-The boot loader and kernel will get their own repositories, `boot-rv1106` and `linux-rv1106`, when they have started on a board. The server is not public
-yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
+The boot loader is in `gluur/boot-rv1106`, the kernel in `gluur/linux-rv1106` and the server in `gluur/server`. These repositories are not public yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
 
 ## Layout
 
@@ -49,7 +48,7 @@ on the card first. So this card may start in both cases, but that is **not teste
 
 ## Tests
 
-The general tests are in the main [README](../../README.md#tests). Only for this image, from the top folder of the repository:
+The general tests are in the page about [building](../../BUILDING.md#tests). Only for this image, from the top folder of the repository:
 
     images/picokvm/tests/start.py IMAGE     # kernel, system and server in a virtual machine
 
