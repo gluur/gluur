@@ -3,7 +3,9 @@
 A complete system for these boards, which have the chip SG2002: boot loader, kernel, Alpine Linux, the Gluur server and all firmware.
 
 > [!WARNING]
-> **This image has never started on a real board.** Keep the card that works now as the way back.
+> This is a test version. 0.1.0-rc.1 runs on a NanoKVM PCIe since 2026-12-27: the page, 1920x1080 with 60 pictures a second, keyboard, mouse,
+> virtual CD, SSH, display and button work. **No image has started on a NanoKVM Cube yet.** Not tried on any board: Wi-Fi, updates of the
+> system, and the power and reset buttons. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm
 
@@ -41,7 +43,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The manifest on the card names the version of each part
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
-real board.
+real board; the note at the top says what does.
 
 ## What is ours, and what is closed
 
@@ -94,6 +96,7 @@ not public yet, so only their owner can make a complete image.
 | `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same release |
 | `gluur-alpine-*.tar.gz` | the system, from the `gluur/alpine` repository; exactly one |
 | `server/gluur` | the server, from the `gluur/server` repository, for riscv64 |
+| `licences/` | the licence texts of what is inside the server, by `tools/licences.py` of `gluur/server`, and `LICENSES.txt` of the kernel release; they go to `/usr/share/licenses/gluur` |
 | `coda980.bin` | optional: other firmware for the video encoder than that in `firmware/` |
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
@@ -162,7 +165,8 @@ start in the same time, about 15 seconds; nobody has measured it on a device yet
 
 Use 4 GB or more; for installation images rather 16 GB.
 
-`fip.bin` comes first and in one piece. The stock partition has 16 MB; that the boot ROM accepts 32 MB is **not tested**.
+`fip.bin` comes first and in one piece. The stock partition has 16 MB. The boot ROM of the NanoKVM PCIe accepts
+ours, with 32 MB.
 
 ## Which system starts
 
@@ -211,6 +215,19 @@ the server compares both, so take exactly this version. SERVER is the version of
 The file names its boards, and a device takes no other one. Never add `nanokvm-lite` here: it has [an image of its own](../nanokvm-lite/README.md).
 
 An update never has `fip.bin`, `uEnv.txt` or files of partition 1 in it. If those have to change, the card must be written again.
+
+### By hand, over SSH
+
+For a device whose own system cannot install one. SSH must be on, for root:
+
+    tools/install-over-ssh.sh --restart out/gluur-nanokvm-VERSION root@ADDRESS
+
+It checks the board and the places on the card, writes the system that does not run, compares the checksums read from the card, and starts the
+new system once. Then open the page and log in within 10 minutes: only that keeps the new system. The file has no signature here, so take one
+that you built, or compare its checksum.
+
+If the new system does not start, or nobody logs in, the device starts the old one again: by itself after a crash, or after 15 minutes at
+most. If it does not, pull the plug once. The old system is not changed. Settings are on another partition and count for both.
 
 ## Writing the card
 
@@ -303,7 +320,14 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/uboot.py UBOOT KERNEL BOOT.SD WORK     # the commands in uEnv.txt, with every state of the mark; uboot.sh makes UBOOT
     images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK   # a whole card from U-Boot on: trial, guard, watchdog, and back
     images/nanokvm/tests/update.py UBOOT KERNEL IMAGE KEY PROGRAMS WORK   # updates over the web page, also with power cuts
+    images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW PEEP WORK     # tools/install-over-ssh.sh
+    images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
+
+KERNEL is made by `images/nanokvm/tests/kernel.sh`, from the source and the options of the kernel for the board. Only the machine of QEMU is
+added, and the bits that the T-Head chip has of its own in the page tables are left out, because QEMU stops at them. `kernel.py` compares the
+two kernels, and most of the tests start with it: a kernel that can do more than the board would hide faults. `qemu.py` takes the folder of a
+kernel from Alpine or Debian, so it does not have that check.
 
 `inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 1, 2,
 4, 8 and 64 GB, cuts the power at chosen sectors, takes about two hours and

@@ -20,6 +20,7 @@ IMAGE = Image(
         Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same release", folder=True),
         Input("gluur-alpine-*.tar.gz", "the system, from the `alpine` repository"),
         Input("server/gluur", "the server", program=True),
+        Input("licences", "the licences of the parts of the server, kernel and firmware, for `/usr/share/licenses/gluur`", required=False, folder=True),
         Input("nk_srtp.ko", "driver for encrypted video, if it is not in `modules/`", required=False),
         Input("coda980.bin", "other H.264 firmware than that in `firmware/`", required=False),
         Input("fw_vcodec", "more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/`", required=False, folder=True),
@@ -85,6 +86,11 @@ def assemble(b):
     system.add("/etc/gluur-image", b.id.encode() + b"\n")
     system.add("/etc/gluur-system-version", b.version.encode() + b"\n")  # the server and an update compare it
     system.add("/usr/share/gluur/manifest.txt", b.manifest)
+    if b.has("licences"):
+        for name, data in b.input("licences").items():
+            system.add("/usr/share/licenses/gluur/" + name, data)
+    else:
+        b.warnings.append("no licences/: the licence texts of the server must go along with the image")
 
     # The closed boot ROM has to find fip.bin, so that is first and in one piece.
     b.file("boot", "fip.bin", b.input("fip.bin"))

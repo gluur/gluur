@@ -4,7 +4,7 @@ The complete system of the [image for the Cube and PCIe](../nanokvm/README.md), 
 hardware of the Cube but not these two parts, and no program can tell the boards apart. So the image says it, in the file `/etc/gluur-board`.
 
 > [!WARNING]
-> **This image has never started on a real board.** Keep the card that works now as the way back.
+> **This image has never started on a real board.** The one for the NanoKVM PCIe has, with the same system. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm-lite
 
