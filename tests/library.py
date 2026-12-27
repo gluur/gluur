@@ -358,6 +358,11 @@ class Formats(unittest.TestCase):
         self.assertEqual((data[:4], len(data)), (b"RKNS", 2048 + 4096 + 2048))
         self.assertEqual(data[1536:1568], hashlib.sha256(data[:1536]).digest())
         self.assertEqual(data[120 + 88 + 24:][:32], hashlib.sha256((b"b" * 100).ljust(2048, b"\0")).digest())
+        # U-Boot's mkimage made the same bytes from these two programs
+        data = rockchip.first_stage(b"\x11" * 3000, b"\x22" * 5000)
+        self.assertEqual(hashlib.sha256(data).hexdigest(), "354dfcd9c41be4ce716745eb80f7fbcd8f160ba47940b69fe4b1a9a6ec388aca")
+        for wrong in ((), (b"a",), (b"a", b""), (b"a", b"b", b"c")):
+            self.assertRaises(ValueError, rockchip.first_stage, *wrong)
 
 
 if __name__ == "__main__":
