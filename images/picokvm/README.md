@@ -25,7 +25,8 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 
 [`inputs.sh`](inputs.sh) collects them from the build folder of the boot loader and the kernel.
 
-The boot loader is in `gluur/boot-rv1106`, the kernel in `gluur/linux-rv1106` and the server in `gluur/server`. These repositories are not public yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
+The boot loader is in [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106), the kernel in [`gluur/linux-rv1106`](https://github.com/gluur/linux-rv1106) and the server in `gluur/server`, which is
+not public yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
 
 ## Layout
 

@@ -39,7 +39,7 @@ Not all of this has been tried on every device.
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | Only the video encoder was tested | Package, not published yet |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | Never tried on the device | Package, not published yet |
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development, never tried on the device | Nothing to install yet |
-| Luckfox PicoKVM | In development, as our test board for the JetKVM | [Test card](images/picokvm/README.md); some of its parts are not public yet |
+| Luckfox PicoKVM | In development, as our test board for the JetKVM | [Test card](images/picokvm/README.md); it needs the server, which is not public yet |
 
 The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
@@ -66,8 +66,8 @@ Both devices have the same chip, the Rockchip RV1106. The original JetKVM system
 |---|---|
 | Server for 32-bit ARM, in `gluur/server` | Runs in a virtual machine |
 | Power and reset buttons, through the ATX board of JetKVM | Tested against a simulated board |
-| Linux 7.4 with an open driver for the H.264 encoder, in `gluur/linux-rv1106` | Starts in a virtual machine. The encoder has not run on a real chip |
-| Boot loader, in `gluur/boot-rv1106` | Builds, and has not started a board |
+| Linux 7.4 with an open driver for the H.264 encoder, in [`gluur/linux-rv1106`](https://github.com/gluur/linux-rv1106) | Starts in a virtual machine. The encoder has not run on a real chip |
+| Boot loader, in [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106) | Builds, and has not started a board |
 | [Test card for the PicoKVM](images/picokvm/README.md) | Kernel, system, and server start in a virtual machine |
 | Reading the HDMI input | Tested against a simulated device |
 | Touch screen | Not started |
@@ -98,8 +98,8 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 | `gluur/alpine` | System for the NanoKVM, based on Alpine Linux | Not yet |
 | [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002) | Kernel, drivers, and encoder firmware for the NanoKVM | Yes |
 | [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) | Boot loader for the NanoKVM | Yes |
-| `gluur/linux-rv1106` | Kernel and drivers for the JetKVM and PicoKVM | Not yet |
-| `gluur/boot-rv1106` | Boot loader for the JetKVM and PicoKVM | Not yet |
+| [`gluur/linux-rv1106`](https://github.com/gluur/linux-rv1106) | Kernel and device trees for the JetKVM and PicoKVM | Yes |
+| [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106) | Boot loader for the JetKVM and PicoKVM | Yes |
 | [`gluur/gluur.github.io`](https://github.com/gluur/gluur.github.io) | Documentation | Yes |
 
 The names of the kernel and boot loader repositories end in the chip, because devices with the same chip share them.
