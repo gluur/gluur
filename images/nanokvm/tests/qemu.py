@@ -502,6 +502,29 @@ class Stranger(threading.Thread):
         return self.refused
 
 
+def ssh_offers(m):
+    """The ways to log in that sshd names to somebody without a key"""
+    r = subprocess.run(["ssh", "-F", "none", "-p", str(m.port), "-o", "BatchMode=yes", "-o", "PubkeyAuthentication=no", "-o", "StrictHostKeyChecking=no",
+                        "-o", "UserKnownHostsFile=/dev/null", "root@127.0.0.1", "true"], text=True, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+    found = re.search(r"Permission denied \((.*)\)", r.stderr)
+    return found.group(1) if found else "nothing: " + r.stderr
+
+
+def password_logs_in(m, word):
+    helper = os.path.join(work, "askpass")
+    with open(helper, "w") as f:
+        f.write('#!/bin/sh\nprintf "%s\\n" "$WORD"\n')
+    os.chmod(helper, 0o700)
+    for _ in range(8):  # after a wrong one, an address has to wait
+        r = subprocess.run(["ssh", "-F", "none", "-p", str(m.port), "-o", "PubkeyAuthentication=no", "-o", "NumberOfPasswordPrompts=1", "-o", "StrictHostKeyChecking=no",
+                            "-o", "UserKnownHostsFile=/dev/null", "root@127.0.0.1", "true"], text=True, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, SSH_ASKPASS=helper, SSH_ASKPASS_REQUIRE="force", WORD=word))
+        if r.returncode == 0 or "Permission denied" in r.stderr:
+            return r.returncode == 0
+        time.sleep(5)
+    fail("SSH with a password: no answer: " + r.stderr)
+
+
 def check_imported(m, name):
     """What TOML, KEYS and the certificate ask for. How the server keeps it is its own matter."""
     text = m.run("""cd /var/lib/gluur/state || exit 1
@@ -896,10 +919,12 @@ check_data(f, "settings", (4 * GB // 512 - DATA) >> 11)
 check_imported(m, "Windows files")
 if m.ssh("true", identity=built_in).returncode == 0:
     fail("a key that is not in the image can log in")
-r = subprocess.run(["ssh", "-F", "none", "-p", str(m.port), "-o", "BatchMode=yes", "-o", "PubkeyAuthentication=no", "-o", "StrictHostKeyChecking=no",
-                    "-o", "UserKnownHostsFile=/dev/null", "root@127.0.0.1", "true"], text=True, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
-if "Permission denied (publickey)" not in r.stderr:
-    fail("SSH offers more than keys: " + r.stderr)
+# The files on the card switch SSH on and give the first administrator a password, which is root's too.
+if ssh_offers(m) != "publickey,password":
+    fail("SSH offers " + ssh_offers(m))
+for word, may in ("not " + SECRET, False), (SECRET, True):
+    if password_logs_in(m, word) != may:
+        fail("SSH with %s password of the administrator" % ("the" if may else "another than the"))
 print("    " + f["settings"])
 m.off()
 check_card(disk, "Windows files")
@@ -1034,6 +1059,12 @@ def visitor_becomes_owner(m, name):
     if status >= 300:
         fail("%s: the first visitor: %d %s" % (name, status, text))
     only_the_owner(m, name)
+    # Root gets the password too. sshd starts again once for that, and a login in that moment fails.
+    for _ in range(30):
+        if m.ssh("logread | grep -q 'root: has the password'").returncode == 0 and ssh_offers(m) == "publickey,password":
+            return
+        time.sleep(2)
+    fail(name + ": root does not get the password of the first administrator")
 
 
 def only_the_owner(m, name):
@@ -1049,6 +1080,8 @@ disk = card("first", 4 * GB)  # without settings
 m = Machine(disk, "first")
 m.wait()
 check_data(fact(m), "without settings", room4)
+if ssh_offers(m) != "publickey":
+    fail("root has no password, and SSH offers " + ssh_offers(m))
 said = m.run("""ls /usr/bin/ip /usr/bin/udhcpc /usr/bin/wpa_supplicant 2> /dev/null
     grep -c ' 00000000000000000000000000000000:01BB ' /proc/net/tcp6 || :; pgrep -af '^/usr/bin/gluur run' | grep -o 'usb-id [^ ]*'; echo "$(pidof udhcpc | wc -w) udhcpc"
     """).split("\n")
