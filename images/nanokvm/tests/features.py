@@ -131,6 +131,12 @@ def name_in_network(card, seen):
     need(not seen or "gluur" in seen["names"], "announced: %s" % (seen and seen["names"]))
 
 
+@check("shown-name")
+def shown_name(card):
+    need("--name-file /run/gluur-name" in card.file("/usr/lib/gluur/server-run").decode(), "the server does not know the name")
+    need("NAME=/run/gluur-name" in card.file("/usr/lib/gluur/mdns").decode(), "nobody writes the name")
+
+
 @check("ssh-off", live=True)
 def ssh_off(card, seen):
     card.has("/usr/sbin/sshd", "/usr/lib/gluur/ssh")

@@ -3,6 +3,7 @@
 page: The web page, over HTTPS with a certificate that the device makes itself
 first-administrator: The first visitor chooses name and password of the administrator; nobody after that can
 name: The name `gluur.local` in the local network
+shown-name: The display shows the name that is announced now, such as `gluur-2.local`
 ssh-off: SSH is off until there is a key
 settings: The volume `GLUUR` for settings, which nobody has to use
 data: `/data` on the rest of the card, for the images of the virtual drive

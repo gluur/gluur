@@ -620,7 +620,18 @@ def pair(first, second):
 
 
 def names(machines):
-    return [m.run("cat /run/gluur-mdns-name").strip() for m in machines]
+    """What the display would show"""
+    return [m.run("cat /run/gluur-name").strip().removesuffix(".local") for m in machines]
+
+
+def announces(m, *want):
+    """/run/gluur-name has this name in the end, or is not there. Nobody but root can write it."""
+    for _ in range(30):
+        got = m.run("cat /run/gluur-name 2> /dev/null; stat -c '%U %a' /run/gluur-name 2> /dev/null || :").split()
+        if got == ([want[0], "root", "644"] if want else []):
+            return
+        time.sleep(2)
+    fail("%s: /run/gluur-name: %s, not %s" % (m.name, got, want))
 
 
 machines = pair(0, 1)
@@ -636,6 +647,20 @@ for i in 0, 1:
         other + 1, got[other], other + 1, got[i], other + 1))
     if text.count("192.168.77.%d\n" % (other + 1)) < 1 or "Name:\t%s.local" % got[other] not in text or "Name:\t%s.local" % got[i] in text:
         fail("device %d asks device %d: %s" % (i, other, text))
+one = machines[0]
+name = got[0] + ".local"
+announces(one, name)
+one.run("ip addr flush dev eth1; ip addr flush dev eth0; sleep 5; cp /run/gluur-name /tmp/without 2> /dev/null; "
+        "ip addr add 10.0.2.15/24 dev eth0; ip addr add 192.168.77.1/24 dev eth1; :")
+announces(one, name)
+one.run("rc-service gluur-mdns stop > /dev/null 2>&1")
+announces(one)
+one.run("rc-service gluur-mdns start > /dev/null 2>&1")
+announces(one, name)
+one.run("pkill -9 -x avahi-daemon")
+announces(one)
+one.run("rc-service gluur-mdns stop > /dev/null 2>&1; echo room-3 > /run/gluur-hostname; hostname room-3; rc-service gluur-mdns start > /dev/null 2>&1")
+announces(one, "room-3.local")
 for m in machines:
     m.off()
 print("    names: %s, stored: %s" % (got, stored))
@@ -651,6 +676,7 @@ for m in machines:
     m.off()
 for disk in disks:
     os.remove(disk)
+ok("/run/gluur-name: after a conflict, stopped, killed, started again, and another hostname")
 ok("two devices on one network have different names, %s" % ("and keep them" if again == got else "but they changed places"))
 
 # --- first starts on cards of all sizes

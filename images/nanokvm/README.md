@@ -15,6 +15,7 @@ This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`,
 - The web page, over HTTPS with a certificate that the device makes itself
 - The first visitor chooses name and password of the administrator; nobody after that can
 - The name `gluur.local` in the local network
+- The display shows the name that is announced now, such as `gluur-2.local`
 - SSH is off until there is a key
 - The volume `GLUUR` for settings, which nobody has to use
 - `/data` on the rest of the card, for the images of the virtual drive
