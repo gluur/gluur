@@ -581,7 +581,8 @@ def owner_finds_page(m, name, limit=600):
             fail("%s: no gluur.local: %s" % (name, m.tail()))
         time.sleep(3)
         seen, router = m.announced()
-    if seen["gluur"] != {"10.0.2.15"} or not [r for r in router if r.startswith("gluur")]:
+    # The IPv6 address is announced too, or programs that ask for both would wait for it.
+    if seen["gluur"] not in ({"10.0.2.15"}, {"10.0.2.15", "IPv6"}) or not [r for r in router if r.startswith("gluur")]:
         fail("%s: names %s, for the router %s" % (name, seen, router))
     named = round(time.time() - begin)
     while True:
