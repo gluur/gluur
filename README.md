@@ -42,7 +42,7 @@ Not all of this has been tried on every device.
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Nothing yet |
 | Luckfox PicoKVM | In development | Nothing yet. It is our test board for the JetKVM, with a [test card](images/picokvm/README.md) |
 
-One SD card image is for all supported devices. For the others, there is nothing to install yet.
+The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the other devices, there is nothing to install yet.
 
 The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
