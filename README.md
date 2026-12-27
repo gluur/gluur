@@ -80,7 +80,7 @@ An image also needs some finished files by others. The firmware is in [`firmware
 
 | Device | File | Why it is there |
 |---|---|---|
-| NanoKVM | Original boot loader by Sipeed | It is known to start the boards. Our own, in [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002), has not been tried on one yet |
+| NanoKVM | Original boot loader by Sipeed | It is known to start all boards. Our own, in [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002), starts a NanoKVM PCIe, and is not in the image yet |
 | NanoKVM | Firmware for Wi-Fi and Bluetooth | These chips do not work without it |
 | NanoKVM | Firmware for the H.265 encoder | For other programs; Gluur itself uses H.264 |
 | JetKVM and PicoKVM | Memory setup by Rockchip at the start | The device cannot start without it, and we know of no open version |
@@ -92,7 +92,7 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 | Repository | Contents | Public |
 |---|---|---|
 | [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, and the firmware files | Yes |
-| `gluur/server` | Server and page in the browser, for all devices | Not yet |
+| [`gluur/server`](https://github.com/gluur/server) | Server and page in the browser, for all devices | Yes |
 | [`gluur/alpine`](https://github.com/gluur/alpine) | System for the NanoKVM, based on Alpine Linux | Yes |
 | [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002) | Kernel, drivers, and encoder firmware for the NanoKVM | Yes |
 | [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) | Boot loader for the NanoKVM | Yes |
@@ -102,7 +102,7 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 
 The names of the kernel and boot loader repositories end in the chip, because devices with the same chip share them.
 
-To make an image yourself, see [Building an image](BUILDING.md). It needs the server, which is not public yet. For a new device, see [Adding a platform](PLATFORMS.md).
+To make an image yourself, see [Building an image](BUILDING.md). For a new device, see [Adding a platform](PLATFORMS.md).
 
 ## License
 

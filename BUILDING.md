@@ -4,8 +4,8 @@ Puts the boot loader, kernel, system, server and firmware together into one imag
 people who want to build an image themselves. The [main page](README.md) says what Gluur is.
 
 > [!WARNING]
-> One image from this repository has started on a real board: 0.1.0-rc.1 on a NanoKVM PCIe, on 2026-12-27. `gluur/server` is not public yet, so you cannot make
-> a complete image from public parts only.
+> This is in development. The system 0.1.0-rc.2 was tested on a NanoKVM PCIe on 2026-12-28. The version of `gluur/server` in it is newer than
+> the public one, so you cannot make that image from public parts only.
 
 | Image | Boards | What it is |
 |---|---|---|

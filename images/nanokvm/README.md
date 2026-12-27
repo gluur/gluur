@@ -3,9 +3,9 @@
 A complete system for these boards, which have the chip SG2002: boot loader, kernel, Alpine Linux, the Gluur server and all firmware.
 
 > [!WARNING]
-> This is a test version. 0.1.0-rc.1 runs on a NanoKVM PCIe since 2026-12-27: the page, 1920x1080 with 60 pictures a second, keyboard, mouse,
-> virtual CD, SSH, display and button work. **No image has started on a NanoKVM Cube yet.** Not tried on any board: Wi-Fi, updates of the
-> system, and the power and reset buttons. Keep the card that works now as the way back.
+> This is a test version. On a NanoKVM PCIe, the page, 1920x1080 with 60 pictures a second, keyboard, mouse, virtual CD, SSH, display and button
+> work. 0.1.0-rc.2 was tested there on 2026-12-28. Not tested yet: a NanoKVM Cube, Wi-Fi, updates over the page, and the power and reset
+> buttons. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm
 
@@ -81,8 +81,8 @@ faster. In the second case write the image again.
 
 ## Inputs
 
-[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. `gluur/server` is
-not public yet, so only their owner can make a complete image.
+[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. The version of
+`gluur/server` in it is newer than the public one, so only their owner can make a complete image.
 
     tools/parts.py fetch nanokvm INPUTS        # gets the public parts, and says what is missing
     tools/parts.py show nanokvm                # listed and newest versions
@@ -299,7 +299,7 @@ The server shows the web page, defines the USB device and manages the network; t
   mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
-  and shows the next page. **It has not been tried on a real display yet.** On older
+  and shows the next page. That works on a NanoKVM PCIe. On older
   Cubes, where the display is on another bus, it stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 
