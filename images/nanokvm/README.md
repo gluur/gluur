@@ -7,7 +7,8 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 
     ./build-image.sh INPUTS nanokvm
 
-This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`. The definition is in [`image.py`](image.py).
+This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update, see
+"Updates of the system". The definition is in [`image.py`](image.py).
 
 ## Features
 
@@ -29,6 +30,10 @@ This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 - Wi-Fi with the chip RTL8733BS
 - Firmware for Bluetooth on these four chips; Gluur does not use it yet
 - Our server only, and nothing of the server of the stock system
+- Room for two complete systems, so that an update can go back; the first one is in the image
+- The system is read-only; settings, keys and logs have a partition of their own
+- A new system that nobody uses is given up, and a system that hangs restarts
+- The part of the server that looks for updates reaches only DNS and HTTPS
 - The manifest on the card names the version of each part
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
@@ -105,8 +110,8 @@ Normally there is no `flags`. Known flags: `no-hw-pins` and `no-wifi`.
 
 The builder refuses an image that cannot start: a different kernel release in
 `boot.sd`, `modules/` and `nk_srtp.ko`, a `boot.sd` over 16 MB or with a wrong
-checksum, a kernel too large for its place in memory, a ramdisk with an `/init` that
-mounts another partition, or an Alpine archive that is made for another server. It also
+checksum, a kernel too large for its place in memory, a ramdisk with an `/init`, which
+would mount always the same system, or an Alpine archive that is made for another server or for a system that is not read-only. It also
 refuses private keys and accounts with a password.
 `--test` accepts a stand-in for `fip.bin` and marks the image as a test.
 
@@ -121,47 +126,90 @@ those keys in.** The builder prints them. Do not publish such an image.
 
 | Partition | Start | Size | Contents |
 |---|---|---|---|
-| 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `boot.sd`, `ver`, `manifest.txt`, flags |
+| 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `uEnv.txt`, `ver`, `manifest.txt`, flags |
 | 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see "Settings on the card" |
-| 2, ext4 | 48 MB | 2032 MB | the system; the file system in the image has 256 MB |
-| 4, ext4 `GLUUR-DATA` | 2080 MB | the rest of the card | `/data`: images for the virtual drive. Not in the image, the first start makes it |
+| none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400 |
+| 2, squashfs | 49 MB | 256 MB | system a |
+| 4, extended | 305 MB | 1313 MB | the partitions from 5 to 8; its first MB has their tables |
+| 5 | 306 MB | 16 MB | kernel a: `boot.sd` |
+| 6 | 322 MB | 16 MB | kernel b |
+| 7 | 338 MB | 256 MB | system b |
+| 8, ext4 `GLUUR-STATE` | 594 MB | 1024 MB | settings, users, SSH keys, installed servers, logs |
+| 9, ext4 `GLUUR-DATA` | 1618 MB | the rest of the card | `/data`: images for the virtual drive |
 
-Partition 3 lies before partition 2, so that the image stays small. The number of
-partition 2 has to stay, because U-Boot's command line names it.
+MB is 1048576 bytes here. The image has kernel and system a. The first start makes partitions 8 and 9; an update writes kernel and system b.
+The server and the `alpine` repository have the same places in their code, so nobody may change them.
 
-The system uses about 60 MB now, and 16 MB more for its journal. The 2 GB leave room for
-years of packages, for the server's versions and for its settings. It never
-grows beyond that, so images cannot fill the system.
+Partition 9 begins behind the end of the extended partition, so that the first start does not have to change the first sector of the card.
+Linux reads that without a problem. Programs such as GParted may complain about it.
+
+Windows and macOS show partitions 1 and 3 and cannot read the others.
+
+The system has about 45 MB of files and takes 17 MB on the card, with XZ and blocks of 128 KB. With LZ4 it would take 23 MB.
 
 | Card | `/data` |
 |---|---|
 | 4 GB | about 2 GB |
 | 8 GB | about 6 GB |
 | 64 GB | about 62 GB |
-| less than 2336 MB | none; the system works |
+| less than about 1.9 GB | none; the system works |
+| less than 1.7 GB | nothing is stored, and nobody can log in: too small |
 
 Use 4 GB or more; for installation images rather 16 GB.
 
-Partition 1 has the stock card's values except for the size: there is room for a
-second `boot.sd` and the start logs. `fip.bin` comes first and in one piece. The
-stock partition has 16 MB; that the boot ROM accepts 32 MB is **not tested**.
+`fip.bin` comes first and in one piece. The stock partition has 16 MB; that the boot ROM accepts 32 MB is **not tested**.
 
-U-Boot passes `root=/dev/mmcblk0p2`, and the kernel mounts that itself: the ramdisk in
-`boot.sd` is almost empty. After a power cut the journal repairs the file system. If it
-is damaged so badly that it cannot be mounted, the start stops there: write the image
-again, or repair partition 2 with `e2fsck` in a computer. The service `gluur-fs` grows the file system to the size of partition 2
-at the first start, and `gluur-data` makes partition 4. Both go on after a power
-cut. The `alpine` repository describes them.
+## Which system starts
+
+U-Boot reads `uEnv.txt` from partition 1; the file has a zero byte at its end. Its commands read the mark, choose the kernel, and give
+Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.system=a` or `b` and `gluur.start=kept`, `trial` or `other`.
+[`mark.py`](mark.py) explains the mark, and the texts in [`card/uEnv.txt`](card/uEnv.txt) the rest.
+
+- Normally the kept system starts. If its kernel cannot be loaded or has a wrong checksum, the other one starts.
+- After an update the mark says that the other system starts once. U-Boot takes that out of the mark, and checks that, before it starts it.
+  So whatever happens then, the next start uses the kept one.
+- The server keeps a new system when somebody has used it. If that does not happen within 10 minutes, the server restarts the device, and
+  if the server does not run, the guard of the `alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
+
+Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
+
+**Not solved: a kernel that hangs before Linux has loaded the driver of the watchdog.** Then somebody has to pull the plug, and the kept
+system starts. U-Boot could start the watchdog of the chip with these commands. They are **not in `uEnv.txt`**, because nobody has tried
+them on a board:
+
+    mw.l 0x03003004 0xfffeffff      # reset the watchdog ...
+    mw.l 0x03003004 0xffffffff      # ... and let it go
+    mw.l 0x03000008 0x........      # the value from `md.l 0x03000008 1`, with bit 8 (0x100) added: the watchdog may reset the chip
+    mw.l 0x03010004 0xff            # TORR 15 ...
+    mw.l 0x0301001c 0xb2d0          # ... and TOC 45776: the time is TOC << (TORR + 1) steps of 25 MHz, 120 seconds
+    mw.l 0x03010000 0xc1            # on, with the time from TOC, and reset without an interrupt before
+    mw.l 0x0301000c 0x76            # begin to count
+
+The registers are those of the Linux driver, `interdrv/wdt/cv181x/cvi_wdt.c` in `scpcom/sophgo-osdrv` at commit `cacc9e8`, and the address
+0x03010000 and the clock of 25 MHz are from the device tree in `boot.sd`. That driver resets the watchdog when it is loaded, and
+the guard starts it again. The time has to be longer than the start up to that point.
+
+## Updates of the system
+
+The build also writes the two parts of an update, from the same files as the image:
+
+| File in `out/` | Contents |
+|---|---|
+| `gluur-nanokvm-VERSION.kernel` | `boot.sd` |
+| `gluur-nanokvm-VERSION.system` | the read-only system, with modules, firmware and server |
+
+The tool `gluur-sign` of the `server` repository makes the signed file of them. VERSION is also in `/etc/gluur-system-version`, and
+the server compares both, so take exactly this version. SERVER is the version of the server that is inside, see `parts.lock` without the `v`:
+
+    gluur-sign prepare --system VERSION SERVER nanokvm-cube update.tosign out/gluur-nanokvm-VERSION.kernel out/gluur-nanokvm-VERSION.system
+
+An update never has `fip.bin`, `uEnv.txt` or files of partition 1 in it. If those have to change, the card must be written again.
 
 ## Writing the card
 
 **This erases the system, its settings and the files on the settings partition.** Keep the old card, or a copy of it,
-to go back. The data partition of an earlier image comes back
-with its files at the first start. This is also true for a card with the older
-layout, which had the data on partition 3 and no settings partition: the data
-starts at the same place, 2080 MB. If only the system on such a card is
-replaced and not the partition table, `/data` stays off, nothing is changed, and
-the start log says so. To give a card away, erase all of it. Data of
+to go back. Images in `/data` from an earlier card of this layout come back
+at the first start. To give a card away, erase all of it. Data of
 other systems, such as the stock one, is overwritten.
 
 On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
@@ -202,9 +250,9 @@ file `authorized_keys` on the partition `boot`, from the inputs or from you.
 The server shows the web page, defines the USB device and manages the network; the
 `alpine` repository describes what is around it. What the owner should know:
 
-- It listens on IPv4 only. `gluur_listen` in `/etc/conf.d/gluur` changes that; read
-  the warning there.
-- Without a USB number (`usb-id`, or `gluur_usb_id` in `/etc/conf.d/gluur`) there is no keyboard, mouse and drive.
+- It listens on IPv4 only. `gluur_listen` in `/var/lib/gluur/gluur.conf` changes that; read
+  the warning in `/etc/conf.d/gluur`.
+- Without a USB number (`usb-id`, or `gluur_usb_id` in `/var/lib/gluur/gluur.conf`) there is no keyboard, mouse and drive.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
   and shows the next page. **It has not been tried on a real display yet.** On older
@@ -213,10 +261,13 @@ The server shows the web page, defines the USB device and manages the network; t
 
 ## If it does not come up
 
-Only for finding a fault: put the card in a computer and read
-`log/start-NNNN.txt` on `boot`. No file there means that the start stopped
-before the system ran: `fip.bin`, `boot.sd` or the root file system. A kernel
-crash is not in the log.
+Only for finding a fault: put the card in a computer with Linux and read the start logs on partition 8. Windows and macOS cannot read them.
+
+    sudo debugfs -R 'ls -p /log' /dev/sdX8
+    sudo debugfs -R 'cat /log/start-0001.txt' /dev/sdX8
+
+No partition 8 there means that the start stopped
+before the system ran: `fip.bin`, the kernel or the system. A kernel crash is not in the log.
 
 ## Tests
 
@@ -226,8 +277,11 @@ The general tests are in the main [README](../../README.md#tests). Only for this
     images/nanokvm/tests/features.py IMAGE [KERNEL WORK]    # everything in the list of features? With KERNEL it is also started once
     images/nanokvm/tests/start.py IMAGE KERNEL WORK     # one start with a simulated Wi-Fi radio, a few minutes
     images/nanokvm/tests/qemu.py IMAGE KEY KERNEL WORK  # many starts, about two hours
+    images/nanokvm/tests/uboot.py UBOOT KERNEL BOOT.SD WORK     # the commands in uEnv.txt, with every state of the mark; uboot.sh makes UBOOT
+    images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK   # a whole card from U-Boot on: trial, guard, watchdog, and back
+    images/nanokvm/tests/update.py UBOOT KERNEL IMAGE KEY PROGRAMS WORK   # updates over the web page, also with power cuts
 
-`inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 2,
+`inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 1, 2,
 4, 8 and 64 GB, cuts the power at chosen sectors, takes about two hours and
 2 GB of room. It uses the image's
 root file system, but a generic kernel, and an SD card at the same device name. The

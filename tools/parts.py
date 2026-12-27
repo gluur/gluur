@@ -183,8 +183,15 @@ def fetch_all(listed, folder):
 
 
 def inside(files):
-    """The version that a program of ours has in it, or None"""
+    """The version that a program or the archive of the system has in it, or None"""
+    if len(files) == 1 and next(iter(files)).endswith(".tar.gz"):
+        with tarfile.open(fileobj=io.BytesIO(*files.values())) as tar:
+            for m in tar:
+                if m.name == "./usr/share/gluur/alpine-version":
+                    return tar.extractfile(m).read().decode().strip()
+        return None
     found = {m.group(1).decode() for d in files.values() for m in re.finditer(rb"(?<![\d.])(\d+\.\d+\.\d+-dev\.\d+(?:\+\d+\.g[0-9a-f]{7,12})?)", d)}
+    found.discard("1.2.3-dev.4")  # the example in the texts of the server
     return "v" + found.pop() if len(files) == 1 and len(found) == 1 else None
 
 

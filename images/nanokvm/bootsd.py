@@ -11,7 +11,6 @@ CONFIG = "config-sg2002_licheervnano_sd"
 LOAD = 0x80200000
 BUFFER = 0x81800000  # where U-Boot loads boot.sd: the kernel must end before
 MAX_SIZE = 16 << 20
-ROOT = b"/dev/mmcblk0p2"
 
 
 def check(blob):
@@ -41,15 +40,13 @@ def check(blob):
     if not release:
         raise fit.Error("no kernel release found")
 
-    # An /init in the ramdisk mounts the root file system by a fixed name, whatever root= says. Without one, the kernel
-    # mounts root= itself, and U-Boot's command line has the same name there.
+    # Without an /init in the ramdisk, the kernel mounts root= itself. That is a different partition for each of the two systems.
     ramdisk = image("ramdisk")["data"]
     if ramdisk[:2] == b"\x1f\x8b":
         ramdisk = gzip.decompress(ramdisk)
     files = cpio.read(ramdisk)
     if "dev/console" not in files:
         raise fit.Error("the ramdisk has no /dev/console, or is damaged")
-    init = files.get("init")
-    if init is not None and not re.search(rb"^mount .*" + ROOT + rb" /realroot$", init, re.M):
-        raise fit.Error("the /init of the ramdisk does not mount %s" % ROOT.decode())
+    if "init" in files:
+        raise fit.Error("the ramdisk has an /init, so the kernel does not mount root= itself")
     return release.group(1).decode()

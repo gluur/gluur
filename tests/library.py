@@ -20,9 +20,11 @@ sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import build  # noqa: E402
 import cpio  # noqa: E402
 import define  # noqa: E402
+import disk  # noqa: E402
 import fat16  # noqa: E402
 import parts  # noqa: E402
 import rockchip  # noqa: E402
+import squashfs  # noqa: E402
 from system import System  # noqa: E402
 
 ELF = b"\x7fELF\x02\x01".ljust(16, b"\0") + struct.pack("<HH", 2, 183) + bytes(100)
@@ -78,6 +80,8 @@ class Definitions(unittest.TestCase):
             "overlap": {"disk": (raw, dataclasses.replace(fat, start=define.MB))},
             "first sector": {"disk": (dataclasses.replace(raw, start=0), fat)},
             "partition numbers": {"disk": (raw, fat, dataclasses.replace(fat, name="two", start=64 * define.MB))},
+            "need one extended": {"disk": (raw, dataclasses.replace(fat, number=5))},
+            "is not there": {"update": ("none",)},
             "at a sector": {"disk": (dataclasses.replace(raw, size=1000), fat)},
             "no description": {"inputs": (define.Input("x", ""),)},
             "is an option": {"inputs": (define.Input("usb-id", "x"),)},
@@ -86,6 +90,18 @@ class Definitions(unittest.TestCase):
         }.items():
             with self.assertRaisesRegex(define.Wrong, text):
                 define.check("example", dataclasses.replace(example, **change))
+        more = define.Extended("more", number=4, start=40 * define.MB, size=20 * define.MB)
+        inside = define.Raw("inside", number=5, start=41 * define.MB, size=define.MB)
+        define.check("example", dataclasses.replace(example, disk=(raw, fat, more, inside)))
+        for text, change in {
+            "is not inside of more": (more, dataclasses.replace(inside, start=70 * define.MB)),
+            "inside is not inside": (more, dataclasses.replace(inside, start=40 * define.MB)),
+            "follow each other": (more, inside, dataclasses.replace(inside, name="b", number=7, start=43 * define.MB)),
+            "more and other overlap": (more, dataclasses.replace(inside, name="other", number=2, start=42 * define.MB), inside),
+            "inside and b overlap": (more, inside, dataclasses.replace(inside, name="b", number=6, start=41 * define.MB + 512)),
+        }.items():
+            with self.assertRaisesRegex(define.Wrong, text):
+                define.check("example", dataclasses.replace(example, disk=(raw, fat) + change))
         for slug in "none", "../example", "Example":
             with self.assertRaises(define.Wrong):
                 define.load(slug, HERE)
@@ -286,8 +302,56 @@ class Formats(unittest.TestCase):
         self.assertEqual(cpio.read(cpio.write(system)), {"a": b"", "a/b": b"content"})
 
     def test_fat(self):
-        files = [("one", b"1" * 5000), ("two.txt", b""), ("three.bin", b"3")]
+        files = [("one", b"1" * 5000), ("two.txt", b""), ("three.bin", b"3"), ("uEnv.txt", b"4"), ("a long name.example", b"5")]
         self.assertEqual(fat16.read(fat16.make(32768, "TEST", files)[0]), dict(files))
+
+    def test_squashfs(self):
+        """Read back. tests of the images mount it with Linux."""
+        system = System()
+        system.time = 1700000000
+        for path, data in {"/empty": b"", "/small": b"x", "/zeros": bytes(300000), "/block": os.urandom(squashfs.BLOCK), "/more": os.urandom(squashfs.BLOCK + 7),
+                           "/large": b"line\n" * 900000, "/same": b"x", "/a/b/c": b"deep", "/\u00e9": b"name"}.items():
+            system.add(path, data, 0o640)
+        for n in range(3000):
+            system.add("/many/%d-%s" % (n, "n" * (n % 90)), b"%d" % (n % 700))
+        system.folder("/nothing", 0o1777)
+        system.link("/link", "../some/where")
+        data = squashfs.make(system, system.time)
+        found = squashfs.read(data)
+        self.assertEqual(found.pop("/")[0] & 0o777, 0o755)
+        self.assertEqual(found, dict(system))
+        self.assertEqual((len(data) % 4096, squashfs.size(data[:96])), (0, len(data)))
+        self.assertEqual(squashfs.make(system, system.time), data)
+
+    def test_partitions(self):
+        """All partitions of an image with logical ones, found as another program does it"""
+        M = define.MB
+        parts_of = (define.Fat("f", number=1, start=512, size=16 * M - 512, label="F"), define.Squash("system", number=2, start=16 * M, size=8 * M),
+                    define.Extended("more", number=4, start=24 * M, size=100 * M), define.Raw("k", number=5, start=25 * M, size=4 * M),
+                    define.Empty("k2", number=6, start=29 * M, size=4 * M, cleared=M), define.Empty("s2", number=7, start=40 * M, size=8 * M))
+        system = System()
+        system.add("/file", b"content")
+        with tempfile.TemporaryDirectory() as work:
+            _, free = disk.write(work + "/img", parts_of, {"k": b"kernel"}, system, bytes(32))
+            data = build.read(work + "/img")
+        self.assertEqual(len(data), 30 * M)
+        self.assertEqual((data[25 * M:][:6], data[16 * M:][:4], sorted(free)), (b"kernel", b"hsqs", ["f", "system"]))
+        found = {}
+
+        def entries(at):
+            self.assertEqual(data[at * 512 + 510:][:2], b"\x55\xaa")
+            return [struct.unpack_from("<4xB3xII", data, at * 512 + 446 + 16 * n) for n in range(4)]
+        for n, (kind, start, count) in enumerate(entries(0), 1):
+            if kind:
+                found[n] = start * 512, count * 512
+        number, base = 5, found[4][0] // 512
+        at = base
+        while at:
+            (_, start, count), (link, next_one, _), *rest = entries(at)
+            self.assertFalse(any(any(r) for r in rest))
+            found[number] = (at + start) * 512, count * 512
+            number, at = number + 1, base + next_one if link else 0
+        self.assertEqual(found, {p.number: (p.start, p.size) for p in parts_of})
 
     def test_first_stage(self):
         data = rockchip.first_stage(b"a" * 3000, b"b" * 100)

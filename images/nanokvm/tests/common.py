@@ -2,12 +2,23 @@
 """What the tests in QEMU share."""
 import gzip
 import hashlib
+import os
+import shutil
 import struct
+import subprocess
 import zlib
 
 import cpio
+import squashfs
 
+os.environ["PATH"] += ":/usr/sbin:/sbin:/opt/homebrew/opt/e2fsprogs/sbin:/usr/local/opt/e2fsprogs/sbin"
 crc32 = zlib.crc32
+MB = 1 << 20
+# Where everything is on a card, in bytes. Written again here, so that a wrong place in the image is found.
+SETTINGS, MARK, SYSTEM, KERNEL, KERNEL_B, SYSTEM_B, STATE, DATA = (n * MB for n in (32, 48, 49, 306, 322, 338, 594, 1618))
+STATE_SIZE = 1024 * MB
+# What the boot loader gives the kernel for system a, as card/uEnv.txt says it
+COMMAND_LINE = "root=/dev/mmcblk0p2 rootwait ro console=ttyS0,115200 earlycon=sbi loglevel=6 panic=10 gluur.system=a gluur.start=kept"
 
 # What Linux does itself if the ramdisk has no /init. Needed here because the drivers of another kernel have to be loaded first.
 AS_THE_KERNEL = b"""#!/busybox sh
@@ -15,11 +26,79 @@ AS_THE_KERNEL = b"""#!/busybox sh
 /busybox mount -t proc proc /proc
 root=$(/busybox sed -n 's/.*root=\\([^ ]*\\).*/\\1/p' /proc/cmdline)
 /busybox mount -t devtmpfs devtmpfs /dev
-/busybox mount -o rw "$root" /root || exec /busybox sh
+/busybox mount -t squashfs -o ro "$root" /root || exec /busybox sh
 /busybox umount /proc
 /busybox mount --move /dev /root/dev
 exec /busybox switch_root /root /sbin/init
 """
+
+
+def partitions(disk):
+    """number -> (start, size) in bytes, from the tables on the card"""
+    with open(disk, "rb") as f:
+        def entries(sector):
+            f.seek(sector * 512 + 446)
+            table = f.read(66)
+            if table[64:] != b"\x55\xaa":
+                raise SystemExit("FAIL: no partition table at sector %d" % sector)
+            return [struct.unpack_from("<4xB3xII", table, 16 * n) for n in range(4)]
+        found, base = {}, 0
+        for n, (kind, start, count) in enumerate(entries(0), 1):
+            if kind:
+                found[n] = start * 512, count * 512
+                base = start if kind == 5 else base
+        at, n = base, 5
+        while at:
+            (kind, start, count), (link, following, _) = entries(at)[:2]
+            if kind:
+                found[n] = (at + start) * 512, count * 512
+            at, n = base + following if link else 0, n + 1
+    return found
+
+
+def copy(old, new):
+    """Holes stay holes, where the machine can do that."""
+    if shutil.which("cp") and subprocess.run(["cp", "--sparse=always", old, new], stderr=subprocess.DEVNULL).returncode == 0:
+        return
+    shutil.copyfile(old, new)
+
+
+def kernel(disk):
+    """The boot.sd of system a"""
+    with open(disk, "rb") as f:
+        f.seek(KERNEL)
+        head = f.read(8)
+        f.seek(KERNEL)
+        return f.read(struct.unpack(">I", head[4:])[0])
+
+
+def system(disk, at=SYSTEM):
+    """path -> (mode, content) of a system on the card"""
+    with open(disk, "rb") as f:
+        f.seek(at)
+        length = squashfs.size(f.read(96))
+        if not length:
+            raise SystemExit("FAIL: no squashfs file system at %d MB" % (at >> 20))
+        f.seek(at)
+        return squashfs.read(f.read(length))
+
+
+def time_of(disk, at=SYSTEM):
+    """The time of all files of a system. The device takes it as the time of day if it knows nothing better."""
+    with open(disk, "rb") as f:
+        f.seek(at + 8)
+        return struct.unpack("<I", f.read(4))[0]
+
+
+def state(disk, command):
+    """What debugfs says about the partition with settings and logs"""
+    return subprocess.run(["debugfs", "-R", command, "%s?offset=%d" % (disk, STATE)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+
+
+def start_logs(disk):
+    """The start logs, the oldest first"""
+    names = sorted(line.split("/")[5] for line in state(disk, "ls -p /log").decode(errors="replace").splitlines() if "/start-" in line)
+    return [state(disk, "cat /log/" + name).decode(errors="replace") for name in names]
 
 
 def first_script(ramdisk):

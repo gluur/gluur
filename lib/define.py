@@ -51,10 +51,38 @@ class Firmware:
 
 @dataclass(frozen=True)
 class Raw:
-    """Bytes at a fixed place, outside the partitions."""
+    """Bytes at a fixed place: b.put(). With a number it is also a partition."""
     name: str
     start: int
     size: int
+    number: int = 0
+    kind: int = 0x83
+    active: bool = False
+
+
+@dataclass(frozen=True)
+class Empty:
+    """A partition for later. The image has zeros in its first `cleared` bytes, so nothing old is found there."""
+    name: str
+    number: int
+    start: int
+    size: int
+    cleared: int = 0
+    kind: int = 0x83
+    active: bool = False
+
+
+@dataclass(frozen=True)
+class Extended:
+    """The partition in which those with numbers from 5 lie. Their tables follow each other in its first `tables` bytes, 4 KB apart, so
+    that a system can add one without a change near the others."""
+    name: str
+    number: int
+    start: int
+    size: int
+    tables: int = MB
+    kind: int = 0x05
+    active: bool = False
 
 
 @dataclass(frozen=True)
@@ -71,14 +99,12 @@ class Fat:
 
 
 @dataclass(frozen=True)
-class Ext4:
-    """An ext4 partition with the files of b.system. The image holds only `filled` bytes of it."""
+class Squash:
+    """A read-only partition with the files of b.system, squashfs with XZ."""
     name: str
     number: int
     start: int
     size: int
-    label: str
-    filled: int
     kind: int = 0x83
     active: bool = False
 
@@ -98,14 +124,11 @@ class Image:
     layout: int = 1         # one more after a change of `disk` or of assemble()
     notes: tuple = ()       # lines for the manifest
     warning: str = ""       # shown after each build
+    update: tuple = ()      # parts of the disk that an update of the whole system has; each also becomes a file beside the image
 
 
 class Wrong(Exception):
     pass
-
-
-def end(part):
-    return part.start + (part.filled if isinstance(part, Ext4) else part.size)
 
 
 def check(slug, image):
@@ -129,16 +152,26 @@ def check(slug, image):
             need(name in names, "firmware %s: no input %s" % (f.name, name))
     names = [p.name for p in image.disk]
     need(len(set(names)) == len(names), "two parts with one name")
-    numbers = [p.number for p in image.disk if not isinstance(p, Raw)]
-    need(len(set(numbers)) == len(numbers) and set(numbers) <= {1, 2, 3, 4}, "partition numbers")
+    numbers = sorted(p.number for p in image.disk if p.number)
+    need(len(set(numbers)) == len(numbers) and not any(n < 0 for n in numbers), "partition numbers")
+    logical = [p for p in image.disk if p.number > 4]
+    around = [p for p in image.disk if isinstance(p, Extended)]
+    need(len(around) == bool(logical) and all(p.number <= 4 for p in around), "partitions from 5 need one extended partition")
+    need([p.number for p in logical] == list(range(5, 5 + len(logical))) and [p.start for p in logical] == sorted(p.start for p in logical),
+         "partitions from 5 must follow each other")
+    for x in around:
+        need(x.tables >= 4096 * len(logical), x.name + " has no room for the tables")
+        for p in logical:
+            need(x.start + x.tables <= p.start and p.start + p.size <= x.start + x.size, "%s is not inside of %s" % (p.name, x.name))
+    need(set(image.update) <= {p.name for p in image.disk if isinstance(p, (Raw, Squash))}, "`update` names a part that is not there")
     parts = sorted(image.disk, key=lambda p: p.start)
     need(parts and parts[0].start >= SECTOR, "the first sector is for the partition table")
     for p in parts:
         need(p.start % SECTOR == 0 and p.size % SECTOR == 0, p.name + " does not start and end at a sector")
-        need(not isinstance(p, Ext4) or p.filled <= p.size, p.name + " is larger than its partition")
-    for a, b in zip(parts, parts[1:]):
-        need(a.start + a.size <= b.start, "%s and %s overlap" % (a.name, b.name))
-    need(sum(isinstance(p, Ext4) for p in parts) <= 1, "only one ext4 partition is possible now")
+    for these in [p for p in parts if p.number < 5], [p for p in parts if p.number > 4]:
+        for a, b in zip(these, these[1:]):
+            need(a.start + a.size <= b.start, "%s and %s overlap" % (a.name, b.name))
+    need(sum(isinstance(p, Squash) for p in parts) <= 1, "only one partition can have the system")
 
 
 def load(slug, folder=None):

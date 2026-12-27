@@ -94,7 +94,7 @@ IMAGE = Image(
 def assemble(b):
     b.put("boot loader", b.input("boot.bin"))               # fills a Raw
     b.file("card", "gluur", b.input("server/gluur"))        # the next file of a Fat
-    b.system.add("/usr/bin/gluur", b.input("server/gluur"), 0o755)   # a file of the system, for an Ext4 or a ramdisk
+    b.system.add("/usr/bin/gluur", b.input("server/gluur"), 0o755)   # a file of the system, for a Squash or a ramdisk
 ```
 
 All words are in [`lib/define.py`](lib/define.py). A definition does not have to do any of this, because the library does it for all images:
@@ -103,7 +103,8 @@ All words are in [`lib/define.py`](lib/define.py). A definition does not have to
 - check the firmware, and let files in the inputs replace it
 - name the image `gluur-DEVICE-VERSION.img`, with the version from the Git tag, and write manifest and checksum
 - refuse overlapping parts, private keys, accounts with a password, and a USB number for private tests in an image for others
-- make the partition table, FAT16 and ext4, always the same from the same inputs, and leave no file after a mistake
+- write the parts of an update, if `update=` names them, from the same bytes as the image
+- make the partition table, FAT16 and squashfs, always the same from the same inputs, and leave no file after a mistake
 
 If two devices need the same code, move it to `lib/`, like `lib/rockchip.py`.
 

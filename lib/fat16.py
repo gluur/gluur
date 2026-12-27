@@ -99,7 +99,7 @@ def make(sectors, label, files, serial=0x474c5552):
 
 
 def read(data):
-    """Path -> content of the files in a FAT16 file system, also in folders. Short names, in lower case."""
+    """Path -> content of the files in a FAT16 file system, also in folders. Short names are in lower case."""
     reserved, copies, entries = struct.unpack_from("<HBH", data, 14)
     size, cluster_size = struct.unpack_from("<H", data, 22)[0], data[13] * SECTOR
     table = struct.unpack_from("<%dH" % (size * SECTOR // 2), data, reserved * SECTOR)
@@ -114,13 +114,18 @@ def read(data):
         return found
 
     def folder(content, path):
+        long = b""
         for at in range(0, len(content), 32):
             e = content[at:at + 32]
             if not e[0]:
                 break
+            if e[11] == 0x0f and e[0] != 0xe5:
+                long = e[1:11] + e[14:26] + e[28:32] + long  # a piece of a long name, the last one first
+                continue
+            name, long = path + (long.decode("utf-16-le").split("\0")[0] or
+                                 (e[:8].decode("latin-1").strip() + "." + e[8:11].decode("latin-1").strip()).strip(".").lower()), b""
             if e[0] in (0xe5, 0x2e) or e[11] & 8:
                 continue
-            name = path + (e[:8].decode("latin-1").strip() + "." + e[8:11].decode("latin-1").strip()).strip(".").lower()
             cluster, length = struct.unpack_from("<HI", e, 26)
             if e[11] & 16:
                 folder(chain(cluster), name + "/")

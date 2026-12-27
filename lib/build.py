@@ -277,14 +277,22 @@ def make(module, slug, inputs, folder, test=False, unlocked=False):
     checks.no_secrets(b.system)
     output = os.path.normpath(os.path.join(folder, "gluur-%s-%s.img" % (slug, b.version)))
     total, free = disk.write(output, b.image.disk, b.contents, b.system, b.identity)
-    with open(output + ".sha256", "w") as f:
-        f.write("%s  %s\n" % (total, os.path.basename(output)))
+    made = {output: total}
+    for part in b.image.update:
+        path = "%s.%s" % (output[:-len(".img")], part)
+        with open(path, "wb") as f:
+            f.write(b.contents[part])
+        made[path] = sha256(b.contents[part])
+    for path, value in made.items():
+        with open(path + ".sha256", "w") as f:
+            f.write("%s  %s\n" % (value, os.path.basename(path)))
     with open(output + ".manifest.txt", "wb") as f:
         f.write(b.manifest)
-    print("%s  %s" % (total, output))
+    for path, value in made.items():
+        print("%s  %s" % (value, path))
     print(", ".join([b.id] + (["kernel " + b.release] if b.release else []) + b.said + ["%d MB" % (os.path.getsize(output) >> 20)]))
     for name, room in free.items():
-        print("partition %s: %d KB free" % (name, room >> 10))
+        print("%s: %d KB free" % (name, room >> 10))
     for flag in b.flags:
         print("flag %s: %s" % (flag, b.image.flags[flag]))
     for w in b.warnings + ([b.image.warning] if b.image.warning else []):

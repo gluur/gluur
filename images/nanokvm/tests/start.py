@@ -7,8 +7,8 @@
 KERNEL is one of these:
 - a folder with the unpacked packages linux-image and busybox-static of Debian for riscv64. Its drivers are loaded first, and then the
   ramdisk of the image goes on.
-- a kernel file (Image) with the drivers for ext4, vfat, sdhci-pci and virtio-net inside. Then the ramdisk of the image is used as it is.
-  There is no simulated radio.
+- a kernel file (Image) with the drivers for squashfs, loop, ext4, vfat, sdhci-pci and virtio-net inside. Then the ramdisk of the image is
+  used as it is. There is no simulated radio.
 
 An SSH key in the image is taken away from the copy that starts, so that it is like an image for everybody. QEMU=COMMAND names another
 program than qemu-system-riscv64, with its options. As in qemu.py, the kernel and drivers are not those of the board: this proves nothing
@@ -20,7 +20,6 @@ import json
 import lzma
 import os
 import re
-import shutil
 import socket
 import ssl
 import subprocess
@@ -35,8 +34,8 @@ import fat16  # noqa: E402
 import fit  # noqa: E402
 
 LIMIT = float(os.environ.get("LIMIT", "500"))
-MODULES = ("sdhci-pci", "mmc_block", "ext4", "vfat", "nls_cp437", "nls_ascii", "nls_utf8", "configfs", "virtio_pci", "virtio_net",
-           "af_packet", "libcomposite", "crc32c_generic", "mac80211_hwsim")
+MODULES = ("crc32c_generic", "sdhci-pci", "mmc_block", "squashfs", "loop", "nf_tables", "ext4", "vfat", "nls_cp437", "nls_ascii", "nls_utf8", "configfs", "virtio_pci", "virtio_net",
+           "af_packet", "libcomposite", "mac80211_hwsim", "softdog")
 P1, P1_SIZE = 512, 65535 * 512
 SECRET = "Secret-word-1"
 
@@ -142,11 +141,11 @@ def start(image, kernel, work):
     page, seconds, first (makes the administrator), second (another one is refused), login, state, ssh, names, log, console"""
     image, kernel, work = map(os.path.abspath, (image, kernel, work))
     disk, console, pcap = (os.path.join(work, "start." + n) for n in ("disk", "console", "pcap"))
-    shutil.copyfile(image, disk)
+    common.copy(image, disk)
     os.truncate(disk, 4 << 30)
     without_key(disk)
     with open(os.path.join(work, "start.ramdisk"), "wb") as f:
-        f.write(ramdisk(kernel, fat_files(disk)["boot.sd"]))
+        f.write(ramdisk(kernel, common.kernel(disk)))
     linux = kernel
     if os.path.isdir(kernel):
         linux, = [os.path.join(kernel, "boot", f) for f in os.listdir(os.path.join(kernel, "boot")) if f.startswith("vmlinu")]
@@ -156,7 +155,7 @@ def start(image, kernel, work):
         os.environ.get("QEMU", "qemu-system-riscv64").split() +
         ["-M", "virt", "-cpu", "thead-c906", "-m", "512", "-smp", "1", "-display", "none", "-monitor", "none", "-serial", "file:" + console,
          "-kernel", linux, "-initrd", os.path.join(work, "start.ramdisk"),
-         "-append", "root=/dev/mmcblk0p2 rootwait rw console=ttyS0,115200 earlycon=sbi loglevel=6",
+         "-append", common.COMMAND_LINE,
          "-device", "sdhci-pci", "-device", "sd-card,drive=card", "-drive", "id=card,if=none,format=raw,file=" + disk,
          "-netdev", "user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:%d-:443,hostfwd=tcp:127.0.0.1:%d-:22" % (port, ssh),
          "-device", "virtio-net-pci,netdev=n,romfile=", "-object", "filter-dump,id=d,netdev=n,file=" + pcap],
@@ -183,7 +182,7 @@ def start(image, kernel, work):
         while "end of the start" not in seen["log"]:
             late("no start log")
             time.sleep(5)
-            seen["log"] = "".join(v.decode(errors="replace") for k, v in fat_files(disk).items() if k.startswith("log/"))
+            seen["log"] = "".join(common.start_logs(disk))
         seen["ssh"] = ssh_answers(ssh)
         owner = {"name": "owner", "password": SECRET}
         seen["first"] = ask(port, "POST", "/api/setup", owner)[0]
@@ -192,6 +191,7 @@ def start(image, kernel, work):
         seen["state"] = ask(port, "GET", "/api/state", cookie=cookie)[1]
         seen["ask"] = {path: ask(port, "GET", path, cookie=cookie)[:2] for path in ("/api/screen", "/api/network", "/api/images")}
         with open(pcap, "rb") as f:
+            seen["parts"] = common.state(disk, "show_super_stats -h").decode(errors="replace")
             seen["names"] = sorted(common.heard(f.read())[0])
     finally:
         machine.kill()

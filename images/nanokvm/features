@@ -18,4 +18,8 @@ wifi-aic8800d80x2: Wi-Fi with the chip AIC8800D80X2
 wifi-rtl8733bs: Wi-Fi with the chip RTL8733BS
 bluetooth: Firmware for Bluetooth on these four chips; Gluur does not use it yet
 one-server: Our server only, and nothing of the server of the stock system
+two-systems: Room for two complete systems, so that an update can go back; the first one is in the image
+read-only: The system is read-only; settings, keys and logs have a partition of their own
+guard: A new system that nobody uses is given up, and a system that hangs restarts
+look: The part of the server that looks for updates reaches only DNS and HTTPS
 versions: The manifest on the card names the version of each part

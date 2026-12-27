@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Complete system for the NanoKVM Cube, Lite and PCIe. See README.md."""
 import fit
-from define import MB, SECTOR, Ext4, Fat, Firmware, Image, Input
+from define import MB, SECTOR, Empty, Extended, Fat, Firmware, Image, Input, Raw, Squash
 
 import bootsd
+import mark
 
 SETTINGS = "/etc/conf.d/gluur"
 
@@ -37,12 +38,19 @@ IMAGE = Image(
     disk=(
         # At sector 1, as on the stock card
         Fat("boot", number=1, start=SECTOR, size=32 * MB - SECTOR, label="boot", kind=0x0c, active=True),
-        # Between the two others, so that the image stays small
         Fat("settings", number=3, start=32 * MB, size=16 * MB, label="GLUUR", serial=0x474c4346),
-        # It never changes on the card; the data partition follows. The first start grows the file system.
-        Ext4("system", number=2, start=48 * MB, size=2032 * MB, label="rootfs", filled=256 * MB),
+        # Which system starts: two copies, at 48 MB and 48.5 MB. card/uEnv.txt reads them.
+        Raw("mark", start=mark.FIRST * SECTOR, size=MB),
+        Squash("system", number=2, start=49 * MB, size=256 * MB),
+        # An update writes the second kernel and the second system. The device makes partition 8, for what changes, and 9, /data, at its
+        # first start: gluur-state and gluur-data in the `alpine` repository. All these places are also in the server.
+        Extended("more", number=4, start=305 * MB, size=1313 * MB),
+        Raw("kernel", number=5, start=306 * MB, size=16 * MB),
+        Empty("second kernel", number=6, start=322 * MB, size=16 * MB, cleared=MB),
+        Empty("second system", number=7, start=338 * MB, size=256 * MB),
     ),
-    layout=5,
+    layout=6,
+    update=("kernel", "system"),
 )
 
 
@@ -57,6 +65,7 @@ def prepare(b):
     # An archive with one of these does not start our server.
     old = ["/kvmapp"] if "/kvmapp" in b.system else []
     old += ["gluur_server="] if "\ngluur_server=" in settings_of_server(b) else []
+    old += ["no gluur-state"] if "/etc/init.d/gluur-state" not in b.system else []
     if old:
         b.fail("the Alpine archive is too old, it has %s; make a new one with the alpine repository" % " and ".join(old))
 
@@ -74,11 +83,15 @@ def assemble(b):
         system.link("/usr/lib/firmware", "/lib/firmware")
     server(b)
     system.add("/etc/gluur-image", b.id.encode() + b"\n")
+    system.add("/etc/gluur-system-version", b.version.encode() + b"\n")  # the server and an update compare it
     system.add("/usr/share/gluur/manifest.txt", b.manifest)
 
     # The closed boot ROM has to find fip.bin, so that is first and in one piece.
     b.file("boot", "fip.bin", b.input("fip.bin"))
-    b.file("boot", "boot.sd", b.input("boot.sd"))
+    b.put("kernel", b.input("boot.sd"))
+    b.put("mark", (mark.pack(1, "a", False).ljust((mark.SECOND - mark.FIRST) * SECTOR, b"\0") + mark.pack(2, "a", False)))
+    # U-Boot takes the file up to a zero byte, or what is behind it in memory.
+    b.file("boot", "uEnv.txt", b.own("card/uEnv.txt") + b"\0")
     b.file("boot", "ver", b.id.encode() + b"\n")
     b.file("boot", "manifest.txt", b.manifest)
     for flag in b.flags:

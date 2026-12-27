@@ -28,8 +28,8 @@ This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.s
 
 - `VERSION` comes from the semantic version tag in Git: `v0.1.0`, or `v0.1.0-dev.3` before a release. After the tag, the number of commits and
   the commit are added: `0.1.0-dev.3+1.g1a2b3c4`, and `.dirty` at the end if there are changes that are not committed. The server has the same rule.
-- It needs Python 3.9, and for the NanoKVM also e2fsprogs (`brew install e2fsprogs` on a Mac). It needs no root rights and mounts nothing.
-- The same inputs give the same image, byte for byte, with the same version of e2fsprogs.
+- It needs Python 3.9 and nothing else. It needs no root rights and mounts nothing.
+- The same inputs give the same image, byte for byte, with the same version of liblzma.
 - `images/DEVICE/parts.lock`, if there is one, lists each part with version, commit, checksum and origin. The builder refuses other files.
   With `--unlocked` it takes them, but the version then ends in `.unlocked`, and the manifest says that the image is no release. An image
   names the versions of its parts in its manifest. [`tools/parts.py`](tools/parts.py) shows, changes and fetches the parts.

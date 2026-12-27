@@ -5,27 +5,29 @@
     images/nanokvm/tests/features.py IMAGE                 looks at the files in the image
     images/nanokvm/tests/features.py IMAGE KERNEL WORK     also starts it once in QEMU; KERNEL and WORK as for start.py
 
-Each feature has a check here. All are tried, also after one that is missing. Needs debugfs from e2fsprogs. That a file is there does not
-prove that the hardware works with it.
+Each feature has a check here. All are tried, also after one that is missing. A start needs debugfs from e2fsprogs. That a file is there
+does not prove that the hardware works with it.
 """
 import hashlib
 import json
 import os
 import re
-import subprocess
+import stat
 import sys
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path[:0] = [HERE, os.path.join(TOP, "lib")]
-os.environ["PATH"] += ":/usr/sbin:/sbin:/opt/homebrew/opt/e2fsprogs/sbin:/usr/local/opt/e2fsprogs/sbin"
+import common  # noqa: E402
 import fat16  # noqa: E402
 import parts  # noqa: E402
 import start  # noqa: E402
 
-ROLES = {"web": 8101, "video": 8102, "input": 8103, "drive": 8104, "net": 8105, "screen": 8106}
-SETTINGS, SYSTEM = 32 << 20, 48 << 20
+sys.path.append(os.path.join(HERE, ".."))
+import mark  # noqa: E402
+
+ROLES = {"web": 8101, "video": 8102, "input": 8103, "drive": 8104, "net": 8105, "screen": 8106, "look": 8107}
 CHECKS, LIVE = {}, set()
 
 
@@ -69,24 +71,22 @@ class Card:
         self.image = image
         self.boot = start.fat_files(image)
         with open(image, "rb") as f:
-            f.seek(SETTINGS)
+            f.seek(common.SETTINGS)
             self.head = f.read(512)
-            f.seek(SETTINGS)
+            f.seek(common.SETTINGS)
             self.settings = fat16.read(f.read(16 << 20)) if self.head[510:] == b"\x55\xaa" else {}
         self.sums = {name: value for value, name in (line.split(None, 1) for line in lines(os.path.join(TOP, "firmware", "sg2002", "SHA256SUMS")))}
         self.manifest = self.boot.get("manifest.txt", b"").decode()
+        self.system = common.system(image)
         found = re.search(r"^kernel: (\S+)$", self.manifest, re.M)
         need(found and self.file("/etc/passwd"), "this is no NanoKVM image")
         self.modules = "/lib/modules/%s/" % found.group(1)
 
-    def debugfs(self, command):
-        return subprocess.run(["debugfs", "-R", command, "%s?offset=%d" % (self.image, SYSTEM)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
-
     def file(self, path):
-        return self.debugfs("cat " + path)
+        return self.system.get(path, (0, b""))[1]
 
     def names(self, folder):
-        return {line.split("/")[5] for line in self.debugfs("ls -p " + folder).decode().splitlines() if line.count("/") > 5} - {".", "..", ""}
+        return {os.path.basename(p) for p in self.system if os.path.dirname(p) == folder and p != "/"}
 
     def has(self, *paths):
         for path in paths:
@@ -153,7 +153,7 @@ def settings(card):
 def data(card, seen):
     card.has("/usr/lib/gluur/data", "/etc/runlevels/default/gluur-data", "/data")
     if seen:
-        need(re.search(r"^/dev/mmcblk0p4 .* /data$", seen["log"], re.M), "/data is not mounted")
+        need(re.search(r"^/dev/mmcblk0p9 .* /data$", seen["log"], re.M), "/data is not mounted")
         status, text = seen["ask"]["/api/images"]
         need(status == 200 and json.loads(text)["free"] > 1 << 30, "the server has no room for images: %d %s" % (status, text))
 
@@ -167,7 +167,7 @@ def accounts(card, seen):
     if seen:
         # The names are cut off in the list of processes.
         running = set(re.findall(r"^ *\d+ (gluur-\w+) +\d+ gluur$", seen["log"], re.M))
-        for role in set(ROLES) - {"video"}:  # it ends without the hardware
+        for role in set(ROLES) - {"video", "look"}:  # one ends without the hardware, the other runs only while it looks
             need(any(("gluur-" + role).startswith(r) for r in running), "the part %s does not run under its account: %s" % (role, sorted(running)))
 
 
@@ -252,10 +252,58 @@ def one_server(card):
     need(b"gluur_server=" not in card.file("/etc/conf.d/gluur"), "a choice between two servers")
 
 
+@check("two-systems", live=True)
+def two_systems(card, seen):
+    with open(card.image, "rb") as f:
+        def at(place, size):
+            f.seek(place)
+            return f.read(size)
+        marks = [mark.unpack(at(sector * 512, 512)) for sector in (mark.FIRST, mark.SECOND)]
+        need(at(common.KERNEL, 4) == b"\xd0\x0d\xfe\xed", "no kernel in the place of system a")
+        need(at(common.KERNEL_B, 512) == bytes(512), "something old in the place of the second kernel")
+    need([m and m[1:] for m in marks] == [("a", False)] * 2, "the mark says %s" % (marks,))
+    need(card.boot.get("uEnv.txt", b"")[-2:] == b"\n\0" and b"gluur.system=" in card.boot["uEnv.txt"], "the boot loader does not choose a system")
+    places = {2: (common.SYSTEM, 256), 5: (common.KERNEL, 16), 6: (common.KERNEL_B, 16), 7: (common.SYSTEM_B, 256)}
+    found = common.partitions(card.image)
+    for number, (start_at, size) in places.items():
+        need(found.get(number) == (start_at, size << 20), "partition %d is not where the server expects it: %s" % (number, found.get(number)))
+    need(card.file("/etc/gluur-system-version").decode().strip() == re.search("^version: (.*)$", card.manifest, re.M).group(1), "the system does not say its version")
+    if seen:
+        for part in "kept", "gluur.system=a":
+            need(part in seen["log"], "the start log does not say which system runs")
+
+
+@check("read-only", live=True)
+def read_only(card, seen):
+    need(" / squashfs ro" in re.sub(r"\s+", " ", card.file("/etc/fstab").decode()), "the system is not mounted read-only")
+    card.has("/etc/runlevels/sysinit/gluur-state")
+    need(not [p for p in card.system if p.startswith("/var/lib/gluur/")], "something in /var/lib/gluur")
+    if seen:
+        need(re.search(r"^/dev/(root|mmcblk0p2) .* /$", seen["log"], re.M), "another system is mounted")
+        need("GLUUR-STATE" in seen["parts"] and "NOT USED" not in seen["log"] + seen["console"], "no partition for settings")
+
+
+@check("guard")
+def guard(card):
+    lines_of = card.file("/etc/inittab").decode().splitlines()
+    need("::sysinit:/sbin/gluur-card guard &" in lines_of and "::respawn:/sbin/gluur-card guard" in lines_of, "nothing starts the guard")
+    card.has("/sbin/gluur-card")
+    card.driver("extra/soph_wdt.ko")
+
+
+@check("look", live=True)
+def look(card, seen):
+    card.has("/sbin/gluur-firewall", "/etc/runlevels/boot/gluur-firewall")
+    need("gluur-firewall 8107" in card.file("/etc/init.d/gluur-firewall").decode(), "no limit for the user 8107")
+    need(not seen or "It is not limited" not in seen["console"], "the limit did not work")
+
+
 @check("versions")
 def versions(card):
     for name, part in parts.load(os.path.join(HERE, "..", parts.NAME)).items():
         need(re.search("^  %s: .+  %s$" % (re.escape(name), re.escape(part["repository"])), card.manifest, re.M), "nothing about " + name)
+    listed = parts.load(os.path.join(HERE, "..", parts.NAME))["alpine"]["version"]
+    need(card.file("/usr/share/gluur/alpine-version").decode().strip() == listed, "the system is not alpine %s" % listed)
     need(card.file("/usr/share/gluur/manifest.txt").decode() == card.manifest, "another manifest in the system")
 
 

@@ -50,6 +50,12 @@ def older_archive(folder):
     changed(path, folder="./kvmapp")
 
 
+def one_system(folder):
+    """An archive for a system that writes to itself"""
+    path, = glob.glob(os.path.join(folder, "gluur-alpine-*"))
+    changed(path, without="./etc/init.d/gluur-state")
+
+
 def older_settings(folder):
     path, = glob.glob(os.path.join(folder, "gluur-alpine-*"))
     changed(path, line=b"gluur_server=rust\n")
@@ -60,13 +66,15 @@ def number_inside(folder):
     changed(path, line=b"gluur_usb_id=\n")
 
 
-def changed(path, folder="", line=b""):
-    """The archive again, with one more folder, or one more line in the settings of the server"""
+def changed(path, folder="", line=b"", without=""):
+    """The archive again, with one more folder, one more line in the settings of the server, or without a file"""
     with tarfile.open(path) as old:
         files = old.getmembers()
         out = io.BytesIO()
         with tarfile.open(fileobj=out, mode="w:gz", compresslevel=1) as new:
             for m in files:
+                if m.name == without:
+                    continue
                 data = old.extractfile(m).read() if m.isreg() else b""
                 if m.name == "./etc/conf.d/gluur":
                     data += line
@@ -124,11 +132,10 @@ def mounts(device):
 RIGHT = [
     ("a ramdisk without /init: the kernel mounts root=", ramdisk(CONSOLE)),
     ("not compressed", ramdisk(CONSOLE, plain=True)),
-    ("a ramdisk with an /init that mounts the system", ramdisk(CONSOLE, mounts(b"/dev/mmcblk0p2"))),
 ]
 WRONG = [
-    ("the /init of the ramdisk does not mount /dev/mmcblk0p2", ramdisk(CONSOLE, mounts(b"/dev/mmcblk0p3"))),
-    ("the /init of the ramdisk does not mount /dev/mmcblk0p2", ramdisk(CONSOLE, ("/init", b"", 0o755))),
+    ("the ramdisk has an /init", ramdisk(CONSOLE, mounts(b"/dev/mmcblk0p2"))),
+    ("the ramdisk has an /init", ramdisk(CONSOLE, ("/init", b"", 0o755))),
     ("the ramdisk has no /dev/console", ramdisk()),
     ("is damaged", cut("gluur-alpine-*", 1000000)),
     ("soph_vi.ko is for kernel 5.11", patch("extra/soph_vi.ko", b"vermagic=5.10", b"vermagic=5.11")),
@@ -140,5 +147,6 @@ WRONG = [
     ("U-Boot has room for", lambda d: put(d, "boot.sd", get(d, "boot.sd").ljust((16 << 20) + 1, b"\0"))),  # noqa: F821
     ("too old, it has /kvmapp", older_archive),
     ("too old, it has gluur_server=", older_settings),
+    ("too old, it has no gluur-state", one_system),
     ("needs one empty gluur_usb_id=", number_inside),
 ]
