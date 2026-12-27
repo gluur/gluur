@@ -300,6 +300,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/uboot.py UBOOT KERNEL BOOT.SD WORK     # the commands in uEnv.txt, with every state of the mark; uboot.sh makes UBOOT
     images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK   # a whole card from U-Boot on: trial, guard, watchdog, and back
     images/nanokvm/tests/update.py UBOOT KERNEL IMAGE KEY PROGRAMS WORK   # updates over the web page, also with power cuts
+    images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
 
 `inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 1, 2,
 4, 8 and 64 GB, cuts the power at chosen sectors, takes about two hours and

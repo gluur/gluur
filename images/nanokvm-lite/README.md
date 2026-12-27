@@ -40,3 +40,8 @@ The tests of the other image take this one too: [`features.py`](../nanokvm/tests
 `tests/same.py` compares both images, made from the same inputs:
 
     images/nanokvm-lite/tests/same.py out/gluur-nanokvm-VERSION.img out/gluur-nanokvm-lite-VERSION.img
+
+`tests/start.py` starts both in QEMU, looks for power control and display in the page and the system, and checks that each takes only its
+own updates of the system:
+
+    images/nanokvm-lite/tests/start.py UBOOT KERNEL LITE CUBE PROGRAMS WORK

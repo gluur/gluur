@@ -184,7 +184,9 @@ def accounts(card, seen):
     if seen:
         # The names are cut off in the list of processes.
         running = set(re.findall(r"^ *\d+ (gluur-\w+) +\d+ gluur$", seen["log"], re.M))
-        for role in set(ROLES) - {"video", "look"}:  # one ends without the hardware, the other runs only while it looks
+        absent = {"video", "look"} | (set() if "screen" in define.features(card.definition) else {"screen"})
+        need("screen" not in absent or not any("gluur-screen".startswith(r) for r in running), "a part for a display runs")
+        for role in set(ROLES) - absent:  # one ends without the hardware, the other runs only while it looks
             need(any(("gluur-" + role).startswith(r) for r in running), "the part %s does not run under its account: %s" % (role, sorted(running)))
 
 
