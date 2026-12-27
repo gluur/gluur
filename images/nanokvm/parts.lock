@@ -1,5 +1,5 @@
 # The parts of the NanoKVM image. lib/parts.py explains the words, and tools/parts.py shows, changes and fetches the parts.
-# The repositories `server` and `alpine` are not public yet: only their owner can make a complete image.
+# The repository `server` is not public yet: only its owner can make a complete image.
 
 [boot-loader]
 version = 20260610_NanoKVM_Rev1_4_3
@@ -9,12 +9,12 @@ sha256 = f3e2a0f00b911c6996cabe43d7521fbf1114a01c6f7895cc154d18da3fd60e7a
 note = the original file, from the first partition of 20260610_NanoKVM_Rev1_4_3.img in Sipeed's release v1.4.3
 
 [kernel]
-version = v0.1.0
-commit = 355fe234717e21c0d93834a2af092f7f827fbb68
+version = v0.2.0-rc.1
+commit = 1c24b94a74eb214df70a83bff90fc6becd7f7fb7
 repository = https://github.com/gluur/linux-sg2002
 file = boot.sd
-sha256 = 31335d0aee39179f472c58a2bd1cd90f81c1b2cb91b2f2a1b16e14246ff00fa1
-download = https://github.com/gluur/linux-sg2002/releases/download/v0.1.0/linux-5.10.276-gluur-v0.1.0-boot.sd
+sha256 = 343a834a1247b1178f3d471309ae670c25879966073425eb30469afea877f63b
+download = https://github.com/gluur/linux-sg2002/releases/download/v0.2.0-rc.1/linux-5.10.276-gluur-v0.2.0-rc.1-boot.sd
 
 [modules]
 version = v0.1.0
