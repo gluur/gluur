@@ -88,13 +88,15 @@ mode 120777 /etc/resolv.conf
 ! grep -E ' /kvmapp|/init.d/S[0-9]' "$work/list" || fail "a part of the stock system"
 for role in web video input drive net screen look; do
 	get /etc/passwd | grep -q "^gluur-$role:x:810[1-7]:810[1-7]:.*:/sbin/nologin\$" || fail "user gluur-$role"
-	get /etc/shadow | grep -q "^gluur-$role:!:" || fail "gluur-$role is not locked"
+	get /usr/share/gluur/shadow | grep -q "^gluur-$role:!:" || fail "gluur-$role is not locked"
 done
 mode 100644 /usr/share/fw_vcodec/coda980.bin
 mode 100644 "/lib/modules/$release/extra/soph_mipi_rx.ko"
 mode 100755 /etc/init.d/gluur
 mode 100755 /usr/lib/gluur/board
-mode 100640 /etc/shadow
+mode 100640 /usr/share/gluur/shadow
+mode 120777 /etc/shadow
+[ "$(get /etc/shadow)" = ../run/gluur-shadow ] || fail "link /etc/shadow"
 mode 120777 /etc/runlevels/sysinit/gluur-state
 mode 120777 /etc/runlevels/boot/gluur-firewall
 mode 100755 /sbin/gluur-card
@@ -118,7 +120,7 @@ echo "ok: $(wc -l < "$work/list") files, all of root; $(wc -l < "$work/sums") of
 
 # Nothing secret, nothing that has to differ between devices
 ! grep -E ' (/etc/ssh/ssh_host_|/root/\.|/etc/kvm/|/device_key|/etc/wpa_supplicant.conf)' "$work/list" || fail "should not be there"
-get /etc/shadow | cut -d : -f 2 | grep -qv '^[*!]$' && fail "an account has a password"
+get /usr/share/gluur/shadow | cut -d : -f 2 | grep -qv '^[*!]$' && fail "an account has a password"
 printf 'fip.bin\nuEnv.txt\nver\nmanifest.txt\n' > "$work/want"
 sed -n 's/^flags: //p' "$work/manifest" | tr ' ' '\n' | grep -vx none >> "$work/want" || :
 if grep -q '  authorized_keys$' "$work/manifest"; then echo authorized_keys >> "$work/want"; fi

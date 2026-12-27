@@ -102,7 +102,7 @@ def assemble(b):
         # Lines end as Windows wants it; other editors do not mind.
         b.file("settings", name, b.own("card/" + name).replace(b"\n", b"\r\n"))
     if not b.keys:
-        b.said.append("SSH is off until the settings switch it on")
+        b.said.append("SSH is off until somebody switches it on")
 
 
 def video_encryption(b):

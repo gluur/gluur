@@ -77,6 +77,10 @@ def no_secrets(system):
             fail("must not be in an image: " + path)
         if stat.S_ISREG(mode) and b"-----BEGIN" in content and re.search(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\n[A-Za-z0-9+/]{40}", content):
             fail("private key in " + path)
-    if "/etc/shadow" in system:
-        if any(not re.match(r"[^:]+:[*!]:", line) for line in system["/etc/shadow"][1].decode().splitlines()):
-            fail("an account can log in with a password")
+    # /etc/shadow can be a link to a file that the start makes from the second one.
+    places = [p for p in ("/etc/shadow", "/usr/share/gluur/shadow") if stat.S_ISREG(system.get(p, (0, b""))[0])]
+    if "/etc/shadow" in system and not places:
+        fail("/etc/shadow is a link, and /usr/share/gluur/shadow is not there")
+    for place in places:
+        if any(not re.match(r"[^:]+:[*!]:", line) for line in system[place][1].decode().splitlines()):
+            fail("an account can log in with a password: " + place)

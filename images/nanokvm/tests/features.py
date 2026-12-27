@@ -141,7 +141,18 @@ def shown_name(card):
 def ssh_off(card, seen):
     card.has("/usr/sbin/sshd", "/usr/lib/gluur/ssh")
     need(not card.names("/root/.ssh"), "a key in /root/.ssh")
-    need(not seen or not seen["ssh"], "SSH answers without a key")
+    need(not seen or not seen["ssh"], "SSH answers in a new device")
+
+
+@check("ssh-login")
+def ssh_login(card):
+    card.has("/usr/lib/gluur/system-changed", "/usr/lib/gluur/system-apply", "/etc/runlevels/default/gluur-ssh")
+    need(card.file("/etc/shadow") == b"../run/gluur-shadow", "/etc/shadow is no link to a file that can change")
+    need("root:*:" in card.file("/usr/share/gluur/shadow").decode(), "root is not locked in the system")
+    need(re.search(r"^::respawn:/usr/lib/gluur/system-apply serve$", card.file("/etc/inittab").decode(), re.M), "nothing applies a change")
+    need("--system-changed /usr/lib/gluur/system-changed" in card.file("/usr/lib/gluur/server-run").decode(), "the server does not tell about a change")
+    need(re.search(r"^gluur_system=/var/lib/gluur/state/system$", card.file("/etc/conf.d/gluur").decode(), re.M), "it is switched off")
+    need(b"--system-settings" in card.file("/usr/bin/gluur"), "this server cannot switch SSH")
 
 
 @check("settings")
@@ -166,7 +177,7 @@ def data(card, seen):
 
 @check("accounts", live=True)
 def accounts(card, seen):
-    users, secrets = card.file("/etc/passwd").decode().splitlines(), card.file("/etc/shadow").decode().splitlines()
+    users, secrets = card.file("/etc/passwd").decode().splitlines(), card.file("/usr/share/gluur/shadow").decode().splitlines()
     for role, number in ROLES.items():
         need(any(re.fullmatch("gluur-%s:x:%d:%d:.*:/sbin/nologin" % (role, number, number), u) for u in users), "no account gluur-%s with number %d" % (role, number))
         need(any(s.startswith("gluur-%s:!:" % role) for s in secrets), "gluur-%s is not locked" % role)

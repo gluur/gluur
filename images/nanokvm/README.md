@@ -16,7 +16,8 @@ This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`,
 - The first visitor chooses name and password of the administrator; nobody after that can
 - The name `gluur.local` in the local network
 - The display shows the name that is announced now, such as `gluur-2.local`
-- SSH is off until there is a key
+- SSH is off in a new device
+- SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The volume `GLUUR` for settings, which nobody has to use
 - `/data` on the rest of the card, for the images of the virtual drive
 - Each part of the server has a locked account of its own
@@ -244,8 +245,23 @@ first administrator until the file is corrected or removed** and the device has
 started again. The same happens if the partition `GLUUR` is damaged and cannot be
 mounted; then write the image again.
 
-SSH accepts keys only. It is off, unless the settings switch it on or there is a
-file `authorized_keys` on the partition `boot`, from the inputs or from you.
+## SSH
+
+SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
+`gluur.toml`. Log in as `root`:
+
+    ssh root@gluur.local
+
+- The password is the one of the first administrator. When you change it in the web
+  page, it changes here too. If that user is removed or disabled, root has no password.
+- A key from `authorized_keys` works too, with or without a password.
+- **SSH does not ask for the login code**, so the password alone gives access to the
+  whole device. Take a long one.
+- After a few wrong passwords an address has to wait before it can try again.
+- Switching SSH off or changing the password ends open SSH sessions.
+
+If there is a file `authorized_keys` on the partition `boot`, from the inputs or from
+you, SSH is on without the switch.
 
 ## The server
 
