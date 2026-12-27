@@ -36,10 +36,10 @@ note = revision 9; built from firmware/coda980 there
 
 [alpine]
 version = v0.1.0-rc.2
-commit = 0240470d2e6d290278e86ffd1cc81e2d4d783cb9
+commit = 07ebc78256b0ee591e0712950ba9f08e207285a7
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = f077299b1035f892d7da1974602f9a949621f14570df11f4eb84a241b8d40621
+sha256 = 02e09c36706131884a7e3d4369c689189c7652118b81916f9ce4a4cc10da5838
 
 [server]
 version = v0.1.0-rc.2
