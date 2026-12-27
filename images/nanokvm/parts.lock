@@ -35,15 +35,15 @@ sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
 note = revision 9; built from firmware/coda980 there
 
 [alpine]
-version = v0.1.0-dev.3+1.gddedbd5
-commit = ddedbd5b0cf87ab753d88b07be5dfdf65e9f96e1
+version = v0.1.0-dev.3+6.g2621f11
+commit = 2621f11d0f77484c2df55235a5c892fc2d1d1f0f
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = f0265184607f50f42a2ad0148f04b27da13059e58b02a2721e2826be160d10a2
+sha256 = 8f4c3ad6d45372cbcb5d232ad4a52e02c703c0a5a877c93bb0d29c4346976dc4
 
 [server]
-version = v0.1.0-dev.8+22.g3f9aef1
-commit = 3f9aef1d4c97461adfc21267518caa73fcd49c92
+version = v0.1.0-dev.8+32.gfbd53fb
+commit = fbd53fb430ba7b2cc66b96eda67538adc7b24265
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = 91cd8813f816e425a397e8754ecb62d9f5918932124ccf025d528a63a7939ff0
+sha256 = 0d8571a4804d985c3b8ad5d3f0ea0635f33e49818e8418429602760fbaaf89d5
