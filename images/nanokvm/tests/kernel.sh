@@ -10,7 +10,7 @@
 #
 # Two headers differ. The chip has bits of its own in its page tables, and QEMU stops at them. And the board clears its TLB with one write to
 # a register that QEMU does not have. Without that option the source clears page by page, which takes QEMU minutes for the memory of a BPF
-# program. So the test kernel clears all with one instruction, too.
+# program. So the test kernel clears all with one instruction there, too. A single page is still cleared alone, which is faster in QEMU.
 set -euo pipefail
 [ $# -ge 3 ] || { sed -n '2,/^set/s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,9 +23,9 @@ cd "$out"
 mkdir -p qemu/asm
 sed -E 's/^(#define _PAGE_(SEC|SHARE|BUF|CACHE|SO)[[:space:]]).*/\1 0UL/' "$source/arch/riscv/include/asm/pgtable-bits.h" > qemu/asm/pgtable-bits.h
 [ "$(grep -c ' 0UL$' qemu/asm/pgtable-bits.h)" = 5 ] || { echo "error: the bits of the page tables are not where they should be" >&2; exit 1; }
-sed -e 's/^#ifdef CONFIG_NO_SFENCE_VMA$/#if 1/' -e 's/csr_write(CSR_SMCIR, 1 << 26);/__asm__ __volatile__ ("sfence.vma" : : : "memory");/' \
+sed -e '/flush_tlb_kernel_range/,$s/^#ifdef CONFIG_NO_SFENCE_VMA$/#if 1/' -e 's/csr_write(CSR_SMCIR, 1 << 26);/__asm__ __volatile__ ("sfence.vma" : : : "memory");/' \
 	"$source/arch/riscv/include/asm/tlbflush.h" > qemu/asm/tlbflush.h
-[ "$(grep -c '^#if 1$' qemu/asm/tlbflush.h) $(grep -c CSR_SMCIR qemu/asm/tlbflush.h)" = "3 0" ] || { echo "error: the TLB is not cleared as it should be" >&2; exit 1; }
+[ "$(grep -c '^#if 1$' qemu/asm/tlbflush.h) $(grep -c CSR_SMCIR qemu/asm/tlbflush.h)" = "1 0" ] || { echo "error: the TLB is not cleared as it should be" >&2; exit 1; }
 cc=${CROSS_COMPILE}gcc
 case " $* " in *" LLVM=1 "*) cc=clang ;; esac
 set -- "$@" CC="$cc -I$out/qemu"
