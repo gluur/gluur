@@ -1319,7 +1319,13 @@ m.wait()
 
 
 def written():
-    m.run("sync")
+    # When root gets its first password, sshd starts again, and a login in that moment fails.
+    for _ in range(10):
+        if m.ssh("sync").returncode == 0:
+            break
+        time.sleep(2)
+    else:
+        fail("no login for sync")
     time.sleep(3)
     return sum(1 for _, d in writes() if d)
 

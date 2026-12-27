@@ -178,7 +178,7 @@ def new_device(o, ok):
     took = o.must("on", True, root=True)
     o.ssh("a wrong password", "wrong", may=False)
     said = o.ssh("the first login", FIRST, """
-        p=$(cat /run/sshd.pid); echo "mounts $(readlink /proc/$p/ns/mnt) $(readlink /proc/1/ns/mnt)"
+        p=$(cat /run/gluur-system/sshd.pid); echo "mounts $(readlink /proc/$p/ns/mnt) $(readlink /proc/1/ns/mnt)"
         echo "parent $(awk '/^PPid/ {print $2}' /proc/$p/status)"; echo "shadow $(readlink /etc/shadow) $(stat -Lc '%a %u' /etc/shadow)"
         cat /etc/gluur-system-version""")
     facts = dict(line.split(" ", 1) for line in said.splitlines() if " " in line)
