@@ -23,6 +23,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "
 import common  # noqa: E402
 import fat16  # noqa: E402
 import fit  # noqa: E402
+import kernel  # noqa: E402
 import mark  # noqa: E402
 import squashfs  # noqa: E402
 import start  # noqa: E402
@@ -146,6 +147,7 @@ class Card:
 
     def __init__(self, linux, image, work, name, words):
         """words: more for the command line of Linux"""
+        kernel.check(linux, image)
         self.image, self.disk = image, os.path.join(work, name + ".disk")
         common.copy(image, self.disk)
         os.truncate(self.disk, 4 * GB)

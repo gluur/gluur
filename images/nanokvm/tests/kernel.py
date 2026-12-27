@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+"""The kernel for the tests in QEMU must not be able to do more than the one for the board: a test would then pass with a system call or a
+file system that the device does not have.
+
+    images/nanokvm/tests/kernel.py TEST BOARD     # fails if TEST has an option that BOARD has not, except those in MACHINE
+    images/nanokvm/tests/kernel.py options        # what kernel.sh adds to the options of the board
+
+TEST and BOARD are kernels (Image) with their configuration inside, configurations, or for BOARD the boot.sd or the image of a card.
+"""
+import lzma
+import os
+import re
+import sys
+import zlib
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib")]
+import common  # noqa: E402
+import fit  # noqa: E402
+
+# The machine of QEMU: PCI, its SD card, network, disk, serial line, clock and restart, and a watchdog
+ADD = """SOC_VIRT PCI PCI_HOST_GENERIC MMC_SDHCI_PCI VIRTIO_MENU VIRTIO_PCI VIRTIO_MMIO VIRTIO_NET VIRTIO_BLK SERIAL_OF_PLATFORM
+    HVC_RISCV_SBI POWER_RESET POWER_RESET_SYSCON POWER_RESET_SYSCON_POWEROFF RTC_DRV_GOLDFISH WATCHDOG SOFT_WATCHDOG SQUASHFS_XZ""".split()
+# Only with MORE in the environment, see kernel.sh
+MORE = os.environ.get("MORE", "").split()
+# Not for QEMU: the vector instructions of the chip are of an old kind, it empties the cache of the page tables in a way of its own, and
+# modules for the board must not load
+LEAVE_OUT = "VECTOR NO_SFENCE_VMA MODULES DEBUG_INFO".split()
+# What comes with ADD. A star stands for any letters. No system call, no file system, nothing that a program could ask for.
+WITH_THEM = """PCI_* PCIE* PCIEASPM* BLK_MQ_PCI BLK_MQ_VIRTIO GENERIC_MSI_IRQ* VIRTIO VIRTIO_PCI_LEGACY NET_FAILOVER FAILOVER HVC_DRIVER
+    NET_VENDOR_* SERIAL_8250_PCI SERIAL_8250_EXAR MMC_RICOH_MMC MMC_SDHCI_IO_ACCESSORS VGA_ARB* RISCV_SBI_V01 SIFIVE_PLIC
+    MMC_CQHCI SND_PCI USB_PCI GOLDFISH POWER_SUPPLY DEVPORT REGMAP_MMIO MFD_SYSCON GENERIC_PHY INLINE_* CLINT_TIMER RISCV_TIMER""".split()
+
+
+def options(path):
+    with open(path, "rb") as f:
+        head = f.read(4)
+        data = b"" if os.path.getsize(path) > 64 << 20 else head + f.read()
+    if not data:
+        data = common.kernel(path)
+    if data[:4] == b"\xd0\x0d\xfe\xed":
+        data = fit.nodes(data)["/images/kernel-1"]["data"]
+        if data[:1] == b"\x5d":
+            data = lzma.decompress(data)
+        elif data[:2] == b"\x1f\x8b":
+            data = zlib.decompress(data, 31)
+    if b"IKCFG_ST" in data:
+        data = zlib.decompressobj(31).decompress(data[data.index(b"IKCFG_ST") + 8:])
+    found = dict(re.findall(r"(?m)^CONFIG_(\w+)=(.*)$", data.decode("latin-1")))
+    if len(found) < 100:
+        sys.exit("FAIL: no configuration in %s" % path)
+    return found
+
+
+def differences(test, board):
+    """The options of the test kernel that the board does not have"""
+    allowed = re.compile("|".join(w.replace("*", ".*") for w in ADD + MORE + WITH_THEM))
+    # A module and a part of the kernel can do the same. "n" and empty values are nothing.
+    return [n for n, v in sorted(test.items()) if n not in board and v not in ('""', "0") and not allowed.fullmatch(n)]
+
+
+def check(test, board):
+    more = differences(options(test), options(board))
+    if more:
+        sys.exit("FAIL: the kernel for the tests can do more than that of the board: " + " ".join(more))
+
+
+def main():
+    if sys.argv[1:] == ["options"]:
+        print("\n".join(["CONFIG_%s=y" % n for n in ADD + MORE] + ["# CONFIG_%s is not set" % n for n in LEAVE_OUT]))
+    elif len(sys.argv) == 3:
+        check(*sys.argv[1:])
+        print("ok: the kernel for the tests has no option that the board does not have, except for the machine")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
