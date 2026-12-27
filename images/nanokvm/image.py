@@ -13,7 +13,7 @@ IMAGE = Image(
     chip="sg2002",
     processor="riscv64",
     inputs=(
-        Input("fip.bin", "first boot loader and U-Boot, from [`boot-sg2002`](https://github.com/gluur/boot-sg2002)",
+        Input("fip.bin", "first boot loader and U-Boot; `parts.lock` says from where",
               starts=b"CVBL01\n", kind="a boot loader for this chip", limit=1 * MB, stand_in=True),
         Input("boot.sd", "kernel, device tree and ramdisk, from the releases of [`linux-sg2002`](https://github.com/gluur/linux-sg2002/releases)"),
         Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same release", folder=True),

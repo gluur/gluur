@@ -12,10 +12,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import checks  # noqa: E402
 import define  # noqa: E402
 import disk  # noqa: E402
+import parts  # noqa: E402
 from checks import fail  # noqa: E402
 from system import System  # noqa: E402
 
-USAGE = """usage: build-image.sh [--test] INPUTS DEVICE [FOLDER]
+USAGE = """usage: build-image.sh [--test] [--unlocked] INPUTS DEVICE [FOLDER]
        build-image.sh --list
        build-image.sh --inputs DEVICE"""
 
@@ -44,7 +45,7 @@ def files_below(top):
     return out
 
 
-def version(test=False):
+def version(test=False, unlocked=False):
     """From the Git tag of this repository: 0.1.0, or 0.1.0+3.g1a2b3c4.dirty after it"""
     try:
         tag = subprocess.run(["git", "-C", define.TOP, "describe", "--tags", "--match", "v[0-9]*", "--dirty"],
@@ -55,22 +56,24 @@ def version(test=False):
     tag, count, commit, dirty = re.fullmatch(r"(.*?)(?:-(\d+)-(g[0-9a-f]+))?(-dirty)?", tag).groups()
     if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?", tag):
         fail("the Git tag %s is not a semantic version such as v0.1.0" % tag)
-    extra = ([count, commit] if count else []) + (["dirty"] if dirty else []) + (["test"] if test else [])
+    extra = ([count, commit] if count else []) + (["dirty"] if dirty else []) + (["unlocked"] if unlocked else []) + (["test"] if test else [])
     return "+".join([tag[1:]] + ([".".join(extra)] if extra else []))
 
 
 class Build:
     """What assemble() gets. Everything is read and checked by then; assemble() fills `system` and the parts of the disk."""
 
-    def __init__(self, module, inputs, slug, test=False):
+    def __init__(self, module, inputs, slug, test=False, unlocked=False):
         self.image, self.slug, self.test = module.IMAGE, slug, test
         self.here = module.HERE       # the folder of the definition
-        self.version = version(test)  # 0.1.0-dev.7
+        self.version = version(test, unlocked)  # 0.1.0-dev.7
+        self.unlocked = unlocked
         self.system = System()        # the files of the system
         self.contents = {}            # for the parts of the disk
         self.said, self.warnings = [], []
         self._read_inputs(inputs)
         self._read_firmware()
+        self._compare_with_list()
         self._read_options()
         self._read_modules()
         self._describe()
@@ -173,7 +176,7 @@ class Build:
     def _read_firmware(self):
         """Takes the files from firmware/CHIP, if they are as in SHA256SUMS. Files in the inputs win."""
         top = os.path.join(define.TOP, "firmware", self.image.chip)
-        self.blobs, self.installed = {}, []
+        self.blobs, self.installed, self.from_here = {}, [], set()
         if not self.image.firmware:
             return
         listed = {name: value for value, name in (line.split(None, 1) for line in read(os.path.join(top, "SHA256SUMS")).decode().splitlines())}
@@ -191,11 +194,29 @@ class Build:
                     more = more if isinstance(more, dict) else {os.path.basename(name): more}
                     found.update(more)
                     names = {n: v for n, v in names.items() if n not in more}
-            self.sums.update(("firmware/%s/%s" % (self.image.chip, name), sha256(found[n])) for n, name in names.items())
+            own = {"firmware/%s/%s" % (self.image.chip, name): sha256(found[n]) for n, name in names.items()}
+            self.from_here.update(set(own) - set(self.sums))
+            self.sums.update(own)
             if f.to:
                 self.installed += [(f.to + "/" + n, found[n]) for n in sorted(found)]
             else:
                 self.blobs[f.name] = found[os.path.basename(f.name)] if single else found
+
+    def _compare_with_list(self):
+        """Only the listed versions, if there is a list. Options such as keys are not parts."""
+        listed = parts.load(os.path.join(self.here, parts.NAME))
+        self.parts = []
+        if not listed:
+            return
+        ignore = set(define.OPTIONS) | {define.PRIVATE} | self.from_here
+        if self.test:
+            ignore |= {i.name for i in self.image.inputs if i.stand_in}
+        wrong = {n: text for n, text in parts.differences(listed, self.sums, ignore).items() if not (n in listed and listed[n]["file"] in ignore)}
+        if wrong and not self.unlocked:
+            fail("not as in images/%s/%s:\n  %s\nSee tools/parts.py. --unlocked builds it all the same, but not as a release." % (
+                self.slug, parts.NAME, "\n  ".join(wrong.values())))
+        self.parts = ["", "parts:"] + parts.describe(listed, wrong)
+        self.parts += ["  NOT IN THE LIST: " + n for n in wrong if n not in listed]
 
     def _read_options(self):
         self.usb_id = self.inputs["usb-id"].decode().strip().lower()
@@ -231,11 +252,13 @@ class Build:
         text += ["kernel: " + self.release] if self.release else []
         text += ["TEST ONLY: made with stand-ins, does not start a board"] if self.test else []
         text += ["PRIVATE IMAGE: do not release"] if self.private else []
+        text += ["NOT FROM THE LIST OF PARTS: this is no release"] if self.unlocked else []
         text += ["USB number: " + (self.usb_id or "none")] if "usb-id" in self.image.options else []
         text += ["flags: " + (" ".join(self.flags) or "none")] if "flags" in self.image.options else []
         if "authorized_keys" in self.image.options:
             text += ["login key: " + k for k in self.key_texts] or ["login key: none"]
         text += [""] + list(self.image.notes) if self.image.notes else []
+        text += self.parts
         text += ["", "sha256 of the inputs:"] + ["%s  %s" % (v, k) for k, v in sorted(self.sums.items())]
         self.manifest = ("\n".join(text) + "\n").encode()
         # The same inputs give the same image, so its numbers come from the inputs.
@@ -243,8 +266,8 @@ class Build:
         self.id = "gluur-" + self.identity.hex()[:12]
 
 
-def make(module, slug, inputs, folder, test=False):
-    b = Build(module, inputs, slug, test)
+def make(module, slug, inputs, folder, test=False, unlocked=False):
+    b = Build(module, inputs, slug, test, unlocked)
     # First what the system starts from, then the firmware, then the rest.
     if hasattr(module, "prepare"):
         module.prepare(b)
@@ -268,6 +291,8 @@ def make(module, slug, inputs, folder, test=False):
         print("WARNING: " + w)
     if b.private:
         print("WARNING: PRIVATE IMAGE, do not release it" + (" (USB number %s)" % b.usb_id if b.usb_id else ""))
+    if unlocked:
+        print("WARNING: NOT FROM THE LIST OF PARTS, this is no release")
     if test:
         print("WARNING: TEST ONLY, does not start a board")
     if b.key_texts:
@@ -290,12 +315,12 @@ def main():
                 print("%-24s optional: %s" % (name, define.OPTIONS[name]))
             print("%-24s optional, any text: this image is never released" % define.PRIVATE)
         else:
-            test = "--test" in args
-            args = [a for a in args if a != "--test"]
+            test, unlocked = "--test" in args, "--unlocked" in args
+            args = [a for a in args if a not in ("--test", "--unlocked")]
             if len(args) not in (2, 3) or any(a.startswith("-") for a in args):
                 sys.exit(USAGE)
-            make(define.load(args[1]), args[1], args[0], args[2] if len(args) == 3 else os.path.join(define.TOP, "out"), test)
-    except define.Wrong as e:
+            make(define.load(args[1]), args[1], args[0], args[2] if len(args) == 3 else os.path.join(define.TOP, "out"), test, unlocked)
+    except (define.Wrong, parts.Wrong) as e:
         fail(str(e))
 
 

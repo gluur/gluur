@@ -4,8 +4,8 @@
 
     tests/inputs.py INPUTS DEVICE     (complete inputs; copied, not changed. --test is used)
 
-Most cases come from the definition. images/DEVICE/tests/wrong.py can add more: WRONG = [(words of the message, change)], where
-change(folder) gets a copy of the inputs. Files there are links: use the helpers `put` and `remove`, never write in place.
+Most cases come from the definition. images/DEVICE/tests/wrong.py can add more: WRONG = [(words of the message, change)], and
+RIGHT = [(name, change)] for inputs that must be accepted. change(folder) gets a copy of the inputs. Files there are links: use the helpers `put` and `remove`, never write in place.
 """
 import importlib.util
 import os
@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import define  # noqa: E402
+import parts  # noqa: E402
 
 
 def remove(folder, name):
@@ -92,6 +93,25 @@ def cases(image, folder):
             yield "missing in modules/: " + name, without
 
 
+def list_cases(module, folder):
+    """Good inputs in other versions than the list says. Only possible if INPUTS has all files of the list; stand-ins are not compared."""
+    listed = parts.load(os.path.join(module.HERE, parts.NAME))
+    for name, part in listed.items():
+        file = part["file"]
+        if file.startswith("firmware/"):
+            other = os.path.basename(file)
+            if other in {i.name for i in module.IMAGE.inputs}:
+                yield other + " is not in the list", lambda d, other=other: put(d, other, b"another version")
+        elif file.endswith("/"):
+            yield "%s is not version %s" % (file, part["version"]), lambda d, file=file: put(d, file + os.listdir(d + "/" + file)[0] + "/one-more", b"x")
+        elif not any(i.name == file and i.stand_in for i in module.IMAGE.inputs):
+            def longer(d, file=file):
+                one = next(f for f in os.listdir(os.path.join(d, os.path.dirname(file)) or d) if define.re.fullmatch(os.path.basename(file).replace(".", r"\.").replace("*", ".*"), f))
+                one = os.path.join(os.path.dirname(file), one)
+                put(d, one, get(d, one) + b"x")
+            yield "%s is not version %s" % (file, part["version"]), longer
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -102,24 +122,41 @@ def main():
     with tempfile.TemporaryDirectory(prefix="inputs.") as work:
         good = work + "/good"
         shutil.copytree(inputs, good)
-        listed = [(w, c) for w, c in cases(module.IMAGE, good)]
+        # (words, change, more options). None in place of the words: it must be accepted.
+        listed = [(w, c, ["--unlocked"]) for w, c in cases(module.IMAGE, good)]
         if os.path.exists(more):
             spec = importlib.util.spec_from_file_location("wrong", more)
             wrong = importlib.util.module_from_spec(spec)
             wrong.put, wrong.remove, wrong.get = put, remove, get
             spec.loader.exec_module(wrong)
-            listed += wrong.WRONG
+            listed += [(w, c, ["--unlocked"]) for w, c in wrong.WRONG]
+            listed += [(None, c, ["--unlocked"]) for _, c in getattr(wrong, "RIGHT", [])]
 
-        def run(folder, out):
-            return subprocess.run([define.TOP + "/build-image.sh", "--test", folder, slug, out], text=True, capture_output=True)
+        def run(folder, out, more):
+            return subprocess.run([define.TOP + "/build-image.sh", "--test", *more, folder, slug, out], text=True, capture_output=True)
+
+        # As the list says, or not: then the cases of the list cannot be tried.
+        first = run(good, work + "/listed", [])
+        have_all = os.path.exists(os.path.join(module.HERE, parts.NAME)) and first.returncode == 0
+        if have_all:
+            listed += [(w, c, []) for w, c in list_cases(module, good)]
+            listed.append((None, lambda d: put(d, "usb-id", b"1234:abcd") if "usb-id" in module.IMAGE.options else None, []))
+        elif "not as in images/" in first.stderr:
+            print("note  INPUTS has other files than %s, so the cases of the list are left out" % parts.NAME)
+        elif first.returncode:
+            sys.exit("FAIL: the good inputs: " + first.stderr)
 
         def one(job):
-            number, (words, change) = job
+            number, (words, change, more) = job
             folder, out = "%s/%d" % (work, number), "%s/%d.out" % (work, number)
             shutil.copytree(good, folder, copy_function=os.link)
             change(folder)
-            r = run(folder, out)
-            if r.returncode == 0:
+            r = run(folder, out, more)
+            if words is None:
+                if r.returncode:
+                    failed.append("refused, but it is good: " + r.stderr[-300:])
+                shutil.rmtree(out, True)
+            elif r.returncode == 0:
                 failed.append("accepted, should say: " + words)
             elif words not in r.stderr:
                 failed.append("should say %r: %s" % (words, r.stderr[-300:]))
@@ -128,7 +165,7 @@ def main():
             shutil.rmtree(folder)
 
         with ThreadPoolExecutor(4) as pool:
-            twice = [pool.submit(run, good, "%s/same%d" % (work, n)) for n in (1, 2)]
+            twice = [pool.submit(run, good, "%s/same%d" % (work, n), ["--unlocked"]) for n in (1, 2)]
             list(pool.map(one, enumerate(listed)))
             sums = []
             for n, r in enumerate(twice, 1):
@@ -139,7 +176,10 @@ def main():
             failed.append("not the same image twice")
     if failed:
         sys.exit("FAIL: " + "\nFAIL: ".join(failed))
-    print("ok    %s: the same image twice, and %d wrong inputs are refused, each with its reason" % (slug, len(listed)))
+    right = sum(words is None for words, _, _ in listed)
+    print("ok    %s: the same image twice, %d wrong inputs are refused, each with its reason, and %d others are accepted" % (slug, len(listed) - right, right))
+    if have_all:
+        print("ok    %s: other versions than the listed ones are refused" % slug)
 
 
 if __name__ == "__main__":

@@ -3,11 +3,13 @@
 """The shared library and all definitions. Needs no inputs: tests/library.py"""
 import dataclasses
 import hashlib
+import importlib.util
 import io
 import os
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -19,6 +21,7 @@ import build  # noqa: E402
 import cpio  # noqa: E402
 import define  # noqa: E402
 import fat16  # noqa: E402
+import parts  # noqa: E402
 import rockchip  # noqa: E402
 from system import System  # noqa: E402
 
@@ -36,6 +39,26 @@ class Definitions(unittest.TestCase):
                 for i in module.IMAGE.inputs:
                     self.assertIn("`" + i.name, text, "not in the README")
                 self.assertIn("`%s`" % slug, open(os.path.join(define.TOP, "README.md")).read())
+
+    def test_features(self):
+        """The README has the same list as the file `features`, if there is one."""
+        for slug in define.slugs():
+            here = define.load(slug).HERE
+            if os.path.exists(os.path.join(here, "features")):
+                listed = [line.split(": ", 1)[1] for line in build.read(os.path.join(here, "features")).decode().splitlines() if line and line[0] != "#"]
+                text = build.read(os.path.join(here, "README.md")).decode().split("\n## Features\n\n")[1].split("\n\n")[0]
+                self.assertEqual(text.splitlines(), ["- " + line for line in listed], slug)
+
+    def test_parts_are_inputs(self):
+        """Each file of parts.lock is an input or a firmware file, and each input that is needed has a part."""
+        for slug in define.slugs():
+            module = define.load(slug)
+            listed = parts.load(os.path.join(module.HERE, parts.NAME))
+            names = {i.name + ("/" if i.folder else ""): i.required for i in module.IMAGE.inputs}
+            for name, part in listed.items():
+                self.assertTrue(part["file"] in names or os.path.exists(os.path.join(define.TOP, part["file"])), (slug, name))
+            if listed:
+                self.assertEqual({n for n, required in names.items() if required} - {p["file"] for p in listed.values()}, set(), slug)
 
     def test_firmware_is_listed(self):
         """Every file has a checksum, and every checksum a file. Each chip has a definition and is in the README."""
@@ -111,6 +134,122 @@ class Example(unittest.TestCase):
         }.items():
             with self.assertRaisesRegex(SystemExit, text):
                 self.make(change)
+
+
+class Parts(unittest.TestCase):
+    """The list of parts, and tools/parts.py without a network"""
+    INPUTS = {"boot.bin": b"BOOT" + bytes(500), "server/gluur": ELF + b"0.1.0-dev.3+2.g1234567 "}
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.work = folder.name
+        for name, data in self.INPUTS.items():
+            self.put("in/" + name, data)
+        self.put("new/example/image.py", build.read(os.path.join(HERE, "example", "image.py")))
+        self.lock = self.work + "/new/example/parts.lock"
+        self.write({n: hashlib.sha256(d).hexdigest() for n, d in self.INPUTS.items()})
+
+    def put(self, name, data):
+        os.makedirs(os.path.dirname(self.work + "/" + name), exist_ok=True)
+        with open(self.work + "/" + name, "wb") as f:
+            f.write(data)
+
+    def write(self, sums, more=""):
+        self.put("new/example/parts.lock", ("# Comment\n\n" + "".join(
+            "[%s]\nversion = v0.1.0\nrepository = https://example.org/a/%s\nfile = %s\nsha256 = %s\n" % (n.split("/")[0], n.split("/")[0], n, v)
+            for n, v in sums.items()) + more).encode())
+
+    def make(self, **more):
+        with redirect_stdout(io.StringIO()) as out:
+            path = build.make(define.load("example", self.work + "/new"), "example", self.work + "/in", self.work + "/out", **more)
+        with open(path + ".manifest.txt") as f:
+            return os.path.basename(path), f.read(), out.getvalue()
+
+    def test_as_listed(self):
+        name, manifest, _ = self.make()
+        self.assertNotIn("unlocked", name)
+        self.assertIn("server: v0.1.0  https://example.org/a/server", manifest)
+
+    def test_another_file(self):
+        self.put("in/server/gluur", ELF + b"other")
+        with self.assertRaisesRegex(SystemExit, "server/gluur is not version v0.1.0: expected [0-9a-f]{64}, found [0-9a-f]{64}"):
+            self.make()
+        self.assertFalse(os.path.exists(self.work + "/out"))
+        name, manifest, said = self.make(unlocked=True)
+        self.assertRegex(name, r"\+(.*\.)?unlocked\.img$")
+        self.assertIn("server: NOT AS LISTED", manifest)
+        self.assertIn("this is no release", manifest)
+        self.assertIn("no release", said)
+
+    def test_marked_also_if_the_same(self):
+        self.assertIn("unlocked", self.make(unlocked=True)[0])
+
+    def test_not_in_the_list(self):
+        self.write({"boot.bin": hashlib.sha256(self.INPUTS["boot.bin"]).hexdigest()})
+        with self.assertRaisesRegex(SystemExit, "server/gluur is not in the list"):
+            self.make()
+
+    def test_mistakes_in_the_list(self):
+        good = "[x]\nversion = v1.0.0\nrepository = https://example.org/a/x\nfile = x\nsha256 = " + "0" * 64 + "\n"
+        for text, more in {
+            "has no version": "[x]\nfile = x\n",
+            "unknown word: tpyo": good + "tpyo = 1\n",
+            "is not a checksum": good.replace("0" * 64, "12"),
+            "an archive needs": good + "unpack = lib\n",
+            "must start with https": good + "download = http://example.org/x\n",
+            "two parts with one file": good + good.replace("[x]", "[y]"),
+            "already exists": good + good,
+        }.items():
+            self.write({}, more)
+            with self.assertRaisesRegex(parts.Wrong, text):
+                parts.load(self.lock)
+
+    def test_folder(self):
+        """As the note at the top of lib/parts.py says"""
+        self.put("folder/b", b"2")
+        self.put("folder/a/c", b"1")
+        lines = "".join("%s  %s\n" % (hashlib.sha256(d).hexdigest(), n) for n, d in (("a/c", b"1"), ("b", b"2")))
+        self.assertEqual(parts.digest(build.files_below(self.work + "/folder")), hashlib.sha256(lines.encode()).hexdigest())
+
+    def test_tool(self):
+        tool = importlib.util.module_from_spec(importlib.util.spec_from_file_location("tool", os.path.join(define.TOP, "tools", "parts.py")))
+        tool.__spec__.loader.exec_module(tool)
+        self.assertEqual(tool.newest(["v0.1.0-dev.9", "v0.1.0-dev.10", "nightly", "v0.0.9"]), "v0.1.0-dev.10")
+        self.assertEqual(tool.newest(["v0.1.0-dev.10", "v0.1.0", "v0.1.0-rc.1"]), "v0.1.0")
+        self.assertIsNone(tool.newest(["canary"]))
+        self.put("in/server/gluur", ELF + b"0.1.0-dev.3+3.g7654321the")
+        self.put("in/boot.bin", b"BOOT")
+        repositories, listed = tool.Repositories(self.work, offline=True), parts.load(self.lock)
+        self.assertEqual(repositories.state(listed["server"]), "cannot see it")
+
+        def update(versions):
+            with redirect_stdout(io.StringIO()):
+                tool.update(self.lock, parts.load(self.lock), self.work + "/in", versions, repositories)
+        before = build.read(self.lock)
+        for text, versions in {"does not say its version": {}, "no part none": {"none": "v1.0.0"}, "says that it is v0.1.0-dev.3": {"boot.bin": "v1.0.0", "server": "v2.0.0"}}.items():
+            with self.assertRaisesRegex(SystemExit, text):
+                update(versions)
+        self.assertEqual(build.read(self.lock), before)
+        update({"boot.bin": "v1.0.0"})
+        self.assertTrue(build.read(self.lock).startswith(b"# Comment\n\n[boot.bin]\nversion = v1.0.0\n"))
+        self.assertEqual(parts.load(self.lock)["server"]["version"], "v0.1.0-dev.3+3.g7654321")
+        self.make()
+
+    def test_fetch(self):
+        tool = importlib.util.module_from_spec(importlib.util.spec_from_file_location("tool", os.path.join(define.TOP, "tools", "parts.py")))
+        tool.__spec__.loader.exec_module(tool)
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:gz") as tar:
+            for name in "lib/modules/5/a.ko", "other/b", "../lib/modules/c":
+                m = tarfile.TarInfo(name)
+                m.size = 1
+                tar.addfile(m, io.BytesIO(b"x"))
+        part = {"file": "modules/", "unpack": "lib/modules"}
+        self.assertEqual(tool.content(part, packed.getvalue()), {"modules/5/a.ko": b"x"})
+        listed = {"boot": {"file": "boot.bin", "version": "v1.0.0", "repository": "x", "sha256": hashlib.sha256(b"right").hexdigest(), "download": "https://example.org/x"}}
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "another version"):
+            tool.fetch_all(listed, self.work + "/in")
 
 
 class Version(unittest.TestCase):

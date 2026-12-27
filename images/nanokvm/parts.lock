@@ -1,0 +1,49 @@
+# The parts of the NanoKVM image. lib/parts.py explains the words, and tools/parts.py shows, changes and fetches the parts.
+# The repositories `server` and `alpine` are not public yet: only their owner can make a complete image.
+
+[boot-loader]
+version = 20260610_NanoKVM_Rev1_4_3
+repository = https://github.com/sipeed/NanoKVM
+file = fip.bin
+sha256 = f3e2a0f00b911c6996cabe43d7521fbf1114a01c6f7895cc154d18da3fd60e7a
+note = the original file, from the first partition of 20260610_NanoKVM_Rev1_4_3.img in Sipeed's release v1.4.3
+
+[kernel]
+version = v0.1.0
+commit = 355fe234717e21c0d93834a2af092f7f827fbb68
+repository = https://github.com/gluur/linux-sg2002
+file = boot.sd
+sha256 = 31335d0aee39179f472c58a2bd1cd90f81c1b2cb91b2f2a1b16e14246ff00fa1
+download = https://github.com/gluur/linux-sg2002/releases/download/v0.1.0/linux-5.10.276-gluur-v0.1.0-boot.sd
+
+[modules]
+version = v0.1.0
+commit = 355fe234717e21c0d93834a2af092f7f827fbb68
+repository = https://github.com/gluur/linux-sg2002
+file = modules/
+sha256 = 7ca10432a55fa1f021a474f7309dd91ff296748037bac96dd14507a2d488d6d1
+download = https://github.com/gluur/linux-sg2002/releases/download/v0.1.0/linux-5.10.276-gluur-v0.1.0-modules.tar.gz
+download-sha256 = 7ae171800f7a0d557fb4c3fad0bc749b1ec5e2e53c6c36757b91932ba8e7e902
+unpack = lib/modules
+
+[h264-firmware]
+version = v0.1.0
+commit = 355fe234717e21c0d93834a2af092f7f827fbb68
+repository = https://github.com/gluur/linux-sg2002
+file = firmware/sg2002/fw_vcodec/coda980.bin
+sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
+note = revision 9; built from firmware/coda980 there
+
+[alpine]
+version = v0.1.0-dev.3+1.gddedbd5
+commit = ddedbd5b0cf87ab753d88b07be5dfdf65e9f96e1
+repository = https://github.com/gluur/alpine
+file = gluur-alpine-*.tar.gz
+sha256 = f0265184607f50f42a2ad0148f04b27da13059e58b02a2721e2826be160d10a2
+
+[server]
+version = v0.1.0-dev.8+22.g3f9aef1
+commit = 3f9aef1d4c97461adfc21267518caa73fcd49c92
+repository = https://github.com/gluur/server
+file = server/gluur
+sha256 = 91cd8813f816e425a397e8754ecb62d9f5918932124ccf025d528a63a7939ff0

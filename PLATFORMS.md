@@ -57,7 +57,9 @@ GPL code is not copied or translated into the server. Facts about the hardware a
 1. Put the firmware in `firmware/CHIP/`, unchanged, with its licence file as `LICENSE.NAME` if it has one. Write the checksums of all files to
    `SHA256SUMS`, and origin (with the commit) and licence to `firmware/README.md`.
 2. Copy `tests/example` to `images/DEVICE`, and change the definition. See "The definition" below.
-3. Write `images/DEVICE/README.md`: inputs, what is closed, what has run on a real board. Add the image to the main README.
+3. As soon as other people can use the image: list its parts in `images/DEVICE/parts.lock`, see [`lib/parts.py`](lib/parts.py) for the words. Write
+   what it promises in `images/DEVICE/features`, with a check for each line, as for `nanokvm`. The README must have the same lines.
+   Write `images/DEVICE/README.md`: inputs, what is closed, what has run on a real board. Add the image to the main README.
 4. Run `tests/library.py`, and `tests/inputs.py INPUTS DEVICE`. They test every definition in the same way. Put cases that only this image can have in
    `images/DEVICE/tests/wrong.py`.
 5. Write a start in a virtual machine: `images/DEVICE/tests/start.py`.

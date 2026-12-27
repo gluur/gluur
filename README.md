@@ -30,6 +30,9 @@ This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.s
   the commit are added: `0.1.0-dev.3+1.g1a2b3c4`, and `.dirty` at the end if there are changes that are not committed. The server has the same rule.
 - It needs Python 3.9, and for the NanoKVM also e2fsprogs (`brew install e2fsprogs` on a Mac). It needs no root rights and mounts nothing.
 - The same inputs give the same image, byte for byte, with the same version of e2fsprogs.
+- `images/DEVICE/parts.lock`, if there is one, lists each part with version, commit, checksum and origin. The builder refuses other files.
+  With `--unlocked` it takes them, but the version then ends in `.unlocked`, and the manifest says that the image is no release. An image
+  names the versions of its parts in its manifest. [`tools/parts.py`](tools/parts.py) shows, changes and fetches the parts.
 - A wrong or unknown file in `INPUTS` ends the build with a reason, and leaves no image.
 
 ## Layout
@@ -38,6 +41,7 @@ This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.s
 |---|---|
 | `images/DEVICE/` | One folder for each image: definition (`image.py`), page, own files, own tests |
 | `firmware/CHIP/` | [All firmware files](firmware/README.md), with origin and checksums. By chip, because boards with one chip share them |
+| `tools/` | The list of parts |
 | `lib/` | What all images share: reading and checking inputs, version, manifest, partitions, file systems |
 | `tests/` | Tests for the library and for every image, and a small example |
 
