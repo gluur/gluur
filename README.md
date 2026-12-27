@@ -95,7 +95,7 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 |---|---|---|
 | [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, and the firmware files | Yes |
 | `gluur/server` | Server and page in the browser, for all devices | Not yet |
-| `gluur/alpine` | System for the NanoKVM, based on Alpine Linux | Not yet |
+| [`gluur/alpine`](https://github.com/gluur/alpine) | System for the NanoKVM, based on Alpine Linux | Yes |
 | [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002) | Kernel, drivers, and encoder firmware for the NanoKVM | Yes |
 | [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) | Boot loader for the NanoKVM | Yes |
 | [`gluur/linux-rv1106`](https://github.com/gluur/linux-rv1106) | Kernel and device trees for the JetKVM and PicoKVM | Yes |
@@ -104,7 +104,7 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 
 The names of the kernel and boot loader repositories end in the chip, because devices with the same chip share them.
 
-To make an image yourself, see [Building an image](BUILDING.md). It needs parts from repositories that are not public yet. For a new device, see [Adding a platform](PLATFORMS.md).
+To make an image yourself, see [Building an image](BUILDING.md). It needs the server, which is not public yet. For a new device, see [Adding a platform](PLATFORMS.md).
 
 ## License
 

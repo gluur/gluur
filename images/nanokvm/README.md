@@ -76,7 +76,7 @@ faster. In the second case write the image again.
 
 ## Inputs
 
-[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. `gluur/server` and `gluur/alpine` are
+[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. `gluur/server` is
 not public yet, so only their owner can make a complete image.
 
     tools/parts.py fetch nanokvm INPUTS        # gets the public parts, and says what is missing

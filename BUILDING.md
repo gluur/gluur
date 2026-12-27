@@ -4,7 +4,7 @@ Puts the boot loader, kernel, system, server and firmware together into one imag
 people who want to build an image themselves. The [main page](README.md) says what Gluur is.
 
 > [!WARNING]
-> No image from this repository has started on a real board yet. `gluur/server` and `gluur/alpine` are not public yet, so you cannot make
+> No image from this repository has started on a real board yet. `gluur/server` is not public yet, so you cannot make
 > a complete image from public parts only.
 
 | Image | Boards | What it is |
