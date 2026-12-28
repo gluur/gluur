@@ -20,10 +20,10 @@ static const struct {
 	{ 0x054, 3 },	/* GPIOA25: reset button of the computer */
 	{ 0x060, 3 },	/* GPIOA24: power light of the computer */
 	{ 0x04c, 3 },	/* GPIOA26: Wi-Fi on */
-	{ 0x070, 1 },	/* UART1: send and receive */
-	{ 0x074, 1 },
-	{ 0x068, 4 },	/* UART1: flow control */
-	{ 0x064, 4 },
+	{ 0x064, 6 },	/* UART1: send and receive, the messages of the start */
+	{ 0x068, 6 },
+	{ 0x070, 2 },	/* UART2: send and receive, for the attached computer */
+	{ 0x074, 2 },
 	{ 0x090, 5 },	/* I2C4: the HDMI chip */
 	{ 0x098, 5 },
 	{ 0x18c, 5 },	/* clock for a camera */

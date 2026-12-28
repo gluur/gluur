@@ -1,0 +1,51 @@
+The messages of the start go to UART1
+
+It is easier to reach on the boards than UART0. OpenSBI takes the port from the device
+tree, the first stage and U-Boot have it in their sources.
+
+--- a/fsbl/plat/cv181x/bl2/bl2_main.c
++++ b/fsbl/plat/cv181x/bl2/bl2_main.c
+@@ -55,6 +55,13 @@
+ 		console_init(0, PLAT_UART_CLK_IN_HZ, UART_DL_BAUDRATE);
+ 	}
+ 
++	/* The start program in the chip sets up UART0 only. UART1: clocks, reset, pins, speed. */
++	mmio_setbits_32(0x03002004, 0x3 << 16);
++	mmio_setbits_32(0x03003000, 0x1 << 24);
++	mmio_write_32(0x03001064, 6);	/* GPIOA19: send */
++	mmio_write_32(0x03001068, 6);	/* GPIOA18: receive */
++	console_init(0, PLAT_UART_CLK_IN_HZ, 115200);
++
+ 	ATF_STATE = ATF_STATE_BL2_MAIN;
+ 	time_records->fsbl_start = read_time_ms();
+ 
+--- a/fsbl/plat/cv181x/include/platform_def.h
++++ b/fsbl/plat/cv181x/include/platform_def.h
+@@ -261,6 +261,7 @@
+ #define HSPERI_BASE 0x04000000
+ #define SPINAND_BASE (HSPERI_BASE + 0x00060000)
+ #define UART0_BASE (HSPERI_BASE + 0x00140000)
++#define UART1_BASE (HSPERI_BASE + 0x00150000)
+ #define UART2_BASE (HSPERI_BASE + 0x00160000)
+ #define USB_BASE (HSPERI_BASE + 0x00340000)
+ #define EMMC_BASE (HSPERI_BASE + 0x00300000)
+@@ -358,7 +359,7 @@
+  * UART definitions
+  */
+ #if ROM_LOCATION == ROM_LOCATION_HSPERI_ROM
+-#define PLAT_BOOT_UART_BASE UART0_BASE
++#define PLAT_BOOT_UART_BASE UART1_BASE
+ #elif ROM_LOCATION == ROM_LOCATION_SPINOR1
+ #define PLAT_BOOT_UART_BASE UART2_BASE
+ #else
+--- a/u-boot-2021.10/include/configs/mars-asic.h
++++ b/u-boot-2021.10/include/configs/mars-asic.h
+@@ -70,7 +70,7 @@
+ #define SYS_COUNTER_FREQ_IN_SECOND 25000000
+ 
+ /* 16550 Serial Configuration */
+-#define CONFIG_SYS_NS16550_COM1		0x04140000
++#define CONFIG_SYS_NS16550_COM1		0x04150000
+ #define CONFIG_SYS_NS16550_SERIAL
+ #define CONFIG_SYS_NS16550_REG_SIZE	(-4)
+ #define CONFIG_SYS_NS16550_MEM32

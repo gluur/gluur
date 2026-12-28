@@ -16,7 +16,7 @@
 	#size-cells = <2>;
 
 	aliases {
-		serial0 = &uart0;
+		serial0 = &uart1;
 		ethernet0 = &ethernet;
 		mmc0 = &sd;
 	};
@@ -100,9 +100,9 @@
 		rx-fifo-depth = <8192>;
 	};
 
-	uart0: serial@4140000 {
+	uart1: serial@4150000 {
 		compatible = "snps,dw-apb-uart";
-		reg = <0x0 0x4140000 0x0 0x1000>;
+		reg = <0x0 0x4150000 0x0 0x1000>;
 		reg-shift = <2>;
 		reg-io-width = <4>;
 		clock-frequency = <25000000>;

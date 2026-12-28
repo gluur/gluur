@@ -51,7 +51,7 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 | Settings | `uEnv.txt` in the first partition: a line `name=value` for each, a zero byte at the end. Nothing is saved |
 | Command line of the kernel | From U-Boot. It replaces the one in the device tree |
 | Memory | From the device tree of the kernel |
-| Serial console | UART0, 115200 baud, on GPIOA16 (send) and GPIOA17 (receive) of the chip. We know of no public page that shows these pins on the boards |
+| Serial console | UART1, 115200 baud, on GPIOA19 (send) and GPIOA18 (receive) of the chip. The program in the chip itself writes to UART0, on GPIOA16. U-Boot does not wait for a key |
 | Watchdog | Off, except after a fatal error in the first stage. U-Boot has no driver for it |
 
 ## If it does not start
