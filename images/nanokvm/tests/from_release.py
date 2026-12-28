@@ -19,7 +19,7 @@ import common  # noqa: E402
 import ssh  # noqa: E402
 from trial import fail  # noqa: E402
 
-PORT_80 = "printf 'GET / HTTP/1.1\\r\\nHost: gluur.local\\r\\n\\r\\n' | nc -w 5 127.0.0.1 80 | head -n 1; true"
+PORT_80 = "(printf 'GET / HTTP/1.1\\r\\nHost: gluur.local\\r\\n\\r\\n'; sleep 2) | nc -w 5 127.0.0.1 80 | head -n 1; true"
 
 
 def main():
