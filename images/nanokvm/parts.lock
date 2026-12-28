@@ -1,5 +1,4 @@
 # The parts of the NanoKVM image. lib/parts.py explains the words, and tools/parts.py shows, changes and fetches the parts.
-# The version of `server` here is newer than the public one: only its owner can make a complete image.
 
 [boot-loader]
 version = 20260610_NanoKVM_Rev1_4_3
