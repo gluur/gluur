@@ -90,7 +90,7 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 |---|---|
 | `boot.sh` and the lists | BSD-3-Clause, like all of our own files |
 | `patches/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
-| `patches/0001-fsbl-never-write-fuses.patch` | Our changes: BSD-3-Clause. `bl2_opt.c` and `platform.h` have the same. `efuse.h` says "All rights reserved" (Cvitek), and `bl2_main.c` and `security.c` name no licence. We can give no rights to the lines of those three |
+| `patches/0001-fsbl-never-write-fuses.patch` | Our changes: BSD-3-Clause, as `bl2_opt.c` and `platform.h`. The lines of others keep the terms of their authors |
 
 No source and no finished `fip.bin` of others is in this repository. Not every file of the first stage says what is allowed with it. These are the 27
 source files that are compiled into `bl2`:
@@ -105,4 +105,4 @@ source files that are compiled into `bl2`:
 
 - Of the headers in `plat/sg200x`, `platform.h`, `platform_def.h` and `ddr_suspend.h` are BSD-3-Clause, and `efuse.h` says "All rights reserved". The
   others say nothing.
-- The source of scpcom has no licence for the whole. Sipeed's copy of the same source has one: GPL, version 2.
+- Sipeed's copy of the source of scpcom has a licence for the whole: GPL, version 2.
