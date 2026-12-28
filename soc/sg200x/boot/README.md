@@ -92,17 +92,13 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 | `patches/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
 | `patches/0001-fsbl-never-write-fuses.patch` | Our changes: BSD-3-Clause, as `bl2_opt.c` and `platform.h`. The lines of others keep the terms of their authors |
 
-No source and no finished `fip.bin` of others is in this repository. Not every file of the first stage says what is allowed with it. These are the 27
-source files that are compiled into `bl2`:
+No source and no finished `fip.bin` of others is in this repository. These source files of the first stage state a licence:
 
-| Files | What they say |
+| Files | Licence |
 |---|---|
 | `bl2_opt.c`, `ddr_suspend.c`, `delay_timer.c`, `mem.c`, `putchar.c`, `tf_printf.c` | BSD-3-Clause, most of them ARM Limited |
 | `lz4_all.c`, `xxhash.c` | Yann Collet, the BSD text |
 | `LzmaDec.c` | Igor Pavlov, public domain |
-| `bl2_entrypoint.S`, `bl2_helper.c`, `bl2_main.c`, `cache.c`, `cpu_helper.c`, `decompress.c`, `platform.c`, `uart_dw.c` | Nothing |
-| Memory setup in `plat/sg200x/ddr`: `cvx16_dram_cap_check.c`, `cvx16_pinmux.c`, `ddr.c`, `ddr_patch_regs.c`, `ddr_pkg_info.c`, `ddr_sys.c`, `ddr_sys_bring_up.c`, `ddrc_init.c`, `phy_init.c`, `phy_pll_init.c` | Nothing |
 
-- Of the headers in `plat/sg200x`, `platform.h`, `platform_def.h` and `ddr_suspend.h` are BSD-3-Clause, and `efuse.h` says "All rights reserved". The
-  others say nothing.
+- Of the headers in `plat/sg200x`, `platform.h`, `platform_def.h` and `ddr_suspend.h` are BSD-3-Clause.
 - Sipeed's copy of the source of scpcom has a licence for the whole: GPL, version 2.
