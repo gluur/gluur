@@ -22,6 +22,7 @@ sys.path[:0] = [HERE, os.path.join(TOP, "lib")]
 import common  # noqa: E402
 import define  # noqa: E402
 import fat16  # noqa: E402
+import kernel  # noqa: E402
 import parts  # noqa: E402
 import start  # noqa: E402
 
@@ -324,7 +325,11 @@ def guard(card):
     lines_of = card.file("/etc/inittab").decode().splitlines()
     need("::sysinit:/sbin/gluur-card guard &" in lines_of and "::respawn:/sbin/gluur-card guard" in lines_of, "nothing starts the guard")
     card.has("/sbin/gluur-card")
-    card.driver("extra/soph_wdt.ko")
+    if card.modules.startswith("/lib/modules/5."):
+        card.driver("extra/soph_wdt.ko")
+    else:
+        inside = kernel.options(card.image)
+        need(all(inside.get(n) == "y" for n in ("DW_WATCHDOG", "SG200X_EARLY_WATCHDOG")), "the kernel has no watchdog, or starts it late")
 
 
 @check("look", live=True)
