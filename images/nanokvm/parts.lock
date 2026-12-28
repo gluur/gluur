@@ -32,23 +32,23 @@ sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
 note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
-version = v0.1.0-rc.3
-commit = 84edd382c0727a9acf501967770ba7089117e45d
+version = v0.1.0-rc.4
+commit = c3fea83edb6d1d0d53aefe104be37f3c374bdb44
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = a0f399167e5fb98fe529842679087070d316b0f8d296517946a8c7b9c84f9795
+sha256 = 8dcaec346a68f8bd29fbe31fe5110966150534c31a0f598afa063fbafa208d2b
 
 [server]
-version = v0.1.0-rc.3
-commit = 4633065231fe4f86b98556e261ff2203307e4e49
+version = v0.1.0-rc.4
+commit = 276b912b2c2edf6fecb8e12c687415947bb2a46e
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = d69eea6383fa48cc05fdad32642c5609ace4d183beaf14142ad0fe37dd172513
+sha256 = 7b3d4b2f35b4e864699a33156a5ebbcb750effac93a1692dd5b9b91d6268a4c7
 
 [licences]
-version = v0.1.0-rc.3
-commit = 4633065231fe4f86b98556e261ff2203307e4e49
+version = v0.1.0-rc.4
+commit = 276b912b2c2edf6fecb8e12c687415947bb2a46e
 repository = https://github.com/gluur/server
 file = licences/
-sha256 = 620393c6710fe123e974c5703ba3de0d256e931db6135548bb10ecc2b55332ca
+sha256 = b143c295423b09b55c05e02b6c84be024a537d671ed6d9478d8a3cf9469a5972
 note = server.txt and COPYRIGHT-library.html.gz from tools/licences.py there; kernel-and-firmware.txt from tools/kernel.py here
