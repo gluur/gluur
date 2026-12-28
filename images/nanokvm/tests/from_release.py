@@ -94,13 +94,15 @@ def main():
         o.password = None
         o.starts("back", "a", "trial")
         time.sleep(30)
-        if o.device.mark() != ("b", False):
-            fail("back: %s stays before somebody logs in: %s" % (before, o.device.mark()))
+        # 0.1.0-rc.2 and older only stay after a login.
+        asks = before.endswith(("-rc.1", "-rc.2"))
+        if o.device.mark() != ("b" if asks else "a", False):
+            fail("back to %s: the mark is %s before somebody logs in" % (before, o.device.mark()))
         is_same("back")
         kit.visit(o, "back, after a login", "a", False)
         o.power()
         o.starts("back, after the plug", "a", "kept", before)
-        ok("back to %s over the page: it stays after a login" % before)
+        ok("back to %s over the page: it stays %s" % (before, "after a login" if asks else "without a login"))
 
         update("the update again")
         ok("the same update again: %s" % json.dumps({k: v for k, v in o.get("/api/update").items() if k in ("system", "system_failed")}))
