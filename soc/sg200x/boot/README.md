@@ -16,11 +16,11 @@ A newer kernel does not need it: the U-Boot in the original file starts our `boo
 | Stage | Task | Where | Source | Licence |
 |---|---|---|---|---|
 | Boot ROM | Loads the first stage from the card | In the chip | Closed, cannot be changed | - |
-| First stage (FSBL) | Clocks and memory, then loads the next two | `bl2` in `fip.bin` | [`fsbl`](sources.conf) | See below |
+| First stage (FSBL) | Clocks and memory, then loads the next two | `bl2` in `fip.bin` | [`fsbl`](sources.conf), by Sophgo | GPL-2.0-or-later |
 | OpenSBI | Services for the kernel. Stays in the first 512 KB of the memory | `monitor` | [`opensbi`](sources.conf), based on 1.2 | BSD-2-Clause |
 | U-Boot 2021.10 | Loads `boot.sd` | `loader_2nd`, packed | [`u-boot`](sources.conf) | GPL-2.0-or-later |
 
-All sources are the versions of scpcom, by commit. We change this:
+The first stage is Sophgo's, the other two are the versions of scpcom. All are named by commit. We change this:
 
 - No code that writes fuses, see below.
 - OpenSBI has only the drivers for this chip, and no suspend to memory.
@@ -29,8 +29,7 @@ All sources are the versions of scpcom, by commit. We change this:
 - No program for the second core, and 75 MB of memory for video. Both are like on the original cards.
 - No clock and no name of a machine in the files, so that every build gives the same bytes.
 
-The setup of the memory is C source with tables. The first stage also loads 8 KB of memory settings from `fip.bin`, but uses none of them, so ours
-are zeros. Every program in `fip.bin` is built from source. The compiler is a finished program, T-Head's GCC 10.2, checked by its sum.
+The setup of the memory is C source with tables. Every program in `fip.bin` is built from source. The compiler is a finished program, T-Head's GCC 10.2, checked by its sum.
 
 ## Fuses
 
@@ -60,7 +59,7 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 | What the serial line shows | Likely cause |
 |---|---|
 | Nothing | The wires, or the file is damaged or not in the first partition |
-| `FSBL`, and it stops | Memory. Since November 2026, Sipeed's first stage knows more memory chips than this one, so a newer board may need theirs |
+| `FSBL`, and it stops | Memory. The lines before it name the kind of memory that was found |
 | The first stage, but no U-Boot | OpenSBI or U-Boot was not loaded |
 | U-Boot says `Bad Data Hash`, or finds no configuration | `boot.sd` |
 | `Starting kernel`, and then nothing | Put `othbootargs=earlycon=sbi riscv.fwsz=0x80000 release loglevel=8` in `uEnv.txt` to see messages |
@@ -92,15 +91,14 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 | `boot.sh`, the lists and `board` | BSD-3-Clause, like all of our own files. The device tree also GPL-2.0-or-later |
 | `patches/0001-opensbi-no-suspend.patch` | BSD-2-Clause, like OpenSBI |
 | `patches/no-fuses/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
-| `patches/no-fuses/0001-fsbl-never-write-fuses.patch` | Our changes: BSD-3-Clause, as `bl2_opt.c` and `platform.h`. The lines of others keep the terms of their authors |
+| `patches/no-fuses/0001-fsbl-never-write-fuses.patch` | GPL-2.0-or-later, like the first stage |
 
-No source and no finished `fip.bin` of others is in this repository. These source files of the first stage state a licence:
+No source and no finished `fip.bin` of others is in this repository. A finished `fip.bin` contains programs under the GPL: who gives it to others also
+gives them the complete source, with our patches and these scripts. The first stage also has parts with other terms:
 
 | Files | Licence |
 |---|---|
-| `bl2_opt.c`, `ddr_suspend.c`, `delay_timer.c`, `mem.c`, `putchar.c`, `tf_printf.c` | BSD-3-Clause, most of them ARM Limited |
-| `lz4_all.c`, `xxhash.c` | Yann Collet, the BSD text |
-| `LzmaDec.c` | Igor Pavlov, public domain |
-
-- Of the headers in `plat/sg200x`, `platform.h`, `platform_def.h` and `ddr_suspend.h` are BSD-3-Clause.
-- Sipeed's copy of the source of scpcom has a licence for the whole: GPL, version 2.
+| Parts of Arm's Trusted Firmware | BSD-3-Clause |
+| The C library headers | BSD, from FreeBSD and the University of California |
+| `lz4_all.c`, `xxhash.c` | BSD-2-Clause, Yann Collet |
+| `LzmaDec.c` | Public domain, Igor Pavlov |

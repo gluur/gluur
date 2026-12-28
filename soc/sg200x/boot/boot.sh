@@ -37,6 +37,7 @@ boot_build() {
 	apply "$t" "$here/boot/patches"
 	if [ "${VARIANT:-}" != vendor ]; then
 		apply "$t" "$here/boot/patches/no-fuses"
+		cp "$here/boot/board/efuse.h" "$t/fsbl/plat/cv181x/include/security/"
 		rev=$rev-gluur
 	fi
 	# No clock, and no name of a Git tree around it.
@@ -44,9 +45,6 @@ boot_build() {
 		"$t/fsbl/make_helpers/build_macros.mk"
 	sed -i "s|^BUILD_STRING := g\$(shell git.*|BUILD_STRING := g$rev|; /^BUILD_STRING := \${BUILD_STRING}/d" \
 		"$t/fsbl/Makefile"
-
-	# The first stage loads these 8 KB, prints the first word, and uses nothing of them.
-	head -c 8192 /dev/zero > "$t/fsbl/test/cv181x/ddr_param.bin"
 
 	# Our files for the board. The sources ask for them by these names.
 	b=$here/boot/board
@@ -84,7 +82,7 @@ uboot_make() {
 # DDR3 memory with 1866 MT/s, the one in the package of the SG2002. Its makefile changes
 # some of these values, so they may not stand behind "make".
 fsbl_make() {
-	CHIP_ARCH=SG200X ARCH=riscv BOOT_CPU=riscv DDR_CFG=ddr3_1866_x16 TPU_PERF_MODE=y SUSPEND=y STORAGE=sd \
+	CHIP_ARCH=CV181X ARCH=riscv BOOT_CPU=riscv DDR_CFG=ddr3_1866_x16 TPU_PERF_MODE=y STORAGE=sd \
 		make -C "$B/top/fsbl" -j"$J" O="$B/top/fsbl/build/out" CROSS_COMPILE="$BOOT_CROSS" \
 		LOADER_2ND_PATH="$B/top/out/u-boot.bin"
 }
