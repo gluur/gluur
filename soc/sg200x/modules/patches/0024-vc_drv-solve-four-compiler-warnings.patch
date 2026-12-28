@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:18:04 +0100
+Subject: [PATCH] vc_drv: solve four compiler warnings
+
+Two pointers were passed on without a value, only to be set by the function
+that got them: they are local there now. One was read before it had a value,
+without effect. And one case ran on into the next, which does nothing.
+---
+ interdrv/cvi_vc_drv/vcodec/cvi/cvi_enc_internal.c           | 2 +-
+ .../cvi_vc_drv/vcodec/sample/helper/misc/cnm_video_helper.c | 6 +++---
+ interdrv/cvi_vc_drv/vcodec/vpuapi/product.c                 | 1 +
+ 3 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/interdrv/cvi_vc_drv/vcodec/cvi/cvi_enc_internal.c b/interdrv/cvi_vc_drv/vcodec/cvi/cvi_enc_internal.c
+index 20d22e9..ed31906 100644
+--- a/interdrv/cvi_vc_drv/vcodec/cvi/cvi_enc_internal.c
++++ b/interdrv/cvi_vc_drv/vcodec/cvi/cvi_enc_internal.c
+@@ -1213,7 +1213,7 @@ static void cviPrintPageTable(CodecInst *pCodecInst)
+ 	EncInfo *pEncInfo = &pCodecInst->CodecInfo->encInfo;
+ 	EncOpenParam *pOpenParam = &pEncInfo->openParam;
+ 	AddrRemap *par = &pEncInfo->addrRemap;
+-	PageEntry *pEntry;
++	PageEntry *pEntry = NULL;
+ 
+ 	int comp, i, val, addr;
+ 	int fb;
+diff --git a/interdrv/cvi_vc_drv/vcodec/sample/helper/misc/cnm_video_helper.c b/interdrv/cvi_vc_drv/vcodec/sample/helper/misc/cnm_video_helper.c
+index d14b15d..5a9e0ea 100644
+--- a/interdrv/cvi_vc_drv/vcodec/sample/helper/misc/cnm_video_helper.c
++++ b/interdrv/cvi_vc_drv/vcodec/sample/helper/misc/cnm_video_helper.c
+@@ -897,12 +897,13 @@ static void SwapPixelOrder(Uint8 *data)
+ 
+ static void StoreYuvImageBurstLinearCbCrInterleaveHelper(
+ 	Uint8 *ptrCb, Uint8 *ptrCr,
+-	Uint8 *pTemp, Uint32 *pTempLeft32, Uint32 *pTempRight32,
++	Uint8 *pTemp,
+ 	BOOL nv21, FrameBufferFormat format, int interLeave,
+ 	Int32 dramBusWidth, Uint32 x, Uint32 stride, Uint32 bpp)
+ {
+ 	Int32 k;
+ 	Uint32 temp_32;
++	Uint32 *pTempLeft32, *pTempRight32;
+ 
+ 	if (interLeave == TRUE) {
+ 		for (k = 0; k < dramBusWidth &&
+@@ -1293,7 +1294,6 @@ static Uint32 StoreYuvImageBurstLinear(Uint32 coreIdx, FrameBuffer *fbSrc,
+ 		Uint8 *dstAddrCr;
+ 		Uint8 *ptrCb, *ptrCr;
+ 		Int32 cbcr_per_2pix = 1;
+-		Uint32 *pTempLeft32, *pTempRight32;
+ 
+ 		dstAddrCb = pDst + dstWidth * dstHeight;
+ 		dstAddrCr = dstAddrCb + dstChromaWidth * dstChromaHeight;
+@@ -1317,7 +1317,7 @@ static Uint32 StoreYuvImageBurstLinear(Uint32 coreIdx, FrameBuffer *fbSrc,
+ 
+ 				StoreYuvImageBurstLinearCbCrInterleaveHelper(
+ 					ptrCb, ptrCr,
+-					pTemp, pTempLeft32, pTempRight32,
++					pTemp,
+ 					nv21, format, interLeave,
+ 					dramBusWidth, x, stride, bpp);
+ 			}
+diff --git a/interdrv/cvi_vc_drv/vcodec/vpuapi/product.c b/interdrv/cvi_vc_drv/vcodec/vpuapi/product.c
+index a12a483..404b2d3 100644
+--- a/interdrv/cvi_vc_drv/vcodec/vpuapi/product.c
++++ b/interdrv/cvi_vc_drv/vcodec/vpuapi/product.c
+@@ -507,6 +507,7 @@ RetCode ProductCheckDecOpenParam(DecOpenParam *param)
+ 				CVI_VC_ERR("wtlMode\n");
+ 				return RETCODE_INVALID_PARAM;
+ 			}
++			break;
+ 		default:
+ 			break;
+ 		}
+-- 
+2.47.3
+

@@ -1,0 +1,3 @@
+# file  sha256  url
+# Go, to assemble our encoder firmware.
+go1.27.3.linux-amd64.tar.gz 65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40 https://go.dev/dl/go1.27.3.linux-amd64.tar.gz

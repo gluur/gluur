@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * NanoKVM boards with the SG2002: Cube, Lite and PCIe.
+ *
+ * Copyright (c) 2026, The Gluur authors
+ * The nodes of the media drivers and several board settings come from
+ * soc/sg2002/boards/nanokvm-common.dtsi of github.com/dormancygrace/NanoKVM-OS.
+ *
+ * The programs of the image drive the GPIO lines for power, reset, the HDMI
+ * chip, the display and Wi-Fi through /sys/class/gpio, and choose the pins
+ * themselves. So nothing here may take those lines: no hogs, no reset driver.
+ */
+#include "sg2002-licheerv-nano-b.dts"
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	aliases {
+		ethernet0 = &gmac0;
+		gpio4 = &gpio4;
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+		i2c2 = &i2c2;
+		i2c3 = &i2c3;
+		i2c4 = &i2c4;
+		i2c5 = &display_i2c;
+		mmc0 = &sdhci0;
+		mmc1 = &sdhci1;
+	};
+
+	/* As with 5.10: the last 2 MB stay unused. */
+	memory@80000000 {
+		reg = <0x80000000 0xfe00000>;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* OpenSBI; the processor may not touch it from Linux. */
+		firmware@80000000 {
+			reg = <0x80000000 0x80000>;
+			no-map;
+		};
+
+		/* Pictures and encoded video, 75 MB as with 5.10. */
+		video_memory: video {
+			size = <0x4b00000>;
+			alignment = <0x200000>;
+		};
+	};
+
+	video-memory {
+		compatible = "gluur,sg200x-vmem";
+		memory-region = <&video_memory>;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		key-user {
+			label = "User Key";
+			linux,code = <KEY_DISPLAYTOGGLE>;
+			debounce-interval = <1>;
+			gpios = <&porta 30 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-user {
+			label = "led-user";
+			gpios = <&porta 14 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "activity";
+		};
+	};
+
+	/* Bus 5: the display of some boards. i2c-gpio is loaded only for them. */
+	display_i2c: i2c-display {
+		compatible = "i2c-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		scl-gpios = <&porta 15 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		sda-gpios = <&porta 27 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <5>;
+	};
+
+	thermal-zones {
+		soc-thermal {
+			polling-delay = <1000>;
+			polling-delay-passive = <1000>;
+			thermal-sensors = <&soc_temp>;
+
+			trips {
+				/* 5.10 turns the board off at this temperature too. */
+				soc-critical {
+					temperature = <130000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+		};
+	};
+
+	sys {
+		compatible = "cvitek,sys";
+	};
+};
+
+&{/soc} {
+	base@a0c8000 {
+		compatible = "cvitek,base";
+		reg = <0xa0c8000 0x20>;
+		reg-names = "vip_sys";
+		clocks = <&clk CLK_CFG_REG_VIP>;
+		clock-names = "cfg_reg";
+	};
+
+	cif@a0c2000 {
+		compatible = "cvitek,cif";
+		reg = <0xa0c2000 0x2000>, <0xa0d0000 0x1000>, <0xa0c4000 0x2000>,
+		      <0xa0c6000 0x2000>, <0x3001c30 0x30>;
+		reg-names = "csi_mac0", "csi_wrap0", "csi_mac1", "csi_mac2", "pad_ctrl";
+		snsr-reset = <&porte 1 GPIO_ACTIVE_LOW>;
+		resets = <&rst 0x46>, <&rst 0x48>, <&rst 0x47>, <&rst 0x49>;
+		reset-names = "phy0", "phy1", "phy-apb0", "phy-apb1";
+		clocks = <&clk CLK_CAM0>, <&clk CLK_CAM1>, <&clk CLK_SRC_VIP_SYS_2>,
+			 <&clk CLK_MIPIMPLL>, <&clk CLK_DISPPLL>, <&clk CLK_FPLL>,
+			 <&clk CLK_CSI0_RX_VIP>;
+		clock-names = "clk_cam0", "clk_cam1", "clk_sys_2", "clk_mipimpll",
+			      "clk_disppll", "clk_fpll", "csi0_rx";
+		interrupts = <26 IRQ_TYPE_LEVEL_HIGH>, <27 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csi0", "csi1";
+	};
+
+	vi@a000000 {
+		compatible = "cvitek,vi";
+		reg = <0xa000000 0x80000>;
+		clocks = <&clk CLK_SRC_VIP_SYS_0>, <&clk CLK_SRC_VIP_SYS_1>,
+			 <&clk CLK_SRC_VIP_SYS_2>, <&clk CLK_SRC_VIP_SYS_3>,
+			 <&clk CLK_AXI_VIP>, <&clk CLK_CSI_BE_VIP>, <&clk CLK_RAW_VIP>,
+			 <&clk CLK_ISP_TOP_VIP>, <&clk CLK_CSI_MAC0_VIP>,
+			 <&clk CLK_CSI_MAC1_VIP>, <&clk CLK_CSI_MAC2_VIP>;
+		clock-names = "clk_sys_0", "clk_sys_1", "clk_sys_2", "clk_sys_3",
+			      "clk_axi", "clk_csi_be", "clk_raw", "clk_isp_top",
+			      "clk_csi_mac0", "clk_csi_mac1", "clk_csi_mac2";
+		clock-freq-vip-sys1 = <300000000>;
+		interrupts = <24 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "isp";
+	};
+
+	vpss@a080000 {
+		compatible = "cvitek,vpss";
+		reg = <0xa080000 0x10000>, <0xa0d1000 0x100>;
+		reg-names = "sc";
+		clocks = <&clk CLK_SRC_VIP_SYS_0>, <&clk CLK_SRC_VIP_SYS_1>,
+			 <&clk CLK_SRC_VIP_SYS_2>, <&clk CLK_IMG_D_VIP>,
+			 <&clk CLK_IMG_V_VIP>, <&clk CLK_SC_TOP_VIP>, <&clk CLK_SC_D_VIP>,
+			 <&clk CLK_SC_V1_VIP>, <&clk CLK_SC_V2_VIP>, <&clk CLK_SC_V3_VIP>;
+		clock-names = "clk_sys_0", "clk_sys_1", "clk_sys_2", "clk_img_d",
+			      "clk_img_v", "clk_sc_top", "clk_sc_d", "clk_sc_v1",
+			      "clk_sc_v2", "clk_sc_v3";
+		clock-freq-vip-sys1 = <300000000>;
+		interrupts = <25 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "sc";
+	};
+
+	vcodec@b020000 {
+		compatible = "cvitek,asic-vcodec";
+		reg = <0xb020000 0x10000>, <0xb010000 0x10000>, <0xb030000 0x100>,
+		      <0xb058000 0x100>, <0xb050000 0x400>;
+		reg-names = "h265", "h264", "vc_ctrl", "vc_sbm", "vc_addr_remap";
+		clocks = <&clk CLK_AXI_VIDEO_CODEC>, <&clk CLK_H264C>, <&clk CLK_APB_H264C>,
+			 <&clk CLK_H265C>, <&clk CLK_APB_H265C>, <&clk CLK_VC_SRC0>,
+			 <&clk CLK_VC_SRC1>, <&clk CLK_VC_SRC2>, <&clk CLK_CFG_REG_VC>;
+		clock-names = "clk_axi_video_codec", "clk_h264c", "clk_apb_h264c",
+			      "clk_h265c", "clk_apb_h265c", "clk_vc_src0",
+			      "clk_vc_src1", "clk_vc_src2", "clk_cfg_reg_vc";
+		interrupts = <22 IRQ_TYPE_LEVEL_HIGH>, <21 IRQ_TYPE_LEVEL_HIGH>,
+			     <23 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "h265", "h264", "sbm";
+	};
+
+	jpu@b000000 {
+		compatible = "cvitek,asic-jpeg";
+		reg = <0xb000000 0x300>, <0xb030000 0x100>, <0xb058000 0x100>;
+		reg-names = "jpeg", "vc_ctrl", "vc_sbm";
+		clocks = <&clk CLK_AXI_VIDEO_CODEC>, <&clk CLK_JPEG>, <&clk CLK_APB_JPEG>,
+			 <&clk CLK_VC_SRC0>, <&clk CLK_VC_SRC1>, <&clk CLK_VC_SRC2>,
+			 <&clk CLK_CFG_REG_VC>;
+		clock-names = "clk_axi_video_codec", "clk_jpeg", "clk_apb_jpeg",
+			      "clk_vc_src0", "clk_vc_src1", "clk_vc_src2", "clk_cfg_reg_vc";
+		resets = <&rst 0x04>;
+		reset-names = "jpeg";
+		interrupts = <20 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "jpeg";
+	};
+
+	cvi-vc-drv@b030000 {
+		compatible = "cvitek,cvi_vc_drv";
+		reg = <0xb030000 0x100>, <0xb058000 0x100>, <0xb050000 0x400>;
+		reg-names = "vc_ctrl", "vc_sbm", "vc_addr_remap";
+	};
+
+	watchdog@3010000 {
+		compatible = "sophgo,cv1800b-wdt", "snps,dw-wdt";
+		reg = <0x03010000 0x1000>;
+		clocks = <&clk CLK_APB_WDT>;
+		resets = <&rst RST_WDT>;
+	};
+
+	/* For AES and SHA. Linux knows no clock for it. */
+	crypto@2060000 {
+		compatible = "gluur,sg200x-cryptodma";
+		reg = <0x02060000 0x1000>;
+	};
+
+	efuse@3050000 {
+		compatible = "gluur,sg200x-efuse";
+		reg = <0x03050000 0x1000>;
+		clocks = <&clk CLK_EFUSE>, <&clk CLK_APB_EFUSE>;
+		clock-names = "efuse", "bus";
+	};
+
+	soc_temp: temperature-sensor@30e0000 {
+		compatible = "gluur,sg200x-thermal";
+		reg = <0x030e0000 0x1000>;
+		clocks = <&clk CLK_TEMPSEN>;
+		#thermal-sensor-cells = <0>;
+	};
+};
+
+/* Both caches have 256 sets (measured by NanoKVM-OS, patch 0072). */
+&cpu0 {
+	d-cache-sets = <256>;
+	i-cache-sets = <256>;
+};
+
+/* The numbers of 5.10, which the programs of the image use. */
+&porta { gluur,gpio-base = <480>; };
+&portb { gluur,gpio-base = <448>; };
+&portc { gluur,gpio-base = <416>; };
+&portd { gluur,gpio-base = <384>; };
+&porte { gluur,gpio-base = <352>; };
+
+/*
+ * The controller divides the clock of the card from the functional clock.
+ * cv180x.dtsi has the two names the other way round (found by NanoKVM-OS).
+ * The card stays at 25 MHz as with 5.10 until faster is tested on a board.
+ */
+&sdhci0 {
+	clocks = <&clk CLK_SD0>, <&clk CLK_AXI4_SD0>;
+	clock-names = "core", "bus";
+	max-frequency = <25000000>;
+};
+
+&pinctrl {
+	sdhci1_cfg: sdhci1-cfg {
+		sdio-clock-pins {
+			pinmux = <PINMUX(PIN_SD1_CLK, 0)>;
+			power-source = <3300>;
+		};
+
+		sdio-command-data-pins {
+			pinmux = <PINMUX(PIN_SD1_CMD, 0)>,
+				 <PINMUX(PIN_SD1_D0, 0)>, <PINMUX(PIN_SD1_D1, 0)>,
+				 <PINMUX(PIN_SD1_D2, 0)>, <PINMUX(PIN_SD1_D3, 0)>;
+			bias-pull-up;
+			power-source = <3300>;
+		};
+	};
+};
+
+/* Wi-Fi */
+&sdhci1 {
+	clocks = <&clk CLK_SD1>, <&clk CLK_AXI4_SD1>;
+	clock-names = "core", "bus";
+	pinctrl-0 = <&sdhci1_cfg>;
+	pinctrl-names = "default";
+	bus-width = <4>;
+	max-frequency = <25000000>;
+	no-1-8-v;
+	no-mmc;
+	no-sd;
+	non-removable;
+	status = "okay";
+};
+
+/* Used only by the AXI DMA controller, which is off. */
+&dmamux { status = "disabled"; };
+
+&mdio { status = "okay"; };
+/* With the number here, the PHY need not answer before it is set up. */
+&internal_ephy {
+	compatible = "ethernet-phy-id0043.5649", "ethernet-phy-ieee802.3-c22";
+};
+&gmac0 { status = "okay"; };
+
+&i2c0 { status = "okay"; };
+&i2c1 { status = "okay"; };
+&i2c2 { status = "okay"; };
+&i2c3 { status = "okay"; };
+
+/* The HDMI chip, and the display of some boards. */
+&i2c4 {
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&uart1 { status = "okay"; };
+&uart2 { status = "okay"; };
+&uart3 { status = "okay"; };
+
+&usb {
+	dr_mode = "peripheral";
+	g-rx-fifo-size = <536>;
+	g-np-tx-fifo-size = <32>;
+	g-tx-fifo-size = <768 512 512 384 128 128>;
+	status = "okay";
+};

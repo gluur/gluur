@@ -1,0 +1,166 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:15:27 +0100
+Subject: [PATCH] cif: bring the pin names that the driver uses
+
+They were in headers of the pin driver of Sophgo's Linux 5.10.
+---
+ interdrv/cif/Makefile                     |   1 -
+ interdrv/cif/chip/cv181x/pinctrl-cv181x.h | 133 ++++++++++++++++++++++
+ 2 files changed, 133 insertions(+), 1 deletion(-)
+ create mode 100644 interdrv/cif/chip/cv181x/pinctrl-cv181x.h
+
+diff --git a/interdrv/cif/Makefile b/interdrv/cif/Makefile
+index 1d0dc90..ed2dbe5 100644
+--- a/interdrv/cif/Makefile
++++ b/interdrv/cif/Makefile
+@@ -10,7 +10,6 @@ obj-m += soph_mipi_rx.o
+ 
+ ccflags-y += -I$(PWD)/chip/$(CVIARCH_L)/ -I$(PWD)/common/
+ ccflags-y += -I$(PWD)/../include/common/uapi/ -I$(PWD)/../include/chip/$(CVIARCH_L)/uapi/
+-ccflags-y += -I$(srctree)/drivers/pinctrl/cvitek/
+ ccflags-y += -I$(PWD)/../include/common/kapi/
+ ccflags-y += -I$(PWD)/../base/chip/$(CVIARCH_L)/
+ 
+diff --git a/interdrv/cif/chip/cv181x/pinctrl-cv181x.h b/interdrv/cif/chip/cv181x/pinctrl-cv181x.h
+new file mode 100644
+index 0000000..251ec17
+--- /dev/null
++++ b/interdrv/cif/chip/cv181x/pinctrl-cv181x.h
+@@ -0,0 +1,133 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Copyright (C) Cvitek Co., Ltd. 2019-2021. All rights reserved.
++ *
++ * The part of three headers in drivers/pinctrl/cvitek of Sophgo's Linux 5.10
++ * that this driver uses. Linux has no such headers.
++ */
++#ifndef __PINCTRL_CV181X_H__
++#define __PINCTRL_CV181X_H__
++
++#include <linux/io.h>
++
++#define FMUX_GPIO_FUNCSEL_VIVO_D10 0x134
++#define FMUX_GPIO_FUNCSEL_VIVO_D10_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D10_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D9 0x138
++#define FMUX_GPIO_FUNCSEL_VIVO_D9_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D9_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D8 0x13c
++#define FMUX_GPIO_FUNCSEL_VIVO_D8_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D8_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D7 0x140
++#define FMUX_GPIO_FUNCSEL_VIVO_D7_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D7_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D6 0x144
++#define FMUX_GPIO_FUNCSEL_VIVO_D6_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D6_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D5 0x148
++#define FMUX_GPIO_FUNCSEL_VIVO_D5_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D5_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D4 0x14c
++#define FMUX_GPIO_FUNCSEL_VIVO_D4_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D4_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D3 0x150
++#define FMUX_GPIO_FUNCSEL_VIVO_D3_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D3_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D2 0x154
++#define FMUX_GPIO_FUNCSEL_VIVO_D2_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D2_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D1 0x158
++#define FMUX_GPIO_FUNCSEL_VIVO_D1_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D1_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_VIVO_D0 0x15c
++#define FMUX_GPIO_FUNCSEL_VIVO_D0_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_D0_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX5N 0x164
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX5N_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX5N_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX5P 0x168
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX5P_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX5P_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX4N 0x16c
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX4N_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX4N_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX4P 0x170
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX4P_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX4P_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX3N 0x174
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX3N_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX3N_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX3P 0x178
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX3P_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX3P_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX2N 0x17c
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX2N_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX2N_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX2P 0x180
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX2P_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX2P_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX1N 0x184
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX1N_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX1N_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX1P 0x188
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX1P_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX1P_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX0N 0x18c
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX0N_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX0N_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX0P 0x190
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX0P_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPIRX0P_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM2 0x1a4
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM2_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM2_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP2 0x1a8
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP2_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP2_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM1 0x1ac
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM1_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM1_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP1 0x1b0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP1_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP1_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM0 0x1b4
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM0_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXM0_MASK 0x7
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP0 0x1b8
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP0_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_PAD_MIPI_TXP0_MASK 0x7
++#define PAD_MIPIRX4N__VI0_CLK 1
++#define FMUX_GPIO_FUNCSEL_VIVO_CLK 0x160
++#define FMUX_GPIO_FUNCSEL_VIVO_CLK_OFFSET 0
++#define FMUX_GPIO_FUNCSEL_VIVO_CLK_MASK 0x7
++#define VIVO_CLK__VI1_CLK 1
++#define VIVO_CLK__VI2_CLK 0
++
++#define PINMUX_BASE 0x03001000
++#define PINMUX_MASK(PIN_NAME) FMUX_GPIO_FUNCSEL_##PIN_NAME##_MASK
++#define PINMUX_OFFSET(PIN_NAME) FMUX_GPIO_FUNCSEL_##PIN_NAME##_OFFSET
++#define PINMUX_VALUE(PIN_NAME, FUNC_NAME) PIN_NAME##__##FUNC_NAME
++#define PINMUX_CONFIG(PIN_NAME, FUNC_NAME) \
++		mmio_clrsetbits_32(PINMUX_BASE + FMUX_GPIO_FUNCSEL_##PIN_NAME, \
++						   PINMUX_MASK(PIN_NAME) << PINMUX_OFFSET(PIN_NAME), \
++						   PINMUX_VALUE(PIN_NAME, FUNC_NAME))
++
++static inline void mmio_clrsetbits_32(uintptr_t addr,
++				      uint32_t clear,
++				      uint32_t set)
++{
++	void __iomem *tpreg;
++
++	tpreg = ioremap(addr, 0x4);
++	if (IS_ERR(tpreg)) {
++		pr_err("ioremap %p failed\n", (void *)addr);
++		return;
++	}
++
++	iowrite32((ioread32(tpreg) & ~clear) | set, tpreg);
++
++	iounmap(tpreg);
++}
++
++#endif
+-- 
+2.47.3
+

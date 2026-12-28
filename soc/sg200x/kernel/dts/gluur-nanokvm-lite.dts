@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+// Copyright (c) 2026, The Gluur authors
+#include "gluur-nanokvm.dtsi"
+
+/ {
+	model = "Sipeed NanoKVM Lite";
+	compatible = "sipeed,nanokvm-lite", "sipeed,nanokvm", "sophgo,sg2002";
+};

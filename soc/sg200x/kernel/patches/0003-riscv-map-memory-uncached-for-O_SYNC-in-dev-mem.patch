@@ -1,0 +1,45 @@
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Subject: [PATCH] riscv: map memory as normal uncached for O_SYNC in /dev/mem
+
+/dev/mem opened with O_SYNC gives a strongly ordered device mapping, also
+for main memory. Reading encoded pictures that way is very slow, and an
+unaligned access can fail. Do what arm64 does: device mapping only outside
+main memory, normal uncached memory for the rest.
+
+Signed-off-by: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+---
+diff --git a/arch/riscv/include/asm/pgtable.h b/arch/riscv/include/asm/pgtable.h
+--- a/arch/riscv/include/asm/pgtable.h
++++ b/arch/riscv/include/asm/pgtable.h
+@@ -749,6 +749,11 @@
+ 
+ #define pgprot_dmacoherent pgprot_writecombine
+ 
++struct file;
++#define __HAVE_PHYS_MEM_ACCESS_PROT
++extern pgprot_t phys_mem_access_prot(struct file *file, unsigned long pfn,
++				     unsigned long size, pgprot_t vma_prot);
++
+ /*
+  * Both Svade and Svadu control the hardware behavior when the PTE A/D bits need to be set. By
+  * default the M-mode firmware enables the hardware updating scheme when only Svadu is present in
+diff --git a/arch/riscv/mm/init.c b/arch/riscv/mm/init.c
+--- a/arch/riscv/mm/init.c
++++ b/arch/riscv/mm/init.c
+@@ -76,6 +76,16 @@
+ 
+ phys_addr_t dma32_phys_limit __initdata;
+ 
++pgprot_t phys_mem_access_prot(struct file *file, unsigned long pfn,
++			      unsigned long size, pgprot_t vma_prot)
++{
++	if (!pfn_valid(pfn))
++		return pgprot_noncached(vma_prot);
++	if (file->f_flags & O_SYNC)
++		return pgprot_writecombine(vma_prot);
++	return vma_prot;
++}
++
+ void __init arch_zone_limits_init(unsigned long *max_zone_pfns)
+ {
+ #ifdef CONFIG_ZONE_DMA32

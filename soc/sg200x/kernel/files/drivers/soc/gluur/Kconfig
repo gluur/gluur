@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "Gluur drivers for the SG200x"
+	depends on ARCH_SOPHGO || COMPILE_TEST
+
+config SG200X_EFUSE
+	bool "Read the eFuses of the SG200x"
+	depends on OF && COMMON_CLK
+	help
+	  Chip number and calibration values. Read only.
+
+config SG200X_EPHY
+	bool "Ethernet PHY inside the SG200x"
+	depends on SG200X_EFUSE && PHYLIB=y
+
+config SG200X_THERMAL
+	bool "Temperature sensor of the SG200x"
+	depends on THERMAL_OF && COMMON_CLK
+
+config SG200X_VMEM
+	bool "Memory for the video drivers of the SG200x"
+	depends on OF_RESERVED_MEM && MMU
+	help
+	  Hands out pieces of a reserved area to the capture, scaling and
+	  encoder drivers.
+
+endmenu

@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Linux on the SG200x: what our boards need. The build adds the defaults.
+CONFIG_LOCALVERSION="-gluur"
+# A warning stops the build, also for our own drivers.
+CONFIG_WERROR=y
+# CONFIG_LOCALVERSION_AUTO is not set
+CONFIG_KERNEL_UNCOMPRESSED=y
+# The chip and its C906 core
+CONFIG_EXPERT=y
+CONFIG_NONPORTABLE=y
+CONFIG_ARCH_SOPHGO=y
+CONFIG_ARCH_THEAD=y
+CONFIG_ERRATA_THEAD=y
+CONFIG_ERRATA_THEAD_MAE=y
+CONFIG_ERRATA_THEAD_CMO=y
+CONFIG_RISCV_NONSTANDARD_CACHE_OPS=y
+CONFIG_RISCV_EFFICIENT_UNALIGNED_ACCESS=y
+# CONFIG_SMP is not set
+# No program of the image uses the old vector instructions of the C906.
+# CONFIG_RISCV_ISA_V is not set
+# CONFIG_RISCV_ISA_SVNAPOT is not set
+# CONFIG_RISCV_ISA_SVPBMT is not set
+# CONFIG_RISCV_ISA_ZBA is not set
+# CONFIG_RISCV_ISA_ZBB is not set
+# CONFIG_RISCV_ISA_ZBC is not set
+# CONFIG_RISCV_ISA_ZBKB is not set
+# CONFIG_EFI is not set
+# CONFIG_DEBUG_FS_ALLOW_NONE is not set
+CONFIG_DEBUG_FS=y
+CONFIG_CLK_SOPHGO_CV1800=y
+CONFIG_PINCTRL_SOPHGO_SG2002=y
+CONFIG_RESET_CONTROLLER=y
+CONFIG_RESET_SIMPLE=y
+CONFIG_SOPHGO_CV1800_RTCSYS=y
+CONFIG_MFD_SYSCON=y
+# SD card, network, USB
+CONFIG_MMC_SDHCI_PLTFM=y
+CONFIG_MMC_SDHCI_OF_DWCMSHC=y
+CONFIG_STMMAC_ETH=y
+CONFIG_STMMAC_PLATFORM=y
+CONFIG_DWMAC_GENERIC=y
+CONFIG_DWMAC_SOPHGO=y
+CONFIG_SG200X_EFUSE=y
+CONFIG_SG200X_EPHY=y
+# Between the network block and the PHY inside of the chip.
+CONFIG_MDIO_BUS_MUX_MMIOREG=y
+CONFIG_GENERIC_PHY=y
+CONFIG_PHY_SOPHGO_CV1800_USB2=y
+CONFIG_USB_DWC2=y
+CONFIG_USB_DWC2_PERIPHERAL=y
+CONFIG_USB_GADGET=y
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_CONFIGFS_F_HID=y
+CONFIG_USB_CONFIGFS_MASS_STORAGE=y
+# GPIO with the numbers of 5.10, I2C for the display as modules
+CONFIG_GPIO_SYSFS=y
+CONFIG_GPIO_SYSFS_LEGACY=y
+CONFIG_GPIO_DWAPB=y
+CONFIG_I2C_DESIGNWARE_PLATFORM=y
+CONFIG_I2C_ALGOBIT=m
+CONFIG_I2C_GPIO=m
+CONFIG_SPI_DESIGNWARE=y
+CONFIG_SPI_DW_MMIO=y
+# Watchdog and temperature
+CONFIG_WATCHDOG=y
+CONFIG_DW_WATCHDOG=y
+# The first instructions start it. The driver feeds it until a program opens
+# /dev/watchdog, but not longer than this many seconds. After that, the board
+# restarts within 86 seconds. So the system must have a program that feeds it.
+CONFIG_SG200X_EARLY_WATCHDOG=y
+CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y
+CONFIG_WATCHDOG_OPEN_TIMEOUT=180
+CONFIG_HWMON=y
+CONFIG_THERMAL_OF=y
+CONFIG_SG200X_THERMAL=y
+# Memory for the media drivers. The server reads pictures through /dev/mem.
+CONFIG_SG200X_VMEM=y
+CONFIG_DEVMEM=y
+# CONFIG_STRICT_DEVMEM is not set
+# The old iptables tables
+CONFIG_NETFILTER_XTABLES_LEGACY=y
+CONFIG_IP_NF_FILTER=m
+CONFIG_IP_NF_NAT=m
+CONFIG_IP_NF_MANGLE=m
+CONFIG_IP6_NF_FILTER=m
+CONFIG_IP6_NF_NAT=m
+CONFIG_IP6_NF_MANGLE=m
+# Not on these boards or not used
+# CONFIG_SOUND is not set
+# CONFIG_MEDIA_SUPPORT is not set
+# CONFIG_FB_TFT is not set
+# CONFIG_RUNTIME_TESTING_MENU is not set
+# CONFIG_FW_LOADER_DEBUG is not set
+# CONFIG_DMI is not set
+CONFIG_INIT_STACK_NONE=y
+# Without it, warnings of the kernel are not shown at all.
+CONFIG_BUG=y

@@ -1,0 +1,130 @@
+Subject: [PATCH] riscv: messages of the first starts on an SG200x test card
+
+The newest messages stay in the last page of memory, from the first lines of
+the kernel on. Never for a release.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/arch/riscv/include/asm/fixmap.h
++++ b/arch/riscv/include/asm/fixmap.h
+@@ -37,6 +37,9 @@ enum fixed_addresses {
+ 	FIX_TEXT_POKE1,
+ 	FIX_TEXT_POKE0,
+ 	FIX_EARLYCON_MEM_BASE,
++#ifdef CONFIG_GLUUR_TRIAL
++	FIX_GLUUR_TRIAL,
++#endif
+ 
+ 	__end_of_permanent_fixed_addresses,
+ 	/*
+--- a/arch/riscv/include/asm/gluur_trial.h
++++ b/arch/riscv/include/asm/gluur_trial.h
+@@ -0,0 +1,17 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/* Only for first starts on a test card, see soc/sg200x/tests/trial/README.md. */
++#ifndef _ASM_GLUUR_TRIAL_H
++#define _ASM_GLUUR_TRIAL_H
++
++#define GLUUR_TRIAL_PAGE	0x8ffff000
++#define GLUUR_TRIAL_MAGIC	0x4c525447 /* "GTRL" */
++
++#ifndef __ASSEMBLY__
++#ifdef CONFIG_GLUUR_TRIAL
++void gluur_trial_console(void);
++#else
++static inline void gluur_trial_console(void) { }
++#endif
++#endif
++
++#endif
+--- a/arch/riscv/Kconfig
++++ b/arch/riscv/Kconfig
+@@ -1094,6 +1094,12 @@ config SG200X_EARLY_WATCHDOG
+ 	  feeds it until a program opens /dev/watchdog, but not longer than
+ 	  WATCHDOG_OPEN_TIMEOUT. Only for a kernel that runs on no other chip.
+ 
++config GLUUR_TRIAL
++	bool "First starts on an SG200x test card"
++	help
++	  The messages also go to the last page of the memory of the SG200x.
++	  Only for tests on a card without a serial line. If unsure, say N.
++
+ config RISCV_BOOT_SPINWAIT
+ 	bool "Spinwait booting method"
+ 	depends on SMP
+--- a/arch/riscv/kernel/gluur_trial.c
++++ b/arch/riscv/kernel/gluur_trial.c
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Only for first starts on a test card, see soc/sg200x/tests/trial/README.md.
++ *
++ * Keeps the newest 4 KB of messages in the last page of memory, from the first
++ * lines of the kernel on. pstore starts later, so a hang before that would leave
++ * no trace.
++ *
++ * Copyright (c) 2026, The Gluur authors
++ */
++#include <linux/console.h>
++#include <linux/init.h>
++#include <linux/io.h>
++
++#include <asm/fixmap.h>
++#include <asm/gluur_trial.h>
++
++#define TEXT (PAGE_SIZE - 8)
++
++static void __iomem *page;
++static u32 total;
++
++static void trial_write(struct console *con, const char *s, unsigned int n)
++{
++	while (n--)
++		writeb(*s++, page + 8 + total++ % TEXT);
++	writel(total, page + 4);
++}
++
++static struct console trial_console = {
++	.name = "trial",
++	.write = trial_write,
++	.flags = CON_PRINTBUFFER | CON_BOOT | CON_ANYTIME,
++	.index = -1,
++};
++
++void __init gluur_trial_console(void)
++{
++	set_fixmap_io(FIX_GLUUR_TRIAL, GLUUR_TRIAL_PAGE);
++	page = (void __iomem *)__fix_to_virt(FIX_GLUUR_TRIAL);
++	writel(0, page + 4);
++	writel(GLUUR_TRIAL_MAGIC, page);
++	register_console(&trial_console);
++}
+--- a/arch/riscv/kernel/Makefile
++++ b/arch/riscv/kernel/Makefile
+@@ -57,6 +57,7 @@ obj-y	+= process.o
+ obj-y	+= ptrace.o
+ obj-y	+= reset.o
+ obj-y	+= return_address.o
++obj-$(CONFIG_GLUUR_TRIAL) += gluur_trial.o
+ obj-y	+= setup.o
+ obj-y	+= signal.o
+ obj-y	+= syscall_table.o
+--- a/arch/riscv/kernel/setup.c
++++ b/arch/riscv/kernel/setup.c
+@@ -36,6 +36,7 @@
+ #include <asm/sbi.h>
+ #include <asm/tlbflush.h>
+ #include <asm/thread_info.h>
++#include <asm/gluur_trial.h>
+ #include <asm/kasan.h>
+ #include <asm/efi.h>
+ 
+@@ -316,6 +317,7 @@ void __init setup_arch(char **cmdline_p)
+ 	early_ioremap_setup();
+ 	sbi_init();
+ 	jump_label_init();
++	gluur_trial_console();
+ 	parse_early_param();
+ 
+ 	efi_init();

@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:11:44 +0100
+Subject: [PATCH] base: turn on the clock of the registers
+
+Linux 5.10 left every clock on. Mainline Linux turns off the clocks that no
+driver asks for.
+---
+ interdrv/base/base.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/interdrv/base/base.c b/interdrv/base/base.c
+index 2411080..0c65765 100644
+--- a/interdrv/base/base.c
++++ b/interdrv/base/base.c
+@@ -852,10 +852,16 @@ static int base_probe(struct platform_device *pdev)
+ 	struct base_device *ndev;
+ 	struct resource *res;
+ 	void __iomem *reg_base;
++	struct clk *clk;
+ 	int ret;
+ 
+ 	CVI_TRACE_BASE(CVI_BASE_DBG_DEBUG, "start\n");
+ 
++	/* Without it, no register of the video part answers. */
++	clk = devm_clk_get_optional_enabled(dev, "cfg_reg");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk), "no clock cfg_reg\n");
++
+ 	ndev = devm_kzalloc(&pdev->dev, sizeof(*ndev), GFP_KERNEL);
+ 	if (!ndev)
+ 		return -ENOMEM;
+-- 
+2.47.3
+

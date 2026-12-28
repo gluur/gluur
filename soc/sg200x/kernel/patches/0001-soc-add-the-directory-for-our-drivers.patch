@@ -1,0 +1,29 @@
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Subject: [PATCH] soc: add the directory for our drivers
+
+The drivers themselves are files next to the patches.
+
+Signed-off-by: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+---
+diff --git a/drivers/soc/Kconfig b/drivers/soc/Kconfig
+--- a/drivers/soc/Kconfig
++++ b/drivers/soc/Kconfig
+@@ -10,6 +10,7 @@
+ source "drivers/soc/cirrus/Kconfig"
+ source "drivers/soc/fsl/Kconfig"
+ source "drivers/soc/fujitsu/Kconfig"
++source "drivers/soc/gluur/Kconfig"
+ source "drivers/soc/hisilicon/Kconfig"
+ source "drivers/soc/imx/Kconfig"
+ source "drivers/soc/ixp4xx/Kconfig"
+diff --git a/drivers/soc/Makefile b/drivers/soc/Makefile
+--- a/drivers/soc/Makefile
++++ b/drivers/soc/Makefile
+@@ -13,6 +13,7 @@
+ obj-$(CONFIG_MACH_DOVE)		+= dove/
+ obj-y				+= fsl/
+ obj-y				+= fujitsu/
++obj-y				+= gluur/
+ obj-$(CONFIG_ARCH_GEMINI)	+= gemini/
+ obj-y				+= hisilicon/
+ obj-y				+= imx/

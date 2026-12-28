@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:11:44 +0100
+Subject: [PATCH] sys: give sys_init and sys_exit a prototype
+
+---
+ interdrv/sys/common/sys.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/interdrv/sys/common/sys.c b/interdrv/sys/common/sys.c
+index 76c2c3a..2eaeddf 100644
+--- a/interdrv/sys/common/sys.c
++++ b/interdrv/sys/common/sys.c
+@@ -92,7 +92,7 @@ static CVI_S32 sys_exit_user(struct cvi_sys_device *ndev, unsigned long arg)
+ 	return 0;
+ }
+ 
+-CVI_S32 sys_init()
++CVI_S32 sys_init(void)
+ {
+ 	sys_ctx_init();
+ #ifdef DRV_TEST
+@@ -101,7 +101,7 @@ CVI_S32 sys_init()
+ 	return 0;
+ }
+ 
+-CVI_S32 sys_exit()
++CVI_S32 sys_exit(void)
+ {
+ #ifdef DRV_TEST
+ 	sys_test_proc_deinit();
+-- 
+2.47.3
+

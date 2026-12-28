@@ -1,0 +1,426 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:11:35 +0100
+Subject: [PATCH] sys: take the memory from sg200x-vmem instead of ION
+
+ION left the kernel in 5.11. The replacement is small and part of our kernel.
+There is no file descriptor for a piece of memory any more: SYS_ION_ALLOC
+returns -1 for it. Cached memory is written back and dropped before the
+processor reads it, not only dropped.
+---
+ interdrv/cvi_vc_drv/jpeg/jdi/jdi.h   |   2 -
+ interdrv/cvi_vc_drv/vcodec/vdi/vdi.h |   2 -
+ interdrv/sys/common/sys.c            | 262 +++------------------------
+ interdrv/sys/common/uapi/sys.h       |   2 -
+ 4 files changed, 29 insertions(+), 239 deletions(-)
+
+diff --git a/interdrv/cvi_vc_drv/jpeg/jdi/jdi.h b/interdrv/cvi_vc_drv/jpeg/jdi/jdi.h
+index b6cfce7..0abf784 100644
+--- a/interdrv/cvi_vc_drv/jpeg/jdi/jdi.h
++++ b/interdrv/cvi_vc_drv/jpeg/jdi/jdi.h
+@@ -6,8 +6,6 @@
+ #include <linux/kernel.h>
+ #include <linux/printk.h>
+ #include <linux/types.h>
+-#include "ion/ion.h"
+-#include "ion/cvitek/cvitek_ion_alloc.h"
+ #include "sys.h"
+ #include "../jpuapi/jpuconfig.h"
+ #include "../jpuapi/regdefine.h"
+diff --git a/interdrv/cvi_vc_drv/vcodec/vdi/vdi.h b/interdrv/cvi_vc_drv/vcodec/vdi/vdi.h
+index 23d5c39..78f5dc4 100644
+--- a/interdrv/cvi_vc_drv/vcodec/vdi/vdi.h
++++ b/interdrv/cvi_vc_drv/vcodec/vdi/vdi.h
+@@ -16,8 +16,6 @@
+ #include "vputypes.h"
+ #include <linux/types.h>
+ #ifdef CVI_H26X_USE_ION_MEM
+-#include "ion/ion.h"
+-#include "ion/cvitek/cvitek_ion_alloc.h"
+ #endif
+ /************************************************************************/
+ /* COMMON REGISTERS                                                     */
+diff --git a/interdrv/sys/common/sys.c b/interdrv/sys/common/sys.c
+index d1a27f0..76c2c3a 100644
+--- a/interdrv/sys/common/sys.c
++++ b/interdrv/sys/common/sys.c
+@@ -1,13 +1,10 @@
+-#include <linux/dma-buf.h>
++#include <linux/sg200x.h>
+ #include <linux/platform_device.h>
++#include <linux/miscdevice.h>
+ #include <linux/module.h>
+ #include <linux/mod_devicetable.h>
+ #include <linux/uaccess.h>
+ #include <linux/version.h>
+-#include <asm/cacheflush.h>
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+-#include <linux/dma-map-ops.h>
+-#endif
+ 
+ #include "sys_context.h"
+ #include "sys.h"
+@@ -22,10 +19,6 @@
+ #define strncpy strscpy_pad
+ #endif
+ 
+-#if defined(CONFIG_ARCH_CVITEK)
+-#define cvi_ion_sync_for_cpu arch_sync_dma_for_device
+-#endif
+-
+ enum enum_cache_op {
+ 	enum_cache_op_invalid,
+ 	enum_cache_op_flush,
+@@ -50,237 +43,42 @@ extern CVI_S32 sys_test_proc_init(void);
+ extern CVI_S32 sys_test_proc_deinit(void);
+ #endif
+ 
+-static int ion_debug_alloc_free;
+-module_param(ion_debug_alloc_free, int, 0644);
+-
+-static CVI_S32 _sys_ion_alloc_nofd(CVI_U64 *addr_p, void **addr_v, CVI_U32 u32Len,
+-	CVI_U32 is_cached, CVI_U8 *name)
+-{
+-	CVI_S32 ret = 0;
+-	struct ion_buffer *ionbuf;
+-	CVI_U8 *owner_name = NULL;
+-	void *vmap_addr = NULL;
+-	struct mem_mapping mem_info;
+-
+-	ionbuf = cvi_ion_alloc_nofd(ION_HEAP_TYPE_CARVEOUT, u32Len, is_cached);
+-	if (IS_ERR(ionbuf)) {
+-		pr_err("ion allocated len=0x%x failed\n", u32Len);
+-		return -ENOMEM;
+-	}
+-
+-	owner_name = vmalloc(MAX_ION_BUFFER_NAME);
+-	if (name)
+-		strncpy(owner_name, name, MAX_ION_BUFFER_NAME);
+-	else
+-		strncpy(owner_name, "anonymous", MAX_ION_BUFFER_NAME);
+-
+-	ionbuf->name = owner_name;
+-
+-	ret = ion_buf_begin_cpu_access(ionbuf);
+-	if (ret < 0) {
+-		pr_err("cvi_ion_alloc() ion_buf_begin_cpu_access failed\n");
+-		cvi_ion_free_nofd(ionbuf);
+-		return ret;
+-	}
+-
+-	vmap_addr = ionbuf->vaddr;
+-	pr_debug("_sys_ion_alloc_nofd v=%p\n", vmap_addr);
+-	if (IS_ERR(vmap_addr)) {
+-		ret = -EINVAL;
+-		ion_buf_end_cpu_access(ionbuf);
+-		cvi_ion_free_nofd(ionbuf);
+-		return ret;
+-	}
+-
+-	//push into memory manager
+-	mem_info.dmabuf = NULL;
+-	mem_info.dmabuf_fd = -1;
+-	mem_info.vir_addr = vmap_addr;
+-	mem_info.phy_addr = ionbuf->paddr;
+-	mem_info.fd_pid = current->pid;
+-	mem_info.ionbuf = ionbuf;
+-	if (sys_ctx_mem_put(&mem_info)) {
+-		pr_err("allocate mm put failed\n");
+-		ion_buf_end_cpu_access(ionbuf);
+-		cvi_ion_free_nofd(ionbuf);
+-		return -ENOMEM;
+-	}
+-
+-	if (ion_debug_alloc_free) {
+-		pr_info("%s: ionbuf->name=%s\n", __func__, ionbuf->name);
+-		pr_info("%s: mem_info.dmabuf=%p\n", __func__, mem_info.dmabuf);
+-		pr_info("%s: mem_info.dmabuf_fd=%d\n", __func__, mem_info.dmabuf_fd);
+-		pr_info("%s: mem_info.vir_addr=%p\n", __func__, mem_info.vir_addr);
+-		pr_info("%s: mem_info.phy_addr=0x%llx\n", __func__, mem_info.phy_addr);
+-		pr_info("%s: mem_info.fd_pid=%d\n", __func__, mem_info.fd_pid);
+-		pr_info("%s: current->pid=%d\n", __func__, current->pid);
+-		pr_info("%s: current->comm=%s\n", __func__, current->comm);
+-	}
+-	*addr_p = ionbuf->paddr;
+-	*addr_v = vmap_addr;
+-	return ret;
+-}
+-
+-static CVI_S32 _sys_ion_alloc(CVI_S32 *p_fd, CVI_U64 *addr_p, void **addr_v, CVI_U32 u32Len,
+-	CVI_U32 is_cached, CVI_U8 *name)
++static CVI_S32 _sys_ion_alloc(CVI_U64 *addr_p, void **addr_v, CVI_U32 u32Len,
++	bool is_cached, const CVI_U8 *name)
+ {
+-	CVI_S32 dmabuf_fd = 0, ret = 0;
+-	struct dma_buf *dmabuf;
+-	struct ion_buffer *ionbuf;
+-	CVI_U8 *owner_name = NULL;
+-	void *vmap_addr = NULL;
+-	struct mem_mapping mem_info;
++	struct mem_mapping mem_info = { .dmabuf_fd = -1, .fd_pid = current->pid };
++	struct sg200x_vmem *mem;
+ 
+-	dmabuf_fd = cvi_ion_alloc(ION_HEAP_TYPE_CARVEOUT, u32Len, is_cached);
+-	if (dmabuf_fd < 0) {
+-		pr_err("ion allocated len=0x%x failed\n", u32Len);
++	mem = sg200x_vmem_alloc(u32Len, is_cached, (const char *)name);
++	if (IS_ERR(mem)) {
++		pr_err("allocated len=0x%x failed\n", u32Len);
+ 		return -ENOMEM;
+ 	}
+ 
+-	dmabuf = dma_buf_get(dmabuf_fd);
+-	if (!dmabuf) {
+-		pr_err("allocated get dmabuf failed\n");
+-		cvi_ion_free(current->pid, dmabuf_fd);
+-		return -ENOMEM;
+-	}
+-
+-	ionbuf = (struct ion_buffer *)dmabuf->priv;
+-	owner_name = vmalloc(MAX_ION_BUFFER_NAME);
+-	if (name)
+-		strncpy(owner_name, name, MAX_ION_BUFFER_NAME);
+-	else
+-		strncpy(owner_name, "anonymous", MAX_ION_BUFFER_NAME);
+-
+-	ionbuf->name = owner_name;
+-
+-	ret = dma_buf_begin_cpu_access(dmabuf, DMA_TO_DEVICE);
+-	if (ret < 0) {
+-		pr_err("cvi_ion_alloc() dma_buf_begin_cpu_access failed\n");
+-		dma_buf_put(dmabuf);
+-		cvi_ion_free(current->pid, dmabuf_fd);
+-		return ret;
+-	}
+-
+-	vmap_addr = ionbuf->vaddr;
+-	pr_debug("_sys_ion_alloc v=%p\n", vmap_addr);
+-	if (IS_ERR(vmap_addr)) {
+-		dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE);
+-		dma_buf_put(dmabuf);
+-		cvi_ion_free(current->pid, dmabuf_fd);
+-		ret = -EINVAL;
+-		return ret;
+-	}
+-
+-	//push into memory manager
+-	mem_info.dmabuf = (void *)dmabuf;
+-	mem_info.dmabuf_fd = dmabuf_fd;
+-	mem_info.vir_addr = vmap_addr;
+-	mem_info.phy_addr = ionbuf->paddr;
+-	mem_info.fd_pid = current->pid;
++	mem_info.vir_addr = mem->vaddr;
++	mem_info.phy_addr = mem->paddr;
++	mem_info.ionbuf = mem;
+ 	if (sys_ctx_mem_put(&mem_info)) {
+ 		pr_err("allocate mm put failed\n");
+-		dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE);
+-		dma_buf_put(dmabuf);
+-		cvi_ion_free(current->pid, dmabuf_fd);
+-		return -ENOMEM;
+-	}
+-
+-	if (ion_debug_alloc_free) {
+-		pr_info("%s: ionbuf->name=%s\n", __func__, ionbuf->name);
+-		pr_info("%s: mem_info.dmabuf=%p\n", __func__, mem_info.dmabuf);
+-		pr_info("%s: mem_info.dmabuf_fd=%d\n", __func__, mem_info.dmabuf_fd);
+-		pr_info("%s: mem_info.vir_addr=%p\n", __func__, mem_info.vir_addr);
+-		pr_info("%s: mem_info.phy_addr=0x%llx\n", __func__, mem_info.phy_addr);
+-		pr_info("%s: mem_info.fd_pid=%d\n", __func__, mem_info.fd_pid);
+-		pr_info("%s: current->pid=%d\n", __func__, current->pid);
+-		pr_info("%s: current->comm=%s\n", __func__, current->comm);
+-	}
+-	*p_fd = dmabuf_fd;
+-	*addr_p = ionbuf->paddr;
+-	*addr_v = vmap_addr;
+-	return ret;
+-}
+-
+-static CVI_S32 _sys_ion_free(CVI_U64 addr_p)
+-{
+-	struct mem_mapping mem_info;
+-	struct ion_buffer *ionbuf;
+-	struct dma_buf *dmabuf;
+-
+-	//get from memory manager
+-	memset(&mem_info, 0, sizeof(struct mem_mapping));
+-	mem_info.phy_addr = addr_p;
+-	if (sys_ctx_mem_get(&mem_info)) {
+-		pr_err("dmabuf_fd get failed, addr:0x%llx\n", addr_p);
++		sg200x_vmem_free(mem);
+ 		return -ENOMEM;
+ 	}
+ 
+-	dmabuf = (struct dma_buf *)(mem_info.dmabuf);
+-	if (!dmabuf) {
+-		pr_err("dmabuf_fd get failed, addr:0x%llx\n", addr_p);
+-		return -ENOMEM;
+-	}
+-#if 1
+-	ionbuf = (struct ion_buffer *)dmabuf->priv;
+-	if (!ionbuf) {
+-		pr_err("ionbuf get failed, addr:0x%llx\n", addr_p);
+-		return -ENOMEM;
+-	}
+-	if (ionbuf->name && ion_debug_alloc_free) {
+-		pr_info("%s: ionbuf->name: %s\n", __func__, ionbuf->name);
+-		vfree(ionbuf->name);
+-		ionbuf->name = NULL;
+-	}
+-#endif
+-
+-	if (ion_debug_alloc_free) {
+-		pr_info("%s: mem_info.dmabuf=%p\n", __func__, mem_info.dmabuf);
+-		pr_info("%s: mem_info.dmabuf_fd=%d\n", __func__, mem_info.dmabuf_fd);
+-		pr_info("%s: mem_info.vir_addr=%p\n", __func__, mem_info.vir_addr);
+-		pr_info("%s: mem_info.phy_addr=0x%llx\n", __func__, mem_info.phy_addr);
+-		pr_info("%s: mem_info.fd_pid=%d\n", __func__, mem_info.fd_pid);
+-		pr_info("%s: current->pid=%d\n", __func__, current->pid);
+-		pr_info("%s: current->comm=%s\n", __func__, current->comm);
+-	}
+-	dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE);
+-	dma_buf_put(dmabuf);
+-
+-	cvi_ion_free(mem_info.fd_pid, mem_info.dmabuf_fd);
++	*addr_p = mem->paddr;
++	*addr_v = mem->vaddr;
+ 	return 0;
+ }
+ 
+-static CVI_S32 _sys_ion_free_nofd(CVI_U64 addr_p)
++static CVI_S32 _sys_ion_free(CVI_U64 addr_p)
+ {
+-	struct mem_mapping mem_info;
+-	struct ion_buffer *ionbuf;
++	struct mem_mapping mem_info = { .phy_addr = addr_p };
+ 
+-	//get from memory manager
+-	memset(&mem_info, 0, sizeof(struct mem_mapping));
+-	mem_info.phy_addr = addr_p;
+ 	if (sys_ctx_mem_get(&mem_info)) {
+-		pr_err("dmabuf_fd get failed, addr:0x%llx\n", addr_p);
++		pr_err("no memory at 0x%llx\n", addr_p);
+ 		return -ENOMEM;
+ 	}
+ 
+-	ionbuf = (struct ion_buffer *)(mem_info.ionbuf);
+-	pr_debug("%s: ionbuf->name: %s\n", __func__, ionbuf->name);
+-
+-	if (ion_debug_alloc_free) {
+-		pr_info("%s: mem_info.vir_addr=%p\n", __func__, mem_info.vir_addr);
+-		pr_info("%s: mem_info.phy_addr=0x%llx\n", __func__, mem_info.phy_addr);
+-		pr_info("%s: mem_info.fd_pid=%d\n", __func__, mem_info.fd_pid);
+-		pr_info("%s: current->pid=%d\n", __func__, current->pid);
+-		pr_info("%s: current->comm=%s\n", __func__, current->comm);
+-	}
+-
+-	if (ionbuf->name) {
+-		vfree(ionbuf->name);
+-		ionbuf->name = NULL;
+-	}
+-
+-	ion_buf_end_cpu_access(ionbuf);
+-	cvi_ion_free_nofd(ionbuf);
+-
++	sg200x_vmem_free(mem_info.ionbuf);
+ 	return 0;
+ }
+ 
+@@ -319,7 +117,7 @@ EXPORT_SYMBOL_GPL(sys_ion_free);
+ 
+ CVI_S32 sys_ion_free_nofd(CVI_U64 u64PhyAddr)
+ {
+-	return _sys_ion_free_nofd(u64PhyAddr);
++	return _sys_ion_free(u64PhyAddr);
+ }
+ EXPORT_SYMBOL_GPL(sys_ion_free_nofd);
+ 
+@@ -341,21 +139,19 @@ static CVI_S32 sys_ion_free_user(struct cvi_sys_device *ndev, unsigned long arg)
+ 
+ CVI_S32 sys_ion_alloc(CVI_U64 *p_paddr, void **pp_vaddr, CVI_U8 *buf_name, CVI_U32 buf_len, bool is_cached)
+ {
+-	CVI_S32 dma_fd = 0;
+-
+-	return _sys_ion_alloc(&dma_fd, p_paddr, pp_vaddr, buf_len, is_cached, buf_name);
++	return _sys_ion_alloc(p_paddr, pp_vaddr, buf_len, is_cached, buf_name);
+ }
+ EXPORT_SYMBOL_GPL(sys_ion_alloc);
+ 
+ CVI_S32 sys_ion_alloc_nofd(CVI_U64 *p_paddr, void **pp_vaddr, CVI_U8 *buf_name, CVI_U32 buf_len, bool is_cached)
+ {
+-	return _sys_ion_alloc_nofd(p_paddr, pp_vaddr, buf_len, is_cached, buf_name);
++	return _sys_ion_alloc(p_paddr, pp_vaddr, buf_len, is_cached, buf_name);
+ }
+ EXPORT_SYMBOL_GPL(sys_ion_alloc_nofd);
+ 
+ static CVI_S32 sys_ion_alloc_user(struct cvi_sys_device *ndev, unsigned long arg)
+ {
+-	CVI_S32 ret = 0, dma_fd = 0;
++	CVI_S32 ret = 0;
+ 	CVI_U64 addr_p = 0;
+ 	void *addr_v = NULL;
+ 	struct sys_ion_data ioctl_arg;
+@@ -368,7 +164,7 @@ static CVI_S32 sys_ion_alloc_user(struct cvi_sys_device *ndev, unsigned long arg
+ 		return ret;
+ 	}
+ 
+-	ret = _sys_ion_alloc(&dma_fd, &addr_p, &addr_v,
++	ret = _sys_ion_alloc(&addr_p, &addr_v,
+ 					ioctl_arg.size, ioctl_arg.cached, ioctl_arg.name);
+ 	if (ret < 0) {
+ 		pr_err("_sys_ion_alloc failed\n");
+@@ -376,7 +172,7 @@ static CVI_S32 sys_ion_alloc_user(struct cvi_sys_device *ndev, unsigned long arg
+ 	}
+ 
+ 	ioctl_arg.addr_p = addr_p;
+-	ioctl_arg.dmabuf_fd = dma_fd;
++	ioctl_arg.dmabuf_fd = -1;
+ 
+ 	ret = copy_to_user((struct sys_ion_data __user *)arg,
+ 			     &ioctl_arg,
+@@ -400,7 +196,7 @@ EXPORT_SYMBOL_GPL(sys_ion_get_memory_statics);
+ 
+ CVI_S32 sys_cache_invalidate(CVI_U64 addr_p, void *addr_v, CVI_U32 u32Len)
+ {
+-	cvi_ion_sync_for_cpu(addr_p, u32Len, DMA_FROM_DEVICE);
++	sg200x_vmem_sync(addr_p, u32Len, DMA_FROM_DEVICE);
+ 
+ 	/*	*/
+ 	smp_mb();
+@@ -410,7 +206,7 @@ EXPORT_SYMBOL_GPL(sys_cache_invalidate);
+ 
+ CVI_S32 sys_cache_flush(CVI_U64 addr_p, void *addr_v, CVI_U32 u32Len)
+ {
+-	cvi_ion_sync_for_cpu(addr_p, u32Len, DMA_TO_DEVICE);
++	sg200x_vmem_sync(addr_p, u32Len, DMA_TO_DEVICE);
+ 
+ 	/*  */
+ 	smp_mb();
+@@ -430,9 +226,9 @@ static CVI_S32 sys_cache_op_userv(unsigned long arg, enum enum_cache_op op_code)
+ 	}
+ 
+ 	if (op_code == enum_cache_op_invalid)
+-		cvi_ion_sync_for_cpu(ioctl_arg.addr_p, ioctl_arg.size, DMA_FROM_DEVICE);
++		sg200x_vmem_sync(ioctl_arg.addr_p, ioctl_arg.size, DMA_FROM_DEVICE);
+ 	else if (op_code == enum_cache_op_flush)
+-		cvi_ion_sync_for_cpu(ioctl_arg.addr_p, ioctl_arg.size, DMA_TO_DEVICE);
++		sg200x_vmem_sync(ioctl_arg.addr_p, ioctl_arg.size, DMA_TO_DEVICE);
+ 
+ 	/*	*/
+ 	smp_mb();
+diff --git a/interdrv/sys/common/uapi/sys.h b/interdrv/sys/common/uapi/sys.h
+index 88d604f..bfa7bc3 100644
+--- a/interdrv/sys/common/uapi/sys.h
++++ b/interdrv/sys/common/uapi/sys.h
+@@ -6,8 +6,6 @@
+ 
+ #include <linux/cvi_comm_sys.h>
+ #include "base.h"
+-#include "ion/ion.h"
+-#include "ion/cvitek/cvitek_ion_alloc.h"
+ 
+ CVI_S32 sys_exit(void);
+ CVI_S32 sys_init(void);
+-- 
+2.47.3
+

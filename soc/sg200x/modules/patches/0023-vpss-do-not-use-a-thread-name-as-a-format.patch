@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:18:04 +0100
+Subject: [PATCH] vpss: do not use a thread name as a format
+
+The compiler warns about it.
+---
+ interdrv/vpss/common/vpss.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/interdrv/vpss/common/vpss.c b/interdrv/vpss/common/vpss.c
+index 5b31d3f..59f1cf4 100644
+--- a/interdrv/vpss/common/vpss.c
++++ b/interdrv/vpss/common/vpss.c
+@@ -5172,7 +5172,7 @@ static void vpss_start_handler(void)
+ 
+ 		snprintf(thread_name, 31, "cvitask_vpss_%d", u8VpssDev);
+ 		handler_ctx[u8VpssDev].thread = kthread_run(vpss_event_handler,
+-			&handler_ctx[u8VpssDev], thread_name);
++			&handler_ctx[u8VpssDev], "%s", thread_name);
+ 		if (IS_ERR(handler_ctx[u8VpssDev].thread)) {
+ 			pr_err("failed to create vpss kthread, u8VpssDev=%d\n", u8VpssDev);
+ 			handler_ctx[u8VpssDev].thread = NULL;
+-- 
+2.47.3
+

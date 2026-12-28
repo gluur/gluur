@@ -1,0 +1,320 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:37:26 +0100
+Subject: [PATCH] rtl8733bs: solve all compiler warnings
+
+Most come from one word in a header, #elseif for #elif. Three are real faults:
+a buffer that is one byte too small, a network address that is written behind
+the back of Linux, and values that are used without being set.
+---
+ extdrv/wireless/rtl8733bs/core/rtw_debug.c    |  4 +--
+ extdrv/wireless/rtl8733bs/core/rtw_mlme_ext.c |  4 +--
+ extdrv/wireless/rtl8733bs/core/rtw_sta_mgt.c  |  3 +--
+ .../wireless/rtl8733bs/core/rtw_wlan_util.c   | 15 ++++++-----
+ extdrv/wireless/rtl8733bs/hal/hal_dm.c        |  2 +-
+ extdrv/wireless/rtl8733bs/hal/hal_halmac.c    |  2 +-
+ extdrv/wireless/rtl8733bs/hal/hal_mp.c        |  2 +-
+ .../hal/rtl8733b/sdio/rtl8733bs_ops.c         |  2 +-
+ extdrv/wireless/rtl8733bs/include/ieee80211.h |  8 +++---
+ .../wireless/rtl8733bs/include/rtw_mlme_ext.h |  2 +-
+ .../rtl8733bs/os_dep/linux/ioctl_cfg80211.c   | 26 -------------------
+ .../rtl8733bs/os_dep/linux/ioctl_mp.c         |  6 ++---
+ .../rtl8733bs/os_dep/linux/os_intfs.c         |  4 +--
+ 13 files changed, 27 insertions(+), 53 deletions(-)
+
+diff --git a/extdrv/wireless/rtl8733bs/core/rtw_debug.c b/extdrv/wireless/rtl8733bs/core/rtw_debug.c
+index 36b57b3..1af1cec 100755
+--- a/extdrv/wireless/rtl8733bs/core/rtw_debug.c
++++ b/extdrv/wireless/rtl8733bs/core/rtw_debug.c
+@@ -7091,7 +7091,7 @@ ssize_t proc_set_tx_sa_query(struct file *file, const char __user *buffer, size_
+ 	_irqL	 irqL;
+ 	char tmp[16];
+ 	u8	mac_addr[NUM_STA][ETH_ALEN];
+-	u32 key_type;
++	u32 key_type = 0;
+ 	u8 index;
+ 
+ 	if (count > 2) {
+@@ -7171,7 +7171,7 @@ ssize_t proc_set_tx_deauth(struct file *file, const char __user *buffer, size_t
+ 	char tmp[16];
+ 	u8	mac_addr[NUM_STA][ETH_ALEN];
+ 	u8 bc_addr[ETH_ALEN] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+-	u32 key_type;
++	u32 key_type = 0;
+ 	u8 index;
+ 
+ 
+diff --git a/extdrv/wireless/rtl8733bs/core/rtw_mlme_ext.c b/extdrv/wireless/rtl8733bs/core/rtw_mlme_ext.c
+index 6a46997..3f59bfa 100755
+--- a/extdrv/wireless/rtl8733bs/core/rtw_mlme_ext.c
++++ b/extdrv/wireless/rtl8733bs/core/rtw_mlme_ext.c
+@@ -10653,7 +10653,7 @@ static int issue_action_ba(_adapter *padapter, unsigned char *raddr, unsigned ch
+ 	u16	start_seq;
+ 	u16	BA_para_set;
+ 	u16	BA_timeout_value;
+-	u16	BA_starting_seqctrl;
++	u16	BA_starting_seqctrl = 0;
+ 	struct xmit_frame		*pmgntframe;
+ 	struct pkt_attrib		*pattrib;
+ 	u8					*pframe;
+@@ -15482,7 +15482,7 @@ operation_by_state:
+ 
+ #ifdef CONFIG_SCAN_BACKOP
+ 	case SCAN_BACKING_OP: {
+-		u8 back_ch, back_bw, back_ch_offset;
++		u8 back_ch = 0, back_bw = 0, back_ch_offset = 0;
+ 		u8 need_ch_setting_union = _TRUE;
+ 
+ #ifdef CONFIG_MCC_MODE
+diff --git a/extdrv/wireless/rtl8733bs/core/rtw_sta_mgt.c b/extdrv/wireless/rtl8733bs/core/rtw_sta_mgt.c
+index c2e27b9..4f5b689 100644
+--- a/extdrv/wireless/rtl8733bs/core/rtw_sta_mgt.c
++++ b/extdrv/wireless/rtl8733bs/core/rtw_sta_mgt.c
+@@ -388,8 +388,7 @@ void rtw_mfree_stainfo(struct sta_info *psta);
+ void rtw_mfree_stainfo(struct sta_info *psta)
+ {
+ 
+-	if (&psta->lock != NULL)
+-		_rtw_spinlock_free(&psta->lock);
++	_rtw_spinlock_free(&psta->lock);
+ 
+ 	_rtw_free_sta_xmit_priv_lock(&psta->sta_xmitpriv);
+ 	_rtw_free_sta_recv_priv_lock(&psta->sta_recvpriv);
+diff --git a/extdrv/wireless/rtl8733bs/core/rtw_wlan_util.c b/extdrv/wireless/rtl8733bs/core/rtw_wlan_util.c
+index a094b64..e063894 100755
+--- a/extdrv/wireless/rtl8733bs/core/rtw_wlan_util.c
++++ b/extdrv/wireless/rtl8733bs/core/rtw_wlan_util.c
+@@ -3337,27 +3337,28 @@ unsigned char check_assoc_AP(u8 *pframe, uint len)
+ 				return HT_IOT_PEER_CISCO;
+ 			} else if (_rtw_memcmp(pIE->data, REALTEK_OUI, 3)) {
+ 				u32	Vender = HT_IOT_PEER_REALTEK;
++				const u8 *data = pIE->data;
+ 
+ 				if (pIE->Length >= 5) {
+-					if (pIE->data[4] == 1) {
+-						/* if(pIE->data[5] & RT_HT_CAP_USE_LONG_PREAMBLE) */
++					if (data[4] == 1) {
++						/* if(data[5] & RT_HT_CAP_USE_LONG_PREAMBLE) */
+ 						/*	bssDesc->BssHT.RT2RT_HT_Mode |= RT_HT_CAP_USE_LONG_PREAMBLE; */
+ 
+-						if (pIE->data[5] & RT_HT_CAP_USE_92SE) {
++						if (data[5] & RT_HT_CAP_USE_92SE) {
+ 							/* bssDesc->BssHT.RT2RT_HT_Mode |= RT_HT_CAP_USE_92SE; */
+ 							Vender = HT_IOT_PEER_REALTEK_92SE;
+ 						}
+ 					}
+ 
+-					if (pIE->data[5] & RT_HT_CAP_USE_SOFTAP)
++					if (data[5] & RT_HT_CAP_USE_SOFTAP)
+ 						Vender = HT_IOT_PEER_REALTEK_SOFTAP;
+ 
+-					if (pIE->data[4] == 2) {
+-						if (pIE->data[6] & RT_HT_CAP_USE_JAGUAR_BCUT) {
++					if (data[4] == 2) {
++						if (data[6] & RT_HT_CAP_USE_JAGUAR_BCUT) {
+ 							Vender = HT_IOT_PEER_REALTEK_JAGUAR_BCUTAP;
+ 							RTW_INFO("link to Realtek JAGUAR_BCUTAP\n");
+ 						}
+-						if (pIE->data[6] & RT_HT_CAP_USE_JAGUAR_CCUT) {
++						if (data[6] & RT_HT_CAP_USE_JAGUAR_CCUT) {
+ 							Vender = HT_IOT_PEER_REALTEK_JAGUAR_CCUTAP;
+ 							RTW_INFO("link to Realtek JAGUAR_CCUTAP\n");
+ 						}
+diff --git a/extdrv/wireless/rtl8733bs/hal/hal_dm.c b/extdrv/wireless/rtl8733bs/hal/hal_dm.c
+index 566ea95..44e5820 100644
+--- a/extdrv/wireless/rtl8733bs/hal/hal_dm.c
++++ b/extdrv/wireless/rtl8733bs/hal/hal_dm.c
+@@ -639,7 +639,7 @@ void rtw_hal_turbo_edca(_adapter *adapter)
+ 		return;
+ 	}
+ 
+-	if ((pregpriv->wifi_spec == 1)) { /* || (pmlmeinfo->HT_enable == 0)) */
++	if (pregpriv->wifi_spec == 1) { /* || (pmlmeinfo->HT_enable == 0)) */
+ 		precvpriv->is_any_non_be_pkts = _FALSE;
+ 		return;
+ 	}
+diff --git a/extdrv/wireless/rtl8733bs/hal/hal_halmac.c b/extdrv/wireless/rtl8733bs/hal/hal_halmac.c
+index 77520dc..2aa4b31 100644
+--- a/extdrv/wireless/rtl8733bs/hal/hal_halmac.c
++++ b/extdrv/wireless/rtl8733bs/hal/hal_halmac.c
+@@ -3123,7 +3123,7 @@ static int _send_general_info(struct dvobj_priv *d)
+ 	case HALMAC_RET_NO_DLFW:
+ 		RTW_WARN("%s: halmac_send_general_info() fail because fw not dl!\n",
+ 			 __FUNCTION__);
+-		/* fall through */
++		fallthrough;
+ 	default:
+ 		return -1;
+ 	}
+diff --git a/extdrv/wireless/rtl8733bs/hal/hal_mp.c b/extdrv/wireless/rtl8733bs/hal/hal_mp.c
+index bd13a38..a1ece1d 100755
+--- a/extdrv/wireless/rtl8733bs/hal/hal_mp.c
++++ b/extdrv/wireless/rtl8733bs/hal/hal_mp.c
+@@ -180,7 +180,7 @@ void hal_mpt_CCKTxPowerAdjust(PADAPTER Adapter, BOOLEAN bInCH14)
+ 	} else if (IS_HARDWARE_TYPE_8723D(Adapter)) {
+ 		/* 2.4G CCK TX DFIR */
+ 		/* 2016.01.20 Suggest from RS BB mingzhi*/
+-		if ((u1Channel == 14)) {
++		if (u1Channel == 14) {
+ 			phy_set_bb_reg(Adapter, rCCK0_TxFilter2, bMaskDWord, 0x0000B81C);
+ 			phy_set_bb_reg(Adapter, rCCK0_DebugPort, bMaskDWord, 0x00000000);
+ 			phy_set_bb_reg(Adapter, 0xAAC, bMaskDWord, 0x00003667);
+diff --git a/extdrv/wireless/rtl8733bs/hal/rtl8733b/sdio/rtl8733bs_ops.c b/extdrv/wireless/rtl8733bs/hal/rtl8733b/sdio/rtl8733bs_ops.c
+index 9090897..80771f2 100644
+--- a/extdrv/wireless/rtl8733bs/hal/rtl8733b/sdio/rtl8733bs_ops.c
++++ b/extdrv/wireless/rtl8733bs/hal/rtl8733b/sdio/rtl8733bs_ops.c
+@@ -27,7 +27,7 @@ static void intf_chip_configure(PADAPTER adapter)
+ 	phal = GET_HAL_DATA(adapter);
+ 
+ #ifdef RTW_RX_AGGREGATION
+-	phal->rxagg_mode = HALMAC_RX_AGG_MODE_DMA;
++	phal->rxagg_mode = RX_AGG_DMA;
+ 	phal->rxagg_dma_size = 0xff;
+ 	phal->rxagg_dma_timeout= 0x03;
+ #endif
+diff --git a/extdrv/wireless/rtl8733bs/include/ieee80211.h b/extdrv/wireless/rtl8733bs/include/ieee80211.h
+index 0710406..d3ade0b 100755
+--- a/extdrv/wireless/rtl8733bs/include/ieee80211.h
++++ b/extdrv/wireless/rtl8733bs/include/ieee80211.h
+@@ -335,7 +335,7 @@ typedef struct ieee_param {
+ 		struct {
+ 			u32 len;
+ 			u8 reserved[32];
+-			u8 data[0];
++			u8 data[];
+ 		} wpa_ie;
+ 		struct {
+ 			int command;
+@@ -348,7 +348,7 @@ typedef struct ieee_param {
+ 			u8 idx;
+ 			u8 seq[8]; /* sequence counter (set: RX, get: TX) */
+ 			u16 key_len;
+-			u8 key[0];
++			u8 key[];
+ 		} crypt;
+ #ifdef CONFIG_AP_MODE
+ 		struct {
+@@ -371,7 +371,7 @@ typedef struct ieee_param {
+ typedef struct ieee_param_ex {
+ 	u32 cmd;
+ 	u8 sta_addr[ETH_ALEN];
+-	u8 data[0];
++	u8 data[];
+ } ieee_param_ex;
+ 
+ struct sta_data {
+@@ -1182,7 +1182,7 @@ struct ieee80211_info_element_hdr {
+ struct ieee80211_info_element {
+ 	u8 id;
+ 	u8 len;
+-	u8 data[0];
++	u8 data[];
+ } __attribute__((packed));
+ #endif
+ 
+diff --git a/extdrv/wireless/rtl8733bs/include/rtw_mlme_ext.h b/extdrv/wireless/rtl8733bs/include/rtw_mlme_ext.h
+index 2bd439e..1597aa0 100755
+--- a/extdrv/wireless/rtl8733bs/include/rtw_mlme_ext.h
++++ b/extdrv/wireless/rtl8733bs/include/rtw_mlme_ext.h
+@@ -274,7 +274,7 @@ enum TDLS_option {
+ #if defined(CONFIG_ATMEL_RC_PATCH)
+ 	#define RTW_SCAN_NUM_OF_CH 2
+ 	#define RTW_BACK_OP_CH_MS 200
+-#elseif defined(CONFIG_CUSTOMER_EZVIZ_CHIME2)
++#elif defined(CONFIG_CUSTOMER_EZVIZ_CHIME2)
+ 	#define RTW_SCAN_NUM_OF_CH 1
+ 	#define RTW_BACK_OP_CH_MS 200
+ #else
+diff --git a/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_cfg80211.c b/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_cfg80211.c
+index 55baf09..c2ecabf 100755
+--- a/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_cfg80211.c
++++ b/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_cfg80211.c
+@@ -294,32 +294,6 @@ exit:
+ 	return ret;
+ }
+ 
+-static const char *nl80211_chan_width_str(enum nl80211_chan_width cwidth)
+-{
+-	switch (cwidth) {
+-	case NL80211_CHAN_WIDTH_20_NOHT:
+-		return "20_NOHT";
+-	case NL80211_CHAN_WIDTH_20:
+-		return "20";
+-	case NL80211_CHAN_WIDTH_40:
+-		return "40";
+-	case NL80211_CHAN_WIDTH_80:
+-		return "80";
+-	case NL80211_CHAN_WIDTH_80P80:
+-		return "80+80";
+-	case NL80211_CHAN_WIDTH_160:
+-		return "160";
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0))
+-	case NL80211_CHAN_WIDTH_5:
+-		return "5";
+-	case NL80211_CHAN_WIDTH_10:
+-		return "10";
+-#endif
+-	default:
+-		return "INVALID";
+-	};
+-}
+-
+ static void rtw_get_chbw_from_cfg80211_chan_def(struct cfg80211_chan_def *chdef, u8 *ht, u8 *ch, u8 *bw, u8 *offset)
+ {
+ 	int pri_freq;
+diff --git a/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_mp.c b/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_mp.c
+index f3f5422..2586bf4 100755
+--- a/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_mp.c
++++ b/extdrv/wireless/rtl8733bs/os_dep/linux/ioctl_mp.c
+@@ -701,7 +701,7 @@ int rtw_mp_txpower(struct net_device *dev,
+ 	u32 idx_a = 0, idx_b = 0, idx_c = 0, idx_d = 0;
+ 	int MsetPower = 1;
+ 	u8 input[RTW_IWD_MAX_LEN];
+-	char pout_str_buf[7];
++	char pout_str_buf[8];
+ 	u8 res = 0;
+ 	char *pextra;
+ 
+@@ -1972,7 +1972,7 @@ int rtw_mp_get_tsside(struct net_device *dev,
+ 
+ 	u8 legal_param_num = 1;
+ 	int param_num;
+-	char pout_str_buf[7];
++	char pout_str_buf[8];
+ 	u8 signed_flag = 0;
+ 	int integer_num;
+ 	u32 decimal_num;
+@@ -3261,7 +3261,7 @@ int rtw_mp_link(struct net_device *dev,
+ 		/* tmp[0],[1],[2] */
+ 		/* txdata,00e04c871200........... */
+ 		if (strcmp(tmp[0], "txdata") == 0) {
+-			if ((tmp[1] == NULL)) {
++			if (tmp[1] == NULL) {
+ 				err = -EINVAL;
+ 				goto exit;
+ 			}
+diff --git a/extdrv/wireless/rtl8733bs/os_dep/linux/os_intfs.c b/extdrv/wireless/rtl8733bs/os_dep/linux/os_intfs.c
+index c9d1c97..7a54526 100755
+--- a/extdrv/wireless/rtl8733bs/os_dep/linux/os_intfs.c
++++ b/extdrv/wireless/rtl8733bs/os_dep/linux/os_intfs.c
+@@ -1693,7 +1693,7 @@ static int rtw_net_set_mac_address(struct net_device *pnetdev, void *addr)
+ 	}
+ 
+ 	_rtw_memcpy(adapter_mac_addr(padapter), sa->sa_data, ETH_ALEN); /* set mac addr to adapter */
+-	_rtw_memcpy(pnetdev->dev_addr, sa->sa_data, ETH_ALEN); /* set mac addr to net_device */
++	eth_hw_addr_set(pnetdev, sa->sa_data); /* set mac addr to net_device */
+ 
+ 	rtw_hal_set_hw_macaddr(padapter, sa->sa_data);
+ 
+@@ -2211,7 +2211,7 @@ int rtw_os_ndev_register(_adapter *adapter, const char *name)
+ 	/* alloc netdev name */
+ 	rtw_init_netdev_name(ndev, name);
+ 
+-	_rtw_memcpy(ndev->dev_addr, adapter_mac_addr(adapter), ETH_ALEN);
++	eth_hw_addr_set(ndev, adapter_mac_addr(adapter));
+ 
+ 	/* Tell the network stack we exist */
+ 
+-- 
+2.47.3
+

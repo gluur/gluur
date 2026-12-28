@@ -1,0 +1,74 @@
+Subject: [PATCH] watchdog: dw_wdt: connect the watchdog of the SG200x to the reset
+
+A bit in the top registers belongs to the watchdog. Sophgo's driver for its
+own Linux sets it, so this driver now does too. Found
+by reading that driver.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/drivers/watchdog/dw_wdt.c
++++ b/drivers/watchdog/dw_wdt.c
+@@ -21,11 +21,13 @@
+ #include <linux/io.h>
+ #include <linux/kernel.h>
+ #include <linux/limits.h>
++#include <linux/mfd/syscon.h>
+ #include <linux/module.h>
+ #include <linux/moduleparam.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm.h>
++#include <linux/regmap.h>
+ #include <linux/reset.h>
+ #include <linux/watchdog.h>
+ 
+@@ -582,6 +584,27 @@ static void dw_wdt_dbgfs_clear(struct dw
+ 
+ #endif /* !CONFIG_DEBUG_FS */
+ 
++/*
++ * On the CV18xx and SG200x, a bit in the top registers belongs to the watchdog.
++ * Sophgo's own driver sets it before each use.
++ */
++#define CV1800_TOP_WDT		0x8
++#define CV1800_TOP_WDT_RESET	BIT(8)
++
++static int dw_wdt_cv1800_init(struct device *dev)
++{
++	struct regmap *top;
++
++	if (!of_device_is_compatible(dev->of_node, "sophgo,cv1800b-wdt"))
++		return 0;
++
++	top = syscon_regmap_lookup_by_compatible("sophgo,cv1800b-top-syscon");
++	if (IS_ERR(top))
++		return PTR_ERR(top);
++
++	return regmap_set_bits(top, CV1800_TOP_WDT, CV1800_TOP_WDT_RESET);
++}
++
+ static int dw_wdt_drv_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -655,6 +678,10 @@ static int dw_wdt_drv_probe(struct platf
+ 		dw_wdt->wdd.info = &dw_wdt_ident;
+ 	}
+ 
++	ret = dw_wdt_cv1800_init(dev);
++	if (ret)
++		return ret;
++
+ 	reset_control_deassert(dw_wdt->rst);
+ 
+ 	ret = dw_wdt_init_timeouts(dw_wdt, dev);
+--- a/drivers/watchdog/Kconfig
++++ b/drivers/watchdog/Kconfig
+@@ -629,6 +629,7 @@ config DW_WATCHDOG
+ 	tristate "Synopsys DesignWare watchdog"
+ 	depends on HAS_IOMEM
+ 	select WATCHDOG_CORE
++	select MFD_SYSCON if ARCH_SOPHGO
+ 	help
+ 	  Say Y here if to include support for the Synopsys DesignWare
+ 	  watchdog timer found in many chips.

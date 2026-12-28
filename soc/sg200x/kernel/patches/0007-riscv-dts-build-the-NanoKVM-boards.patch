@@ -1,0 +1,21 @@
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Subject: [PATCH] riscv: dts: sophgo: build the NanoKVM boards
+
+The device trees themselves are files next to the patches.
+
+Signed-off-by: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+---
+diff --git a/arch/riscv/boot/dts/sophgo/Makefile b/arch/riscv/boot/dts/sophgo/Makefile
+--- a/arch/riscv/boot/dts/sophgo/Makefile
++++ b/arch/riscv/boot/dts/sophgo/Makefile
+@@ -4,6 +4,10 @@
+ dtb-$(CONFIG_ARCH_SOPHGO) += sg2000-milkv-duo-s.dtb
+ dtb-$(CONFIG_ARCH_SOPHGO) += sg2002-licheerv-nano-b.dtb
+ dtb-$(CONFIG_ARCH_SOPHGO) += sg2002-milkv-duo256m.dtb
++dtb-$(CONFIG_ARCH_SOPHGO) += gluur-nanokvm.dtb
++dtb-$(CONFIG_ARCH_SOPHGO) += gluur-nanokvm-cube.dtb
++dtb-$(CONFIG_ARCH_SOPHGO) += gluur-nanokvm-lite.dtb
++dtb-$(CONFIG_ARCH_SOPHGO) += gluur-nanokvm-pcie.dtb
+ dtb-$(CONFIG_ARCH_SOPHGO) += sg2042-milkv-pioneer.dtb
+ dtb-$(CONFIG_ARCH_SOPHGO) += sg2042-evb-v1.dtb
+ dtb-$(CONFIG_ARCH_SOPHGO) += sg2042-evb-v2.dtb

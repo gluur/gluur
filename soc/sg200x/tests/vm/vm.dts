@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+// Copyright (c) 2026, The Gluur authors
+/*
+ * The NanoKVM as a virtual machine, only for tests: QEMU's machine "virt" with
+ * the devices of the chip in it. Their registers are plain memory, from
+ * 0x90000000 on. So our drivers start and take their calls, but nothing moves.
+ * The kernel and the modules are the ones for the boards, without a change. The
+ * serial port of QEMU is of another kind than the one of the chip, so all text
+ * goes to the early console.
+ */
+#include "gluur-nanokvm.dts"
+
+/delete-node/ &plic;
+/delete-node/ &clint;
+/delete-node/ &uart0;
+
+/ {
+	aliases {
+		/delete-property/ serial0;
+	};
+
+	chosen {
+		stdout-path = "/serial@10000000";
+		bootargs = "earlycon=uart8250,mmio,0x10000000 keep_bootcon printk.devkmsg=on loglevel=8 panic=-1 console=ttyNONE";
+	};
+
+	/* Only OpenSBI has a driver for this one. */
+	serial@10000000 {
+		compatible = "ns16550a";
+		reg = <0x10000000 0x100>;
+		clock-frequency = <3686400>;
+	};
+
+	/* OpenSBI turns the machine off, or starts it again, with this. */
+	test: test@100000 {
+		compatible = "sifive,test1", "sifive,test0", "syscon";
+		reg = <0x100000 0x1000>;
+	};
+
+	poweroff {
+		compatible = "syscon-poweroff";
+		regmap = <&test>;
+		offset = <0>;
+		value = <0x5555>;
+	};
+
+	reboot {
+		compatible = "syscon-reboot";
+		regmap = <&test>;
+		offset = <0>;
+		value = <0x7777>;
+	};
+
+	plic: interrupt-controller@c000000 {
+		compatible = "sophgo,sg2002-plic", "thead,c900-plic";
+		reg = <0xc000000 0x600000>;
+		interrupts-extended = <&cpu0_intc 11>, <&cpu0_intc 9>;
+		interrupt-controller;
+		#address-cells = <0>;
+		#interrupt-cells = <2>;
+		riscv,ndev = <95>;
+	};
+
+	clint@2000000 {
+		compatible = "sifive,clint0", "riscv,clint0";
+		reg = <0x2000000 0x10000>;
+		interrupts-extended = <&cpu0_intc 3>, <&cpu0_intc 7>;
+	};
+};
+
+/* As on the boards, and the places where QEMU puts the initrd and the device tree. */
+&{/memory@80000000} {
+	reg = <0x80000000 0xfe00000>, <0xa0200000 0x800000>, <0xbfe00000 0x200000>;
+};
+
+&cpus { timebase-frequency = <10000000>; };
+
+/* All registers of the chip */
+&{/soc} { ranges = <0 0x90000000 0x10000000>; };
+
+/* These need a device that answers. */
+&uart1 { status = "disabled"; };
+&uart2 { status = "disabled"; };
+&uart3 { status = "disabled"; };
+&i2c0 { status = "disabled"; };
+&i2c1 { status = "disabled"; };
+&i2c2 { status = "disabled"; };
+&i2c3 { status = "disabled"; };
+&i2c4 { status = "disabled"; };
+&sdhci0 { status = "disabled"; };
+&sdhci1 { status = "disabled"; };
+&usb { status = "disabled"; };
+&mdio { status = "disabled"; };
+&gmac0 { status = "disabled"; };
+&{/soc/watchdog@3010000} { status = "disabled"; };

@@ -1,0 +1,38 @@
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Subject: [PATCH] mmc: sdhci-of-dwcmshc: cv18xx: say when a slot is for SDIO only
+
+The second slot of the SG2002 needs bit 16 of MSHC_CTRL for an SDIO card,
+here Wi-Fi. A reset clears it.
+
+The bit: Sophgo's Linux 5.10; that it is needed: NanoKVM-OS.
+
+Signed-off-by: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+---
+diff --git a/drivers/mmc/host/sdhci-of-dwcmshc.c b/drivers/mmc/host/sdhci-of-dwcmshc.c
+--- a/drivers/mmc/host/sdhci-of-dwcmshc.c
++++ b/drivers/mmc/host/sdhci-of-dwcmshc.c
+@@ -69,6 +69,7 @@
+ 
+ /* Sophgo CV18XX specific Registers */
+ #define CV18XX_SDHCI_MSHC_CTRL			0x00
++#define  CV18XX_SDIO_SLOT			BIT(16)
+ #define  CV18XX_EMMC_FUNC_EN			BIT(0)
+ #define  CV18XX_LATANCY_1T			BIT(1)
+ #define CV18XX_SDHCI_PHY_TX_RX_DLY		0x40
+@@ -1087,6 +1088,7 @@
+ 	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+ 	struct dwcmshc_priv *priv = sdhci_pltfm_priv(pltfm_host);
+ 	u32 val, emmc_caps = MMC_CAP2_NO_SD | MMC_CAP2_NO_SDIO;
++	u32 sdio_caps = MMC_CAP2_NO_SD | MMC_CAP2_NO_MMC;
+ 
+ 	dwcmshc_reset(host, mask);
+ 
+@@ -1098,6 +1100,8 @@
+ 
+ 	val = sdhci_readl(host, priv->vendor_specific_area1 + CV18XX_SDHCI_MSHC_CTRL);
+ 	val |= CV18XX_LATANCY_1T;
++	if ((host->mmc->caps2 & sdio_caps) == sdio_caps)
++		val |= CV18XX_SDIO_SLOT;
+ 	sdhci_writel(host, val, priv->vendor_specific_area1 + CV18XX_SDHCI_MSHC_CTRL);
+ 
+ 	val = sdhci_readl(host, priv->vendor_specific_area1 + CV18XX_SDHCI_PHY_CONFIG);

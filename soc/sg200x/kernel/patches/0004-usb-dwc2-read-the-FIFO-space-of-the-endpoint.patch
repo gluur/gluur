@@ -1,0 +1,32 @@
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Subject: [PATCH] usb: dwc2: read the free FIFO space of the right endpoint
+
+DTXFSTS is numbered by endpoint, not by FIFO. With another FIFO than the
+endpoint's own number, the driver looked at the wrong space. It could then
+write too much, or wait for a FIFO that was empty.
+
+The error was found by NanoKVM-OS.
+
+Signed-off-by: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+---
+diff --git a/drivers/usb/dwc2/gadget.c b/drivers/usb/dwc2/gadget.c
+--- a/drivers/usb/dwc2/gadget.c
++++ b/drivers/usb/dwc2/gadget.c
+@@ -562,7 +562,7 @@
+ 		}
+ 	} else if (hsotg->dedicated_fifos && hs_ep->index != 0) {
+ 		can_write = dwc2_readl(hsotg,
+-				       DTXFSTS(hs_ep->fifo_index));
++				       DTXFSTS(hs_ep->index));
+ 
+ 		can_write &= 0xffff;
+ 		can_write *= 4;
+@@ -3299,7 +3299,7 @@
+ 
+ 	if (!hsotg->dedicated_fifos)
+ 		return;
+-	size = (dwc2_readl(hsotg, DTXFSTS(ep->fifo_index)) & 0xffff) * 4;
++	size = (dwc2_readl(hsotg, DTXFSTS(ep->index)) & 0xffff) * 4;
+ 	if (size < ep->fifo_size)
+ 		dwc2_hsotg_txfifo_flush(hsotg, ep->fifo_index);
+ }

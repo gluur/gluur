@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:11:35 +0100
+Subject: [PATCH] vpss: write back the command queue at its physical address
+
+The function wants a physical address and got a virtual one, so the queue was
+not written back. It is also not available to modules in Linux 7.3.
+---
+ interdrv/vpss/chip/cv181x/scaler.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/interdrv/vpss/chip/cv181x/scaler.c b/interdrv/vpss/chip/cv181x/scaler.c
+index 0885c1f..82e70a4 100644
+--- a/interdrv/vpss/chip/cv181x/scaler.c
++++ b/interdrv/vpss/chip/cv181x/scaler.c
+@@ -19,7 +19,7 @@
+ #include <linux/dma-buf.h>
+ #include <asm/cacheflush.h>
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+-#include <linux/dma-map-ops.h>
++#include <linux/sg200x.h>
+ #endif
+ #endif  // ENV_CVITEST
+ 
+@@ -5445,7 +5445,7 @@ void sclr_engine_cmdq_rgnex(struct sclr_rgnex_cfg *cfgs, u8 cnt, uintptr_t cmdq_
+ 	cmd_start[cmd_idx-1].reg.intr_end = 1;
+ 	cmd_start[cmd_idx-1].reg.intr_last = 1;
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)) && defined(__riscv)
+-	arch_sync_dma_for_device((phys_addr_t)cmdq_addr, 0x2000, DMA_TO_DEVICE);
++	sg200x_vmem_sync(virt_to_phys((void *)cmdq_addr), 0x2000, DMA_TO_DEVICE);
+ #else
+ 	__dma_map_area((void *)cmdq_addr, 0x2000, DMA_TO_DEVICE);
+ #endif
+-- 
+2.47.3
+

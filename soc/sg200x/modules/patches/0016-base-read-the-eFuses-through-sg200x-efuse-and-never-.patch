@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 04:11:44 +0100
+Subject: [PATCH] base: read the eFuses through sg200x-efuse, and never write
+ them
+
+The file base_efuse_prog could write eFuses, which cannot be undone. It is
+gone, and our kernel has no function that could do it.
+---
+ interdrv/base/base.c | 77 ++++++++++++++++----------------------------
+ 1 file changed, 28 insertions(+), 49 deletions(-)
+
+diff --git a/interdrv/base/base.c b/interdrv/base/base.c
+index 0f84381..2411080 100644
+--- a/interdrv/base/base.c
++++ b/interdrv/base/base.c
+@@ -35,7 +35,34 @@
+ #include <sys_k.h>
+ #include <vip_common.h>
+ 
+-#include "linux/cv180x_efuse.h"
++#include <linux/clk.h>
++#include <linux/sg200x.h>
++
++static u32 cvi_efuse_read_from_shadow(u32 offset)
++{
++	u32 value = 0;
++
++	sg200x_efuse_read(offset, &value);
++	return value;
++}
++
++/* From offset up to the end of the eFuses; returns the number of bytes. */
++static int cvi_efuse_read_buf(u32 offset, void *buf, size_t size)
++{
++	u32 *to = buf;
++	size_t n;
++	int ret;
++
++	if (offset >= 0x100)
++		return -EINVAL;
++	size = min_t(size_t, size, 0x100 - offset);
++	for (n = 0; n + 4 <= size; n += 4) {
++		ret = sg200x_efuse_read(offset + n, to++);
++		if (ret)
++			return ret;
++	}
++	return n;
++}
+ 
+ #ifndef UNUSED
+ #define UNUSED(x) ((void)(x))
+@@ -148,46 +175,6 @@ static ssize_t base_efuse_shadow_store(const struct class *class,
+ 	return count;
+ }
+ 
+-#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
+-static ssize_t base_efuse_prog_show(struct class *class,
+-				    struct class_attribute *attr, char *buf)
+-#else
+-static ssize_t base_efuse_prog_show(const struct class *class,
+-				    const struct class_attribute *attr, char *buf)
+-#endif
+-{
+-	UNUSED(class);
+-	UNUSED(attr);
+-
+-	return scnprintf(buf, PAGE_SIZE, "%s\n", "PROG_SHOW");
+-}
+-
+-#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
+-static ssize_t base_efuse_prog_store(struct class *class,
+-				     struct class_attribute *attr,
+-				     const char *buf, size_t count)
+-#else
+-static ssize_t base_efuse_prog_store(const struct class *class,
+-				     const struct class_attribute *attr,
+-				     const char *buf, size_t count)
+-#endif
+-{
+-	int err;
+-	CVI_U32 addr = 0, value = 0;
+-	UNUSED(class);
+-	UNUSED(attr);
+-
+-	if (sscanf(buf, "0x%x=0x%x", &addr, &value) != 2)
+-		return -ENOMEM;
+-
+-	CVI_TRACE_BASE(CVI_BASE_DBG_INFO, "%s: addr=0x%02x value=0x%08x\n", __func__, addr, value);
+-	err = cvi_efuse_write(addr, value);
+-	if (err < 0)
+-		return err;
+-
+-	return count;
+-}
+-
+ #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
+ static ssize_t base_uid_show(struct class *class,
+ 			     struct class_attribute *attr, char *buf)
+@@ -288,7 +275,6 @@ static ssize_t base_rosc_store(const struct class *class,
+ }
+ 
+ CLASS_ATTR_RW(base_efuse_shadow);
+-CLASS_ATTR_RW(base_efuse_prog);
+ CLASS_ATTR_RO(base_uid);
+ CLASS_ATTR_RW(base_rosc);
+ 
+@@ -975,7 +961,6 @@ static struct platform_driver base_driver = {
+ static void base_cleanup(void)
+ {
+ 	class_remove_file(pbase_class, &class_attr_base_efuse_shadow);
+-	class_remove_file(pbase_class, &class_attr_base_efuse_prog);
+ 	class_remove_file(pbase_class, &class_attr_base_uid);
+ 	class_remove_file(pbase_class, &class_attr_base_rosc);
+ 	class_destroy(pbase_class);
+@@ -1005,12 +990,6 @@ static int __init base_init(void)
+ 		goto cleanup;
+ 	}
+ 
+-	rc = class_create_file(pbase_class, &class_attr_base_efuse_prog);
+-	if (rc) {
+-		CVI_TRACE_BASE(CVI_BASE_DBG_ERR, "base: can't create sysfs base_efuse_prog) file\n");
+-		goto cleanup;
+-	}
+-
+ 	rc = class_create_file(pbase_class, &class_attr_base_uid);
+ 	if (rc) {
+ 		CVI_TRACE_BASE(CVI_BASE_DBG_ERR, "base: can't create sysfs base_uid file\n");
+-- 
+2.47.3
+
