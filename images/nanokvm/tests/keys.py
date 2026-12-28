@@ -5,7 +5,7 @@
     images/nanokvm/tests/keys.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]
 
 As for ssh.py. OLD is an image whose system keeps a second list of keys on the card, such as 0.1.0-rc.4: then this also tests the update
-from its system. PARTS="new removed" runs only these parts; without it all run: new, removed, damaged, boot and, with OLD, update.
+from its system. PARTS="new removed" runs only these parts; without it all run: new, removed, alone, damaged, boot and, with OLD, update.
 """
 import os
 import re
@@ -123,14 +123,16 @@ def removed(o, ok):
     s = o.key_session("two keys", "one")
     o.remove("a removed key", "one")
     o.with_key("a removed key", "one", False)
-    o.ends("a removed key", s)
     o.with_key("the other key", "two", True)
-    ok("a removed key is refused at once and its open session ends; the other key works")
+    o.stays("a removed key", s)
+    s.kill()
+    ok("a removed key is refused at once, and its open session goes on; the other key works")
 
     s = o.key_session("the last key", "two")
     o.remove("the last key", "two")
     o.with_key("the last key", "two", False)
-    o.ends("the last key", s)
+    o.stays("the last key", s)
+    s.kill()
     o.listed("no key", on=True, keys=False)
     o.again("a restart without a key")
     for name in "one", "two":
@@ -142,6 +144,38 @@ def removed(o, ok):
         o.with_key("after off and on", name, False)
     o.root("the password", "true")
     ok("the last key is refused at once, after a restart, and after SSH was off and on; the password works")
+
+
+def alone(o, ok):
+    """Root has no password, because the first administrator is gone: a key is the only way in."""
+    o.begins()
+    owner, = o.get("/api/users")
+    status, text = o.ask("POST", "/api/users", {"name": "other", "rights": owner["rights"], "secret": ssh.SECOND, "password": PASSWORD})
+    if status != 200:
+        fail("the other administrator: %d %s" % (status, text))
+    o.add("a key", "one")
+    o.name, o.password = {"name": "other"}, ssh.SECOND
+    o.log_in("the other administrator")
+    status, text = o.ask("DELETE", "/api/users/" + owner["id"], {"password": o.password})
+    if status != 200:
+        fail("the first administrator goes: %d %s" % (status, text))
+    time.sleep(15)
+    o.listed("without a password", "one", on=True, root=False)
+    o.with_key("without a password", "one", True)
+    s = o.key_session("without a password", "one")
+    o.remove("the only way in", "one")
+    o.ends("the only way in", s)
+    o.no_ssh("the only way in")
+    o.listed("the only way in", on=False, root=False)
+    status, text, _ = o.switch(True)
+    if status < 400:
+        fail("SSH can be switched on with no key and no password: " + text)
+    o.add("a new only way in", "two")
+    o.no_ssh("a key alone switches nothing on")
+    o.must("on with a key", True, root=False)
+    o.with_key("on with a key", "two", True)
+    o.with_key("on with a key", "one", False)
+    ok("without a password of root, SSH goes off with the last key and open sessions end; with a new key it can be switched on, without a restart")
 
 
 def damaged(o, ok):
@@ -218,7 +252,7 @@ def main():
         print("ok: %s [%d s]" % (text, time.time() - last), flush=True)
         last = time.time()
 
-    parts = {"new": new, "removed": removed, "damaged": damaged, "boot": boot}
+    parts = {"new": new, "removed": removed, "alone": alone, "damaged": damaged, "boot": boot}
     chosen = os.environ.get("PARTS", " ".join(parts) + (" update" if old else "")).split()
     if not chosen or set(chosen) - set(parts) - ({"update"} if old else set()):
         sys.exit(__doc__)

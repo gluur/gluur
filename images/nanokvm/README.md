@@ -278,7 +278,7 @@ SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
 - **SSH does not ask for the login code**, so the password alone gives access to the
   whole device. Take a long one.
 - After a few wrong passwords an address has to wait before it can try again.
-- Switching SSH off, changing the password or removing a key ends open SSH sessions.
+- Switching SSH off or changing the password ends open SSH sessions. Removing a key does not.
 
 As long as nobody has used the switch, a key also switches SSH on: one in `authorized_keys` on the partition `boot`, from the inputs or
 from you, or on the volume `GLUUR`. Off stays off, with keys too.
