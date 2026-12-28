@@ -7,9 +7,7 @@ This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One
     soc/test.sh sg200x boot-reproducible  # builds it again, and compares
 
 > [!IMPORTANT]
-> Tested on a NanoKVM PCIe on 2026-12-27: it starts, after a restart and after a power cut. On a Cube and a Lite it is not tested. The images still
-> have the original file of the makers. Try ours only with the original card beside you, because a wrong `fip.bin` can leave the board without any sign
-> of life. Changing the card brings it back.
+> Try a new `fip.bin` only with another card beside you: a wrong one can leave the board without any sign of life. Changing the card brings it back.
 
 A newer kernel does not need it: the U-Boot in the original file starts our `boot.sd` too.
 
@@ -20,11 +18,14 @@ A newer kernel does not need it: the U-Boot in the original file starts our `boo
 | Boot ROM | Loads the first stage from the card | In the chip | Closed, cannot be changed | - |
 | First stage (FSBL) | Clocks and memory, then loads the next two | `bl2` in `fip.bin` | [`fsbl`](sources.conf) | See below |
 | OpenSBI | Services for the kernel. Stays in the first 512 KB of the memory | `monitor` | [`opensbi`](sources.conf), based on 1.2 | BSD-2-Clause |
-| U-Boot 2021.10 | Shows the logo, loads `boot.sd` | `loader_2nd`, packed | [`u-boot`](sources.conf) | GPL-2.0-or-later |
+| U-Boot 2021.10 | Loads `boot.sd` | `loader_2nd`, packed | [`u-boot`](sources.conf) | GPL-2.0-or-later |
 
 All sources are the versions of scpcom, by commit. We change this:
 
 - No code that writes fuses, see below.
+- OpenSBI has only the drivers for this chip, and no suspend to memory.
+- U-Boot has no code for a screen, the small display, USB and updates by network. The small display stays dark until Linux runs.
+- The files for the board are our own, in [`board`](board): device tree, pins, places in the memory, and the options of U-Boot and OpenSBI.
 - No program for the second core, and 75 MB of memory for video. Both are like on the original cards.
 - No clock and no name of a machine in the files, so that every build gives the same bytes.
 
@@ -36,9 +37,9 @@ are not used, only the first is printed. The compiler is a finished program, T-H
 A fuse can be written once. Some of them make the chip refuse every card without the right signature, **for good**. The makers' versions can write them:
 
 - The first stage does it by itself at each start, if two fuses are not set yet. These only protect the serial number of the chip.
-- U-Boot has the commands `efusew` and `efusew_word`, also over USB.
+- U-Boot has the commands `efusew` and `efusew_word`. Its code for USB can do it too.
 
-Our two patches remove all of it. The test `boot-fuses` looks for such code in the finished programs, and fails if there is any. It does fail for
+The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The test `boot-fuses` looks for such code in the finished programs, and fails if there is any. It does fail for
 `VARIANT=vendor`. The command `mw` of U-Boot can still write any register by hand.
 
 ## What the boot loader decides
@@ -68,19 +69,19 @@ Our two patches remove all of it. The test `boot-fuses` looks for such code in t
 
 | Test | What it checks |
 |---|---|
-| `boot-checksum` | `fip.bin` is the one in [`sha256sums`](sha256sums), which is the one that was tested on the PCIe |
+| `boot-checksum` | `fip.bin` is the one in [`sha256sums`](sha256sums) |
 | `boot-format` | Places, sizes and checksums in `fip.bin`. [`fipinfo.py`](../scripts/fipinfo.py) also checks other files |
 | `boot-fuses` | No code that writes fuses |
 | `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. The first stage and our OpenSBI need the real chip |
 
-The build of the makers' sources gives warnings, 43 at the moment. They are in `out/sg200x/boot/build.log`. None stops the build.
+The build of the makers' sources gives warnings, 41 at the moment, all in U-Boot. They are in `out/sg200x/boot/*.log`. None stops the build.
 
 ## Variants
 
 | Command | What it builds |
 |---|---|
-| `VARIANT=vendor soc/build.sh sg200x boot` | The same without our patches, to compare. **Do not put it on a card**: it can write fuses |
-| `VARIANT=mainline soc/build.sh sg200x boot` | U-Boot v2026.10 and OpenSBI v1.9 of their own projects behind our first stage. It has the right form, but was not on a board. It looks for `boot.sd` nowhere by itself, and has no logo and no network. The projects have no first stage for this chip |
+| `VARIANT=vendor soc/build.sh sg200x boot` | The same without the patches in `no-fuses`, to compare. **Do not put it on a card**: it can write fuses |
+| `VARIANT=mainline soc/build.sh sg200x boot` | U-Boot v2026.10 and OpenSBI v1.9 of their own projects behind our first stage. It has the right form. It looks for `boot.sd` nowhere by itself, and has no logo and no network. The projects have no first stage for this chip |
 
 The result is in `out/sg200x/boot-VARIANT/pkg`.
 
@@ -88,9 +89,10 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 
 | File | Licence |
 |---|---|
-| `boot.sh` and the lists | BSD-3-Clause, like all of our own files |
-| `patches/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
-| `patches/0001-fsbl-never-write-fuses.patch` | Our changes: BSD-3-Clause, as `bl2_opt.c` and `platform.h`. The lines of others keep the terms of their authors |
+| `boot.sh`, the lists and `board` | BSD-3-Clause, like all of our own files. The device tree also GPL-2.0-or-later |
+| `patches/0001-opensbi-no-suspend.patch` | BSD-2-Clause, like OpenSBI |
+| `patches/no-fuses/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
+| `patches/no-fuses/0001-fsbl-never-write-fuses.patch` | Our changes: BSD-3-Clause, as `bl2_opt.c` and `platform.h`. The lines of others keep the terms of their authors |
 
 No source and no finished `fip.bin` of others is in this repository. These source files of the first stage state a licence:
 

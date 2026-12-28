@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: (GPL-2.0-or-later OR BSD-3-Clause)
+/*
+ * For OpenSBI and U-Boot only: the devices that they use. The kernel gets its own, from
+ * boot.sd. The addresses are in the reference manual of the SG2002. The names in
+ * "compatible" are those of the drivers in this U-Boot and OpenSBI, and U-Boot's
+ * makefile wants the name of this file.
+ *
+ * Copyright (c) 2026, The Gluur authors
+ */
+/dts-v1/;
+
+/ {
+	model = "NanoKVM";
+	compatible = "cvitek,cv181x";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	aliases {
+		serial0 = &uart0;
+		ethernet0 = &ethernet;
+		mmc0 = &sd;
+	};
+
+	chosen {
+		stdout-path = "serial0";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0xfe00000>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <25000000>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <0>;
+			riscv,isa = "rv64imafdvcsu";
+			mmu-type = "riscv,sv39";
+
+			cpu_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		interrupt-controller@70000000 {
+			compatible = "riscv,plic0";
+			reg = <0x0 0x70000000 0x0 0x4000000>;
+			interrupts-extended = <&cpu_intc 0xffffffff>, <&cpu_intc 9>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			#address-cells = <0>;
+			riscv,ndev = <101>;
+			riscv,max-priority = <7>;
+		};
+
+		/* It has no register for the time, and takes 32 bits at once. */
+		clint@74000000 {
+			compatible = "riscv,clint0";
+			reg = <0x0 0x74000000 0x0 0x10000>;
+			interrupts-extended = <&cpu_intc 3>, <&cpu_intc 7>;
+			clint,has-no-64bit-mmio;
+		};
+	};
+
+	gpio@3020000 {
+		compatible = "snps,dw-apb-gpio";
+		reg = <0x0 0x3020000 0x0 0x1000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		porta: gpio-controller@0 {
+			compatible = "snps,dw-apb-gpio-port";
+			bank-name = "porta";
+			reg = <0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			snps,nr-gpios = <32>;
+		};
+	};
+
+	ethernet: ethernet@4070000 {
+		compatible = "cvitek,ethernet";
+		reg = <0x0 0x4070000 0x0 0x10000>;
+		phy-mode = "rmii";
+		tx-fifo-depth = <8192>;
+		rx-fifo-depth = <8192>;
+	};
+
+	uart0: serial@4140000 {
+		compatible = "snps,dw-apb-uart";
+		reg = <0x0 0x4140000 0x0 0x1000>;
+		reg-shift = <2>;
+		reg-io-width = <4>;
+		clock-frequency = <25000000>;
+	};
+
+	sd: mmc@4310000 {
+		compatible = "cvitek,cv181x-sd";
+		reg = <0x0 0x4310000 0x0 0x1000>;
+		bus-width = <4>;
+		cap-sd-highspeed;
+		no-1-8-v;
+		no-sdio;
+		no-mmc;
+		src-frequency = <375000000>;
+		min-frequency = <400000>;
+		max-frequency = <50000000>;
+		64_addressing;
+		reset_tx_rx_phy;
+		pll_index = <6>;
+		pll_reg = <0x3002070>;
+		cvi-cd-gpios = <&porta 13 1>;	/* low: there is a card */
+	};
+};

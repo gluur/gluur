@@ -76,7 +76,7 @@ None of them says that something works on a board.
 
 | Chip | What | State |
 |---|---|---|
-| [`sg200x`](sg200x/boot/README.md) | `fip.bin`: first stage, OpenSBI, U-Boot | Starts a NanoKVM PCIe since 2026-12-27. Not tested on a Cube and a Lite |
+| [`sg200x`](sg200x/boot/README.md) | `fip.bin`: first stage, OpenSBI, U-Boot | One file for the NanoKVM Cube, Lite and PCIe |
 | [`rv1106`](rv1106/boot/README.md) | First stage and U-Boot | Its files have the right form. A test on a device comes next |
 | `rv1126` | None: the Comet keeps that of its maker | - |
 

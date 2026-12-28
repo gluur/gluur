@@ -1,9 +1,10 @@
 # shellcheck shell=bash disable=SC2034
 # SPDX-License-Identifier: BSD-3-Clause
 # fip.bin for the NanoKVM boards: first stage, OpenSBI and U-Boot. See README.md.
-#   VARIANT=vendor     without our patches, to compare. It can write fuses: do not start it.
+#   VARIANT=vendor     without the patches in no-fuses, to compare. It can write fuses: do not
+#                      start it.
 #   VARIANT=mainline   U-Boot and OpenSBI of their own projects behind our first stage. It
-#                      does not start boot.sd by itself, and was not on a board.
+#                      does not start boot.sd by itself.
 BOOT_CROSS=$tools/tc/riscv64-linux-musl-x86_64/bin/riscv64-unknown-linux-musl-
 FUSE_NAMES='efuse_(program|prog|write|power_on)|do_efusew|lock_efuse'
 # The registers of the fuses are at 0x03050000 to 0x030500ff. Values are read from the
@@ -13,71 +14,77 @@ FUSE_PAGE_USES="bl2:1 fw_dynamic:0 u-boot:3"
 [ "${VARIANT:-}" != mainline ] || FUSE_PAGE_USES="bl2:1 fw_dynamic:0 u-boot:0"
 
 boot_tools() {
-	local t b f=$tools/tc
-	mkdir -p "$f/riscv64-linux-x86_64/bin"
+	local f=$tools/tc
+	mkdir -p "$f"
 	# Only the C compiler and binutils for rv64 are needed.
 	tar xzf "$DL"/riscv64-linux-musl-gcc-thead_*.tar.gz -C "$f" --wildcards \
 		--exclude='*/cc1plus' --exclude='*lto-dump*' --exclude='*/lto1' \
 		--exclude='*gdb*' --exclude='*-g++*' --exclude='*-c++' --exclude='*/plugin' \
 		--exclude='*/share' --exclude='*libstdc++*' --exclude='*libsupc++*' \
 		--exclude='*/rv32*' --exclude='*/lib32*' --exclude='*/include/c++' --exclude='*qemu*'
-	# The first stage asks for the compiler with glibc. It links no C library, so the
-	# same compiler for musl does the job.
-	b=$f/riscv64-linux-x86_64/bin/riscv64-unknown-linux-gnu-
-	for t in "$BOOT_CROSS"*; do
-		printf '#!/bin/sh\nexec %s "$@"\n' "$t" > "$b${t##*-musl-}"
-		chmod +x "$b${t##*-musl-}"
-	done
 }
 
 boot_build() {
-	local t=$B/top b=sg200x/$BOARD rev f
+	local t=$B/top rev f u b
 	# The date of the commit of scpcom's LicheeSG-Nano-Build that names these sources.
 	export SOURCE_DATE_EPOCH=1796410910
-	for f in build fsbl opensbi; do boot_source "$f" "$t/$f"; done
-	boot_source u-boot "$t/u-boot-2021.10"
-	mkdir -p "$t/host-tools" "$t/ramdisk"
-	ln -s "$tools/tc" "$t/host-tools/gcc"
+	u=$t/u-boot-2021.10
+	for f in fsbl opensbi; do boot_source "$f" "$t/$f"; done
+	boot_source u-boot "$u"
 
 	rev=$(boot_rev fsbl)
 	rev=${rev:0:7}
+	apply "$t" "$here/boot/patches"
 	if [ "${VARIANT:-}" != vendor ]; then
-		apply "$t" "$here/boot/patches"
+		apply "$t" "$here/boot/patches/no-fuses"
 		rev=$rev-gluur
 	fi
-	# Nothing for the second core, like the original cards.
-	sed -i 's/^CONFIG_ENABLE_FREERTOS=y/# CONFIG_ENABLE_FREERTOS is not set/' \
-		"$t/build/boards/$b/${BOARD}_defconfig"
-	# 75 MB of memory for video, like the original cards.
-	sed -i 's/ION_SIZE = .* \* SIZE_1M$/ION_SIZE = 75 * SIZE_1M/' "$t/build/boards/$b/memmap.py"
-	grep -q '    ION_SIZE = 75 \* SIZE_1M' "$t/build/boards/$b/memmap.py"
 	# No clock, and no name of a Git tree around it.
 	sed -i "s|\$(shell date -Is)|$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)|" \
 		"$t/fsbl/make_helpers/build_macros.mk"
 	sed -i "s|^BUILD_STRING := g\$(shell git.*|BUILD_STRING := g$rev|; /^BUILD_STRING := \${BUILD_STRING}/d" \
 		"$t/fsbl/Makefile"
 
-	vendor build boot_vendor "$t"
-	[ "${VARIANT:-}" != mainline ] || boot_mainline "$t/install/soc_$BOARD/fip.bin"
-	cp "$t/install/soc_$BOARD/fip.bin" "$B/pkg/"
-	cp "$t/u-boot-2021.10/build/$BOARD/.config" "$B/pkg/u-boot.config"
-	cp "$t/build/.config" "$B/pkg/board.config"
-	# Its guard has a sum of the path of the folder.
-	sed 's/__BOARD_MMAP__[0-9a-f]*__/__BOARD_MMAP__/' "$t/build/output/$BOARD/cvi_board_memmap.h" \
-		> "$B/pkg/cvi_board_memmap.h"
-	find "$t/fsbl/build" -name bl2.elf -exec cp {} "$B/elf/" \;
-	cp "$t/u-boot-2021.10/build/$BOARD/u-boot" "$B/elf/u-boot.elf"
-	cp "$t/opensbi/build/platform/generic/firmware/fw_dynamic.elf" "$B/elf/"
+	# Our files for the board. The sources ask for them by these names.
+	b=$here/boot/board
+	mkdir -p "$t/fsbl/build" "$t/out"
+	rm -f "$u/include/cvi_board_memmap.h" "$u/include/cvitek/cvitek.h"
+	cp "$b/cvi_board_memmap.h" "$t/fsbl/build/"
+	cp "$b/cvi_board_memmap.h" "$b/cvipart.h" "$u/include/"
+	cp "$b/cvi_board_init.c" "$u/board/cvitek/"
+	cp "$b/sg2002_licheervnano_sd.dts" "$u/arch/riscv/dts/"
+	cp "$b/u-boot.config" "$t/out/.config"
+	cp "$b/opensbi.config" "$t/opensbi/platform/generic/configs/gluur_defconfig"
+
+	vendor u-boot-config uboot_make olddefconfig
+	kept "$b/u-boot.config" "$t/out/.config"
+	vendor u-boot uboot_make u-boot.bin
+	vendor opensbi make -C "$t/opensbi" -j"$J" CROSS_COMPILE="$BOOT_CROSS" PLATFORM=generic \
+		PLATFORM_DEFCONFIG=gluur_defconfig FW_JUMP=n FW_PAYLOAD=n FW_FDT_PATH="$t/out/dts/dt.dtb"
+	vendor fsbl fsbl_make
+	[ "${VARIANT:-}" != mainline ] || boot_mainline "$t/fsbl/build/out/fip.bin"
+
+	cp "$t/fsbl/build/out/fip.bin" "$B/pkg/"
+	cp "$t/out/.config" "$B/pkg/u-boot.config"
+	cp "$t/out/u-boot" "$B/elf/u-boot.elf"
+	cp "$t/fsbl/build/out/bl2/bl2.elf" "$t/opensbi/build/platform/generic/firmware/fw_dynamic.elf" "$B/elf/"
 }
 
-# Sophgo's own build is made of shell functions that do not work with "set -eu".
-boot_vendor() (
-	cd "$1"
-	set +eu
-	# shellcheck source=/dev/null
-	. build/cvisetup.sh
-	defconfig "$BOARD" && build_uboot
-)
+# CHIP and CVIBOARD make the name of the device tree, and of the configuration in boot.sd.
+uboot_make() {
+	make -C "$B/top/u-boot-2021.10" O="$B/top/out" -j"$J" ARCH=riscv CROSS_COMPILE="$BOOT_CROSS" \
+		CHIP=sg2002 CVIBOARD="${BOARD#sg2002_}" CONFIG_USE_DEFAULT_ENV=y \
+		KCFLAGS=-DCONFIG_SD_BOOT \
+		HOSTCFLAGS="$hostinc" HOSTLDFLAGS="$hostlib" "$@"
+}
+
+# DDR3 memory with 1866 MT/s, the one in the package of the SG2002. Its makefile changes
+# some of these values, so they may not stand behind "make".
+fsbl_make() {
+	CHIP_ARCH=SG200X ARCH=riscv BOOT_CPU=riscv DDR_CFG=ddr3_1866_x16 TPU_PERF_MODE=y SUSPEND=y STORAGE=sd \
+		make -C "$B/top/fsbl" -j"$J" O="$B/top/fsbl/build/out" CROSS_COMPILE="$BOOT_CROSS" \
+		LOADER_2ND_PATH="$B/top/out/u-boot.bin"
+}
 
 # Put mainline's U-Boot and OpenSBI in the place of ours in fip.bin.
 boot_mainline() {
@@ -93,7 +100,7 @@ boot_mainline() {
 	# The compiler knows another version of the vector instructions than OpenSBI.
 	vendor mainline-opensbi mainline_make opensbi CC_SUPPORT_VECTOR=n PLATFORM=generic \
 		FW_FDT_PATH="$m/u-boot/dts/dt.dtb"
-	cp "$m/u-boot/.config" "$m/u-boot/u-boot" "$B/top/u-boot-2021.10/build/$BOARD/"
+	cp "$m/u-boot/.config" "$m/u-boot/u-boot" "$B/top/out/"
 	cp "$m/opensbi/build/platform/generic/firmware/fw_dynamic.elf" "$B/top/opensbi/build/platform/generic/firmware/"
 	python3 -B "$here/scripts/fip_replace.py" "$B/top/fsbl/plat/cv181x/fiptool.py" "$1" \
 		"$m/opensbi/build/platform/generic/firmware/fw_dynamic.bin" "$m/u-boot/u-boot.bin"
