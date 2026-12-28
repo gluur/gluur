@@ -8,14 +8,14 @@ The steps and repositories for a new chip or board, in the order that worked for
 | Part | Repository | Licence of our own files |
 |---|---|---|
 | Boot loader: build scripts, patches, pinned sources | `gluur/boot-CHIP`, such as `gluur/boot-sg2002` | Like the files that the patches change |
-| Kernel, drivers, device trees, our own firmware as source | `gluur/linux-CHIP`, such as `gluur/linux-sg2002` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
+| Kernel, drivers, device trees, our own firmware as source | `gluur/gluur`, this one, [`soc/CHIP`](soc/README.md). Older kernels are in `gluur/linux-CHIP` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
 | Image builder and **all** firmware files that an image needs | `gluur/gluur`, this one, for all platforms | BSD-3-Clause; firmware keeps its own |
 | Code for the board in the server | `gluur/server`, one crate for each board, `board-NAME` | BSD-3-Clause |
 | Pages about the device | `gluur/gluur.github.io` | BSD-3-Clause |
 
 - `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
   two models that can share one.
-- Make `gluur/boot-CHIP` and `gluur/linux-CHIP` only when a board has started with them. Until then, they can be one private working folder.
+- Make `gluur/boot-CHIP` only when a board has started with it. Until then, it can be a private working folder.
 - Do not make a second image builder or a repository for firmware only.
 
 ## Steps
@@ -31,7 +31,7 @@ Write down for each fact where it comes from. Before anything is built, answer:
 
 ### 2. Keep the licences apart
 
-GPL code is not copied or translated into the server. Facts about the hardware are fine, code is not. Drivers and patches go to `gluur/linux-CHIP` and `gluur/boot-CHIP`.
+GPL code is not copied or translated into the server. Facts about the hardware are fine, code is not. Drivers and patches go to `soc/CHIP` and `gluur/boot-CHIP`.
 
 ### 3. Server first, without a board
 
@@ -42,9 +42,11 @@ GPL code is not copied or translated into the server. Facts about the hardware a
 
 ### 4. Kernel
 
-1. Pin the source by version and checksum. Keep our changes as patches, in order.
-2. Make a device tree and a configuration of our own.
-3. Start the kernel in a virtual machine, and test each driver as far as that goes.
+All chips share the version of Linux, the build and the tests. [`soc/README.md`](soc/README.md) says which files a chip adds.
+
+1. Make a device tree and a configuration of our own. Keep our changes as patches, in order.
+2. Build it with `soc/build.sh CHIP all`. A warning is an error.
+3. Start the kernel in a virtual machine with `soc/test.sh CHIP`, and test each driver as far as that goes.
 
 ### 5. Boot loader
 

@@ -1,0 +1,21 @@
+# file  sha256  url
+# QEMU 10.0.13 and its libraries from Debian 13, unpacked but not installed. Only
+# for the tests. The other libraries that it needs are part of Debian itself.
+qemu-system-riscv_10.0.13+ds-0+deb13u1_amd64.deb 80effad6aa07c09a7532e1b731c04ec9a32c545c2b9597320ec16ae59d2f34a2 https://snapshot.debian.org/file/b4bd4c7da2bb66531ac45bcea7e9e38a2ef80479
+qemu-system-arm_10.0.13+ds-0+deb13u1_amd64.deb babb8ab3c9f5f045184bd8c20604237d28c1b5e6a578d7f400566b9f257b59e7 https://snapshot.debian.org/file/f5fa9564d4de9ee79ad963d403efeca60e1016ef
+qemu-system-common_10.0.13+ds-0+deb13u1_amd64.deb 3a99dc23c42c66bb7e96dc1f2ba12b1797d154a472fbdb1cfcd822d9fb69e85b https://snapshot.debian.org/file/bf35f880f61ae55fb56135bfba7ff069127a7611
+qemu-system-data_10.0.13+ds-0+deb13u1_all.deb a0e03c526cc09d4c2ab20aa19a8c12e916cdc49a170acb16a6563c28f70eafd3 https://snapshot.debian.org/file/530050e48fcbbbc9e4c0f62fbfaebbbbde7e3f4f
+opensbi_1.6-1_all.deb dc4a43bd21a0ca11771ed8b19ee6fa8476d1d0f4976bd0b27c0357c699d27e1e https://snapshot.debian.org/file/ff3daf53d2e382f5640b2cd2a36e3149ae61e6a9
+libcapstone5_5.0.7-1~deb13u1_amd64.deb 775187a7be26bb0b076d1979a02163b943dbc13eb4adb0efc503223a03c75422 https://snapshot.debian.org/file/ad2ecde7c09005b80ae947ae4fc845e0d1b7fd30
+libpixman-1-0_0.44.0-3_amd64.deb 3862c87596f6b4b60fc916395fd69aa10af28a875a8e5c081a8cf30ddd120bd6 https://snapshot.debian.org/file/d7440d194dd1142be8833d6167253ed019abd015
+libjpeg62-turbo_2.1.5-4_amd64.deb 5504299ad0e3c0a9ca9f962a68a650a040db52f9f416a109e74df48d55601d3f https://snapshot.debian.org/file/56bc7cbd9936f62ca59294724011b5bc24bb7540
+libpmem1_1.13.1-1.1+b1_amd64.deb 7d972d6958e915ce602e4b90debc6b4b91a01dfea1fe003d0b013756e7d9d863 https://snapshot.debian.org/file/6b724853b3ad0edf6b187873058b140b5e2630b0
+librdmacm1t64_56.1-1_amd64.deb 5b56911725905b8e2a8389c99416ca078395c4ca8ce0d516bc758d5be0134687 https://snapshot.debian.org/file/98db477969cbcbf373c3661624b4c5140cb25626
+libibverbs1_56.1-1_amd64.deb 4c3b889607586e6328964a5f98e01ef01daa415be24334d743d6654aab4c47a4 https://snapshot.debian.org/file/da9c18b3101ef181e22c9a25093b2b011958f186
+libslirp0_4.8.0-1+deb13u1_amd64.deb 6125698173f8be0d0de01ff897a0df3c5e50fb09f70238b26dd6574aaa0934e1 https://snapshot.debian.org/file/076edc050e9885d59aa50c2357995c273feff413
+libvdeplug2t64_4.0.1-5.1+b1_amd64.deb 01291e2c8e28e91eac6b59c983a3a44e29ad0ddb8622699fbb84cbd5f26334a4 https://snapshot.debian.org/file/ed5797a12c51cbc48d6860853bfd1af191faffc7
+libaio1t64_0.3.113-8+b1_amd64.deb 490c8a2d116001a5f3b0a6d7a7aabf6a7b629366590dc5c3f75b078e931dd129 https://snapshot.debian.org/file/6f53647f1517d5a8a88f8bc709a6b5cd16dfb6c0
+libndctl6_81-1_amd64.deb fe60a05d42e61cb9f49a90b872aa5ca569363b13459ee0d405243c37a7de7c93 https://snapshot.debian.org/file/7221c40660b5172af4f423e6251b220c847468a0
+libdaxctl1_81-1_amd64.deb 6296eb5c976743ba0defb7a061ef081238ca072cf569c6bb96fd3f9095c58a30 https://snapshot.debian.org/file/4bdbe8a8f09425023266b758812061a2695d7515
+libnl-3-200_3.7.0-2_amd64.deb ce5c153953016be42def7b105f37d55eae07a9608d1dfe6bcb03cc017fc384cb https://snapshot.debian.org/file/4634bfe374a284d489b00a85588d6126113a3983
+libnl-route-3-200_3.7.0-2_amd64.deb 1c8c95542688996cff8e954583642b10a3bd78b69954f565fda62144c2bc3897 https://snapshot.debian.org/file/618fe3526ee1c18ef39f1214b5de3223c151adb5
