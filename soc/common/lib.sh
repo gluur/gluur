@@ -24,6 +24,9 @@ export KBUILD_BUILD_TIMESTAMP="2026-12-25 00:00:00 +0000"
 export SOURCE_DATE_EPOCH=1798156800 TZ=UTC LC_ALL=C
 # Set but empty: otherwise setlocalversion adds "+" outside a tag.
 export LOCALVERSION=
+# Some drivers ask Git for a version. They must not find this repository around the
+# build directory: the result would depend on where it is.
+export GIT_CEILING_DIRECTORIES=$W
 unset MAKEFLAGS KCFLAGS
 # soc.sh sets CROSS_COMPILE. It only sets the Clang target: no program with this
 # prefix is in the path, so a GNU tool is not used unnoticed.
