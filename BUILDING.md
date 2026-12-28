@@ -42,7 +42,7 @@ This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.s
 | `images/DEVICE/` | One folder for each image: definition (`image.py`), page, own files, own tests. An image that is made from another one has only the differences |
 | `firmware/CHIP/` | [All firmware files](firmware/README.md), with origin and checksums. By chip, because boards with one chip share them |
 | `soc/` | [Linux and the drivers](soc/README.md) for each chip, with one build and one set of tests for all |
-| `tools/` | The list of parts |
+| `tools/` | The list of parts, and the way of a kernel into the inputs |
 | `lib/` | What all images share: reading and checking inputs, version, manifest, partitions, file systems |
 | `tests/` | Tests for the library and for every image, and a small example |
 

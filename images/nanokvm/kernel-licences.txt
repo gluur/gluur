@@ -1,0 +1,16 @@
+# Kernel, drivers and encoder firmware: origins and licences
+
+The source, with our changes and the scripts that build it, is in https://github.com/gluur/gluur, in the folder "soc". The file
+manifest.txt of the image names the commit. The texts of the licences are below. All notices in the source files are unchanged.
+
+| Part | From | Licence |
+|---|---|---|
+| Linux, with our small changes | https://kernel.org | GPL-2.0-only with the system call note; some files also allow other licences |
+| Device trees, eFuses, temperature, network PHY, memory for video | ours | GPL-2.0-only; the device trees also MIT |
+| Modules soph_* | https://github.com/scpcom/sophgo-osdrv, with our changes | GPL-2.0 |
+| Modules aic8800_* and 8733bs | https://github.com/scpcom/sophgo-osdrv, with our changes | GPL-2.0 |
+| Module nk_srtp | ours | GPL-2.0-only |
+| coda980.bin, firmware of the H.264 encoder | ours | BSD-3-Clause |
+
+There is no source for the firmware of the Wi-Fi chip inside 8733bs, which is a list of numbers in its source, and for the Wi-Fi and Bluetooth
+firmware in /lib/firmware. firmware/README.md in the repository says where each of those files comes from.

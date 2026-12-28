@@ -85,18 +85,23 @@ faster. In the second case write the image again.
 `gluur/server` in it is newer than the public one, so only their owner can make a complete image.
 
     tools/parts.py fetch nanokvm INPUTS        # gets the public parts, and says what is missing
+    tools/kernel.py nanokvm INPUTS             # builds the kernel on x86-64 Linux, or takes a finished one: add its folder "pkg"
     tools/parts.py show nanokvm                # listed and newest versions
     tools/parts.py update nanokvm INPUTS alpine=v0.1.0     # after a new version of a part: writes the new checksums
+    tools/kernel.py --list nanokvm INPUTS PACKAGE          # after a change of the kernel: this one from now on
     ./build-image.sh --unlocked INPUTS nanokvm # takes other files; the image is marked and is no release
+
+The kernel comes from the commit in `parts.lock`, and every build of that commit gives the same files. So an image has exactly the kernel that was
+tested, whoever builds it.
 
 | File | Contents |
 |---|---|
 | `fip.bin` | first boot loader and U-Boot, from the first partition of Sipeed's image `20260610_NanoKVM_Rev1_4_3.img` |
-| `boot.sd` | kernel, device tree and ramdisk, from the releases of [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002/releases) |
-| `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same release |
+| `boot.sd` | kernel, device tree and ramdisk, built from [`soc/sg200x`](../../soc/sg200x/README.md) of this repository |
+| `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same build |
 | `gluur-alpine-*.tar.gz` | the system, from the `gluur/alpine` repository; exactly one |
 | `server/gluur` | the server, from the `gluur/server` repository, for riscv64 |
-| `licences/` | the licence texts of what is inside the server, by `tools/licences.py` of `gluur/server`, and `LICENSES.txt` of the kernel release; they go to `/usr/share/licenses/gluur` |
+| `licences/` | the licence texts of what is inside the server, by `tools/licences.py` of `gluur/server`, and those of the kernel, by `tools/kernel.py`; they go to `/usr/share/licenses/gluur` |
 | `coda980.bin` | optional: other firmware for the video encoder than that in `firmware/` |
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
@@ -186,21 +191,10 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
-**Not solved: a kernel that hangs before Linux has loaded the driver of the watchdog.** Then somebody has to pull the plug, and the kept
-system starts. U-Boot could start the watchdog of the chip with these commands. They are **not in `uEnv.txt`**, because nobody has tried
-them on a board:
-
-    mw.l 0x03003004 0xfffeffff      # reset the watchdog ...
-    mw.l 0x03003004 0xffffffff      # ... and let it go
-    mw.l 0x03000008 0x........      # the value from `md.l 0x03000008 1`, with bit 8 (0x100) added: the watchdog may reset the chip
-    mw.l 0x03010004 0xff            # TORR 15 ...
-    mw.l 0x0301001c 0xb2d0          # ... and TOC 45776: the time is TOC << (TORR + 1) steps of 25 MHz, 120 seconds
-    mw.l 0x03010000 0xc1            # on, with the time from TOC, and reset without an interrupt before
-    mw.l 0x0301000c 0x76            # begin to count
-
-The registers are those of the Linux driver, `interdrv/wdt/cv181x/cvi_wdt.c` in `scpcom/sophgo-osdrv` at commit `cacc9e8`, and the address
-0x03010000 and the clock of 25 MHz are from the device tree in `boot.sd`. That driver resets the watchdog when it is loaded, and
-the guard starts it again. The time has to be longer than the start up to that point.
+Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
+seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
+trial, the kept system starts then. The guard also restarts the device in order, once, if the server of the kept system runs but has not answered for
+ten minutes. It does nothing if somebody stopped the server.
 
 ## Updates of the system
 
@@ -324,6 +318,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/qemu.py IMAGE KEY KERNEL WORK  # many starts, about two hours
     images/nanokvm/tests/uboot.py UBOOT KERNEL BOOT.SD WORK     # the commands in uEnv.txt, with every state of the mark; uboot.sh makes UBOOT
     images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK   # a whole card from U-Boot on: trial, guard, watchdog, and back
+    images/nanokvm/tests/hang.py UBOOT KERNEL IMAGE KEY WORK    # systems, guards and servers that hang, with a watchdog that counts
     images/nanokvm/tests/update.py UBOOT KERNEL IMAGE KEY PROGRAMS WORK   # updates over the web page, also with power cuts
     images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW WORK     # tools/install-over-ssh.sh
     images/nanokvm/tests/from_release.py UBOOT KERNEL IMAGE PROGRAMS OLD OLDPROGRAM WORK   # the update from an older version, and back
@@ -333,8 +328,9 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
 
 KERNEL is made by `images/nanokvm/tests/kernel.sh`, from the source and the options of the kernel for the board. Only the machine of QEMU is
-added, and the bits that the T-Head chip has of its own in the page tables are left out, because QEMU stops at them. `kernel.py` compares the
-two kernels, and most of the tests start with it: a kernel that can do more than the board would hide faults. `qemu.py` takes the folder of a
+added, with a watchdog that runs from the start of its driver on, as on the board. `kernel.py` compares the
+two kernels, and most of the tests start with it: a kernel that can do more than the board would hide faults. For an update from an image with another
+version of Linux, KERNEL is a folder with both, `5.10` and `7.3`. `qemu.py` takes the folder of a
 kernel from Alpine or Debian, so it does not have that check.
 
 `inspect.sh` needs `mtools` and `fsck.fat`. The start in QEMU uses cards of 1, 2,

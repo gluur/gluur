@@ -16,8 +16,8 @@ IMAGE = Image(
     inputs=(
         Input("fip.bin", "first boot loader and U-Boot; `parts.lock` says from where",
               starts=b"CVBL01\n", kind="a boot loader for this chip", limit=1 * MB, stand_in=True),
-        Input("boot.sd", "kernel, device tree and ramdisk, from the releases of [`linux-sg2002`](https://github.com/gluur/linux-sg2002/releases)"),
-        Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same release", folder=True),
+        Input("boot.sd", "kernel, device tree and ramdisk, by `tools/kernel.py` from `soc/sg200x`"),
+        Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same build", folder=True),
         Input("gluur-alpine-*.tar.gz", "the system, from the `alpine` repository"),
         Input("server/gluur", "the server", program=True),
         Input("licences", "the licences of the parts of the server, kernel and firmware, for `/usr/share/licenses/gluur`", required=False, folder=True),

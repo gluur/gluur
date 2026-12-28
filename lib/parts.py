@@ -2,7 +2,7 @@
 """The list of parts: which file of which version an image is made from. images/DEVICE/parts.lock has one section for each part:
 
     [server]
-    version = v0.1.0          the tag; between two tags v0.1.0+3.g1a2b3c4, as in names of images
+    version = v0.1.0          the tag, or the version of Linux for a kernel; between two tags v0.1.0+3.g1a2b3c4, as in names of images
     commit = 1a2b...          the whole number of the commit
     repository = https://...
     file = server/gluur       name in INPUTS; modules/ is a folder; firmware/... is a file of this repository

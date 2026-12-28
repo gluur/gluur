@@ -8,30 +8,28 @@ sha256 = f3e2a0f00b911c6996cabe43d7521fbf1114a01c6f7895cc154d18da3fd60e7a
 note = the original file, from the first partition of 20260610_NanoKVM_Rev1_4_3.img in Sipeed's release v1.4.3
 
 [kernel]
-version = v0.2.0-rc.1
-commit = 1c24b94a74eb214df70a83bff90fc6becd7f7fb7
-repository = https://github.com/gluur/linux-sg2002
+version = v7.3.11-gluur
+commit = 86f0c3ae1cd8ea2b79cce83cb2f2d4d9c4fd1bc6
+repository = https://github.com/gluur/gluur
 file = boot.sd
-sha256 = 343a834a1247b1178f3d471309ae670c25879966073425eb30469afea877f63b
-download = https://github.com/gluur/linux-sg2002/releases/download/v0.2.0-rc.1/linux-5.10.276-gluur-v0.2.0-rc.1-boot.sd
+sha256 = 63c9a8a4442e64e417b389c4795c1a2f2d85ace2323a769ac3687f0345aea5af
+note = built from soc/sg200x there, by tools/kernel.py
 
 [modules]
-version = v0.1.0
-commit = 355fe234717e21c0d93834a2af092f7f827fbb68
-repository = https://github.com/gluur/linux-sg2002
+version = v7.3.11-gluur
+commit = 86f0c3ae1cd8ea2b79cce83cb2f2d4d9c4fd1bc6
+repository = https://github.com/gluur/gluur
 file = modules/
-sha256 = 7ca10432a55fa1f021a474f7309dd91ff296748037bac96dd14507a2d488d6d1
-download = https://github.com/gluur/linux-sg2002/releases/download/v0.1.0/linux-5.10.276-gluur-v0.1.0-modules.tar.gz
-download-sha256 = 7ae171800f7a0d557fb4c3fad0bc749b1ec5e2e53c6c36757b91932ba8e7e902
-unpack = lib/modules
+sha256 = 05fbf609ad5466f588bbe3056ca9d630b2926a51edf5739ba5171cf913c63609
+note = built from soc/sg200x there, by tools/kernel.py
 
 [h264-firmware]
-version = v0.1.0
-commit = 355fe234717e21c0d93834a2af092f7f827fbb68
-repository = https://github.com/gluur/linux-sg2002
+version = v7.3.11-gluur
+commit = 86f0c3ae1cd8ea2b79cce83cb2f2d4d9c4fd1bc6
+repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fw_vcodec/coda980.bin
 sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
-note = revision 9; built from firmware/coda980 there
+note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
 version = v0.1.0-rc.3
@@ -53,4 +51,4 @@ commit = 4633065231fe4f86b98556e261ff2203307e4e49
 repository = https://github.com/gluur/server
 file = licences/
 sha256 = 620393c6710fe123e974c5703ba3de0d256e931db6135548bb10ecc2b55332ca
-note = server.txt and COPYRIGHT-library.html.gz from tools/licences.py there; kernel-and-firmware.txt is LICENSES.txt of the kernel release
+note = server.txt and COPYRIGHT-library.html.gz from tools/licences.py there; kernel-and-firmware.txt from tools/kernel.py here
