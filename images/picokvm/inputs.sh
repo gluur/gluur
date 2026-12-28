@@ -1,10 +1,10 @@
 #!/bin/bash
-# inputs.sh GLUUR BUSYBOX: collects the inputs for this image after the boot loader (`boot-rv1106`) and the kernel (`soc/build.sh rv1106 all`) are built. For tests only.
-# GLUUR: the server for ARM, BUSYBOX: BusyBox for ARM, both linked statically. WORK: the build folder of the boot loader.
-# KERNEL: the folder `pkg` of the kernel.
-# Result in $WORK/inputs-picokvm. Then: ./build-image.sh inputs-picokvm picokvm
+# inputs.sh GLUUR BUSYBOX: collects the inputs for this image after `soc/build.sh rv1106 all boot`. For tests only.
+# GLUUR: the server for ARM, BUSYBOX: BusyBox for ARM, both linked statically.
+# WORK: the build folder of soc/build.sh. Default: out/rv1106
+# Result in $WORK/inputs-picokvm. Then: ./build-image.sh $WORK/inputs-picokvm picokvm
 set -euo pipefail
-J=${WORK:?set WORK to the build folder}; O=$J/uboot/result; K=${KERNEL:?set KERNEL to the folder pkg of the kernel}; I=$J/inputs-picokvm
+J=${WORK:-$(dirname "$0")/../../out/rv1106}; O=$J/boot/pkg; K=$J/pkg; I=$J/inputs-picokvm
 mkdir -p "$I/server"; rm -rf "${I:?}/modules"; cp -r "$K/lib/modules" "$I/"
 cp "$1" "$I/server/gluur"; cp "$2" "$I/busybox"; cp "$O/spl.bin" "$O/u-boot.itb" "$I/"
 cp "$K/zImage" "$I/zimage"; cp "$K/rv1106g3-luckfox-picokvm.dtb" "$I/board.dtb"

@@ -65,7 +65,7 @@ Both devices have the same chip, the Rockchip RV1106. The original JetKVM system
 | Server for 32-bit ARM, in `gluur/server` | Runs in a virtual machine |
 | Power and reset buttons, through the ATX board of JetKVM | Tested against a simulated board |
 | Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md) | Starts in a virtual machine. The encoder has not run on a real chip |
-| Boot loader, in [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106) | Builds, and has not started a board |
+| Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md) | Its files have the right form. A test on a device comes next |
 | [Test card for the PicoKVM](images/picokvm/README.md) | Kernel, system, and server start in a virtual machine |
 | Reading the HDMI input | Tested against a simulated device |
 | Touch screen | Not started |
@@ -80,7 +80,7 @@ An image also needs some finished files by others. The firmware is in [`firmware
 
 | Device | File | Why it is there |
 |---|---|---|
-| NanoKVM | Original boot loader by Sipeed | It is known to start all boards. Our own, in [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002), starts a NanoKVM PCIe, and is not in the image yet |
+| NanoKVM | Original boot loader by Sipeed | It is known to start all boards. Our own, in [`soc/sg200x/boot`](soc/sg200x/boot/README.md), starts a NanoKVM PCIe, and is not in the image yet |
 | NanoKVM | Firmware for Wi-Fi and Bluetooth | These chips do not work without it |
 | NanoKVM | Firmware for the H.265 encoder | For other programs; Gluur itself uses H.264 |
 | JetKVM and PicoKVM | Memory setup by Rockchip at the start | The device cannot start without it, and we know of no open version |
@@ -91,15 +91,11 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 
 | Repository | Contents | Public |
 |---|---|---|
-| [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, the firmware files, and [Linux for each chip](soc/README.md) | Yes |
+| [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, the firmware files, and [Linux and boot loader for each chip](soc/README.md) | Yes |
 | [`gluur/server`](https://github.com/gluur/server) | Server and page in the browser, for all devices | Yes |
 | [`gluur/alpine`](https://github.com/gluur/alpine) | System for the NanoKVM, based on Alpine Linux | Yes |
 | [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002) | Linux 5.10 for the NanoKVM, which its images use today | Yes |
-| [`gluur/boot-sg2002`](https://github.com/gluur/boot-sg2002) | Boot loader for the NanoKVM | Yes |
-| [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106) | Boot loader for the JetKVM and PicoKVM | Yes |
 | [`gluur/gluur.github.io`](https://github.com/gluur/gluur.github.io) | Documentation | Yes |
-
-The names of the boot loader repositories end in the chip, because devices with the same chip share them.
 
 To make an image yourself, see [Building an image](BUILDING.md). For a new device, see [Adding a platform](PLATFORMS.md).
 

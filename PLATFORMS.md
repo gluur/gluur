@@ -7,7 +7,7 @@ The steps and repositories for a new chip or board, in the order that worked for
 
 | Part | Repository | Licence of our own files |
 |---|---|---|
-| Boot loader: build scripts, patches, pinned sources | `gluur/boot-CHIP`, such as `gluur/boot-sg2002` | Like the files that the patches change |
+| Boot loader: build scripts, patches, pinned sources | `gluur/gluur`, this one, [`soc/CHIP/boot`](soc/README.md#boot-loaders) | Like the files that the patches change |
 | Kernel, drivers, device trees, our own firmware as source | `gluur/gluur`, this one, [`soc/CHIP`](soc/README.md). Older kernels are in `gluur/linux-CHIP` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
 | Image builder and **all** firmware files that an image needs | `gluur/gluur`, this one, for all platforms | BSD-3-Clause; firmware keeps its own |
 | Code for the board in the server | `gluur/server`, one crate for each board, `board-NAME` | BSD-3-Clause |
@@ -15,7 +15,7 @@ The steps and repositories for a new chip or board, in the order that worked for
 
 - `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
   two models that can share one.
-- Make `gluur/boot-CHIP` only when a board has started with it. Until then, it can be a private working folder.
+- Say in `soc/CHIP/boot/README.md` on which boards the boot loader was tested.
 - Do not make a second image builder or a repository for firmware only.
 
 ## Steps
@@ -31,7 +31,7 @@ Write down for each fact where it comes from. Before anything is built, answer:
 
 ### 2. Keep the licences apart
 
-GPL code is not copied or translated into the server. Facts about the hardware are fine, code is not. Drivers and patches go to `soc/CHIP` and `gluur/boot-CHIP`.
+GPL code is not copied or translated into the server. Facts about the hardware are fine, code is not. Drivers and patches go to `soc/CHIP`.
 
 ### 3. Server first, without a board
 
@@ -52,7 +52,9 @@ All chips share the version of Linux, the build and the tests. [`soc/README.md`]
 
 1. Pin the source by commit. Read what it writes: nothing may change fuses, and a test card should not write to built-in storage.
 2. Build it with a fixed start command and without the vendor's update parts.
-3. Compare what we pack ourselves with the output of the vendor's or U-Boot's own tool, byte for byte.
+3. Build it with `soc/build.sh CHIP boot`, and test it with `soc/test.sh CHIP boot`. The test `boot-fuses` must know the names of the functions in this
+   source that write fuses.
+4. Compare what we pack ourselves with the output of the vendor's or U-Boot's own tool, byte for byte.
 
 ### 6. Image, in this repository
 
