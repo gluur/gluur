@@ -17,7 +17,6 @@
 
 	aliases {
 		serial0 = &uart1;
-		ethernet0 = &ethernet;
 		mmc0 = &sd;
 	};
 
@@ -90,14 +89,6 @@
 			#gpio-cells = <2>;
 			snps,nr-gpios = <32>;
 		};
-	};
-
-	ethernet: ethernet@4070000 {
-		compatible = "cvitek,ethernet";
-		reg = <0x0 0x4070000 0x0 0x10000>;
-		phy-mode = "rmii";
-		tx-fifo-depth = <8192>;
-		rx-fifo-depth = <8192>;
 	};
 
 	uart1: serial@4150000 {

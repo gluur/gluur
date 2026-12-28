@@ -10,8 +10,7 @@ FUSE_NAMES='efuse_(program|prog|write|power_on)|do_efusew|lock_efuse'
 # The registers of the fuses are at 0x03050000 to 0x030500ff. Values are read from the
 # copy at 0x03050100 and up. So many places form the address of this page, all to read:
 FUSE_PAGE='lui[[:space:]]+[a-z0-9]+,0x3050$'
-FUSE_PAGE_USES="bl2:1 fw_dynamic:0 u-boot:3"
-[ "${VARIANT:-}" != mainline ] || FUSE_PAGE_USES="bl2:1 fw_dynamic:0 u-boot:0"
+FUSE_PAGE_USES="bl2:1 fw_dynamic:0 u-boot:0"
 
 boot_tools() {
 	local f=$tools/tc
@@ -71,11 +70,13 @@ boot_build() {
 	cp "$t/fsbl/build/out/bl2/bl2.elf" "$t/opensbi/build/platform/generic/firmware/fw_dynamic.elf" "$B/elf/"
 }
 
+# SD_BOOT: the commands for a card. PHY_CVITEK: the start of the network chip, in board.c.
+# It has to run without the network of U-Boot too: the driver of Linux sets up the rest.
 # CHIP and CVIBOARD make the name of the device tree, and of the configuration in boot.sd.
 uboot_make() {
 	make -C "$B/top/u-boot-2021.10" O="$B/top/out" -j"$J" ARCH=riscv CROSS_COMPILE="$BOOT_CROSS" \
 		CHIP=sg2002 CVIBOARD="${BOARD#sg2002_}" CONFIG_USE_DEFAULT_ENV=y \
-		KCFLAGS=-DCONFIG_SD_BOOT \
+		KCFLAGS='-DCONFIG_SD_BOOT -DCONFIG_PHY_CVITEK' \
 		HOSTCFLAGS="$hostinc" HOSTLDFLAGS="$hostlib" "$@"
 }
 

@@ -24,7 +24,8 @@ The first stage is Sophgo's, the other two are the versions of scpcom. All are n
 
 - No code that writes fuses, see below.
 - OpenSBI has only the drivers for this chip, and no suspend to memory.
-- U-Boot has no code for a screen, the small display, USB and updates by network. The small display stays dark until Linux runs.
+- U-Boot has no code for a screen, the small display and USB. The small display stays dark until Linux runs.
+- U-Boot has no network. It only switches on the network chip inside the SG2002, and Linux sets up the rest and gives it its address.
 - The files for the board are our own, in [`board`](board): device tree, pins, places in the memory, and the options of U-Boot and OpenSBI.
 - No program for the second core, and 75 MB of memory for video. Both are like on the original cards.
 - No clock and no name of a machine in the files, so that every build gives the same bytes.
@@ -73,7 +74,7 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 | `boot-fuses` | No code that writes fuses |
 | `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. The first stage and our OpenSBI need the real chip |
 
-The build of the makers' sources gives warnings, 41 at the moment, all in U-Boot. They are in `out/sg200x/boot/*.log`. None stops the build.
+The build of the makers' sources gives warnings, 39 at the moment, all in U-Boot. They are in `out/sg200x/boot/*.log`. None stops the build.
 
 ## Variants
 
