@@ -11,7 +11,7 @@
 Gluur is open source software for a KVM over IP: a small device that you connect to the HDMI and USB ports of a computer. You then use that computer from a browser, also in the BIOS, during an installation, or after a crash. Nothing is installed on the computer.
 
 > [!WARNING]
-> **There is no image to download yet.** Gluur is in development. The first image has to pass its tests on a real device before we publish it. [What works today](https://gluur.github.io/docs/project/status/) has the details.
+> **Gluur is in development.** For a NanoKVM that already runs Gluur, you can [download updates](https://github.com/gluur/gluur/releases). For a first installation, [build the SD card image](BUILDING.md) yourself for now. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases). [What works today](https://gluur.github.io/docs/project/status/) has the details.
 
 ![The Gluur page in a browser, showing the screen of a simulated computer and buttons for keys, power, disk, full screen, and settings](https://gluur.github.io/img/live.png)
 
@@ -31,13 +31,13 @@ Not all of this has been tried on every device.
 |---|---|---|
 | [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, and drive work |
 | [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | The same base hardware as the Cube, so the same should work. It has no display and no power control |
-| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video works |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, drive, and updates work |
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | Only the video encoder |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Nothing yet |
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Nothing yet |
 | Luckfox PicoKVM | In development | Nothing yet. It is our test board for the JetKVM, with a [test card](images/picokvm/README.md) |
 
-The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the other devices, there is nothing to install yet.
+The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. For the JetKVM and PicoKVM, there is nothing to install yet.
 
 The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
