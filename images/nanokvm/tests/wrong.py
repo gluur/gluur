@@ -41,7 +41,7 @@ def cut(name, size):
 def other_srtp(folder):
     data = get(folder, module(folder, SRTP))  # noqa: F821
     remove(folder, module(folder, SRTP))  # noqa: F821
-    put(folder, "nk_srtp.ko", data.replace(b"vermagic=5.10", b"vermagic=5.11"))  # noqa: F821
+    put(folder, "nk_srtp.ko", data.replace(b"vermagic=7.3", b"vermagic=7.4"))  # noqa: F821
 
 
 def older_archive(folder):
@@ -138,8 +138,8 @@ WRONG = [
     ("the ramdisk has an /init", ramdisk(CONSOLE, ("/init", b"", 0o755))),
     ("the ramdisk has no /dev/console", ramdisk()),
     ("is damaged", cut("gluur-alpine-*", 1000000)),
-    ("soph_vi.ko is for kernel 5.11", patch("extra/soph_vi.ko", b"vermagic=5.10", b"vermagic=5.11")),
-    ("nk_srtp.ko is for kernel 5.11", other_srtp),
+    ("soph_vi.ko is for kernel 7.4", patch("extra/soph_vi.ko", b"vermagic=7.3", b"vermagic=7.4")),
+    ("nk_srtp.ko is for kernel 7.4", other_srtp),
     ("nk_srtp.ko is in modules/ and beside it", lambda d: put(d, "nk_srtp.ko", get(d, module(d, SRTP)))),  # noqa: F821
     ("boot.sd: no configuration", patch("boot.sd", b"config-sg2002_licheervnano_sd", b"config-sg2002_licheervnano_xx")),
     ("boot.sd: wrong checksum", patch("boot.sd", b"PREEMPT", b"preempt")),
