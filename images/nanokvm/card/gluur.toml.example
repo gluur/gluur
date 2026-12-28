@@ -58,6 +58,15 @@
 #hostname = "kvm-1"
 
 
+# ---- The clock ----
+# Time servers set the clock, normally pool.ntp.org. Here you can name up to 4 others, or switch that off. Login codes and certificates need the
+# right time.
+
+#[time]
+#automatic = true
+#servers = ["0.pool.ntp.org", "192.0.2.1"]
+
+
 # ---- The small screen on the device ----
 # It turns off after so many minutes: 1, 5, 15 or 60, or "never". The button on the device turns it on again. A picture that stays for a long
 # time burns into such a screen.

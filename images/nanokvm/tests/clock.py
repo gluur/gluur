@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""The clock of a NanoKVM image, in QEMU from U-Boot on, with time servers in its network.
+"""The clock of a NanoKVM image, in QEMU from U-Boot on, with time servers in its network: chosen in the web page and on the card.
 
     images/nanokvm/tests/clock.py UBOOT KERNEL IMAGE KEY WORK
 
 As for trial.py. This program is a part of the network: it answers the questions for names and is two time servers, whose time is weeks
 after the one of this computer. CUTS=N cuts the power at N moments while the settings are written, 4 without it.
 """
+import json
 import os
 import random
 import re
@@ -19,6 +20,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "lib")]
 import common  # noqa: E402
+import fat16  # noqa: E402
+import start as page_of  # noqa: E402
 import trial  # noqa: E402
 from trial import fail  # noqa: E402
 
@@ -163,6 +166,57 @@ def main():
         if took > 15:
             fail("%s: system-changed took %d s" % (what, took))
 
+    cookie = ""
+
+    def ask(method, path, body=None):
+        nonlocal cookie
+        status, text, new = page_of.ask(d.web, method, path, body, cookie)
+        cookie = new or cookie
+        if status != 200:
+            fail("%s %s: %d %s" % (method, path, status, text))
+        return json.loads(text) if text.startswith("{") else None
+
+    def log_in():
+        nonlocal cookie
+        cookie = ""
+        ask("POST", "/api/login", {"name": "owner", "password": page_of.SECRET})
+
+    def choose(what, automatic, *servers):
+        """As the page does it. The file for the system has to be right."""
+        begin = time.time()
+        ask("POST", "/api/time", {"automatic": automatic, "servers": list(servers)})
+        took = time.time() - begin
+        want = "ntp %s\n" % ("on" if automatic else "off") + "".join("server %s\n" % s for s in servers)
+        got = d.run("stat -c '%%u %%a' %s; cat %s" % (FILE, FILE))
+        if took > 15 or got != "0 600\n" + want:
+            fail("%s: %d s, %r" % (what, took, got))
+
+    def shown(what, state, server=None, limit=90):
+        """What the page shows in the end"""
+        end = time.time() + limit
+        while (got := ask("GET", "/api/time"))["state"] != state or server and got["server"] != server:
+            if time.time() > end:
+                fail("%s: the page says %s, the system %s" % (what, got, page()))
+            time.sleep(1)
+        if not got["possible"] or state == "synced" and abs(got["now"] / 1000 - time.time() - WEEKS) > 5:
+            fail("%s: the page says %s" % (what, got))
+        return got
+
+    def on_card(text):
+        """Pulls the plug and puts a gluur.toml on the partition for settings."""
+        nonlocal d
+        d.run("sync")
+        d.off()
+        size = common.MARK - common.SETTINGS
+        files = fat16.read(card.bytes(common.SETTINGS, size))
+        files = {**{n: v for n, v in files.items() if n.lower() != "result.txt"}, "gluur.toml": text.encode()}
+        card.place(common.SETTINGS, fat16.make(size // 512, "GLUUR", list(files.items()))[0])
+        d = start("settings on the card")
+        log_in()
+        said = d.run("logread | grep settings: || :")
+        if "NOT" in said:
+            fail("settings on the card: " + said)
+
     d = start("a new card")
     try:
         got = until("a new card", state="synced", server="10.0.2.50")
@@ -173,7 +227,12 @@ def main():
             fail("a new card: who can read and write the file: " + said)
         ok("a new card without a right clock: pool.ntp.org sets it, %d days further; the page can read how it is" % (WEEKS / 86400))
 
-        apply("own server", "ntp on\nserver time.example.org\n")
+        ask("POST", "/api/setup", {"name": "owner", "password": page_of.SECRET})
+        got = shown("the default in the page", "synced", "10.0.2.50")
+        if not got["automatic"] or got["servers"] != ["pool.ntp.org"]:
+            fail("the default in the page: %s" % got)
+        choose("own server", True, "time.example.org")
+        shown("own server", "synced", "10.0.2.51")
         got = until("own server", state="synced", server="10.0.2.51")
         if not 0.1 < float(got["offset"]) < 0.7:
             fail("own server: %s" % got)
@@ -181,10 +240,12 @@ def main():
         apply("nothing changed", "ntp on\nserver time.example.org\n")
         if d.run("pidof ntpd") != ntpd:
             fail("nothing changed, but ntpd started again")
-        ok("an own server by its name, changed while everything runs")
+        ok("an own server by its name, chosen in the page while everything runs; the page shows who answered")
 
         apply("a bad file", "ntp on\nserver a;reboot\n")
         until("a bad file", state="synced", server="10.0.2.50")
+        if shown("a bad file", "synced", "10.0.2.50")["servers"] != ["pool.ntp.org"]:
+            fail("a bad file: the page shows other servers than the system uses")
         apply("a file that others can read", "ntp on\nserver time.example.org\n", 644)
         until("a file that others can read", state="synced", server="10.0.2.50")
         if d.run("logread | grep -c 'time: the file with the time servers is not valid'").strip() != "2":
@@ -192,8 +253,8 @@ def main():
         ok("a bad file: pool.ntp.org, and a line in the log")
 
         network.answers = False
-        apply("no answer", "ntp on\nserver time.example.org\n")
-        until("no answer", state="waiting")
+        choose("no answer", True, "time.example.org")
+        shown("no answer", "waiting")
         time.sleep(20)
         if page() != {"state": "waiting"} or network.asked[-1:] != [bytes((10, 0, 2, 51))]:
             fail("no answer: %s" % page())
@@ -206,8 +267,10 @@ def main():
         until("the answer comes later", 400, state="synced", server="10.0.2.51")
         ok("no time server answers: everything runs, also after a restart, and the clock goes on from the last time; later it answers")
 
-        apply("off", "ntp off\nserver time.example.org\n")
-        until("off", state="off")
+        log_in()
+        shown("the answer comes later", "synced", "10.0.2.51")
+        choose("off", False, "time.example.org")
+        shown("off", "off")
         d.restart()
         d.starts("a restart with off", "a", "kept", version=version)
         until("a restart with off", state="off")
@@ -216,6 +279,16 @@ def main():
         if d.run("pidof ntpd || :").strip() or network.asked:
             fail("off, but ntpd runs")
         ok("off: no ntpd and no question to a server, also after a restart")
+
+        on_card("[time]\nautomatic = true\n")
+        shown("on, from the card", "synced", "10.0.2.51")
+        on_card("[time]\nservers = [\"10.0.2.50:123\"]\n")
+        got = shown("a server from the card", "synced", "10.0.2.50")
+        if got["servers"] != ["10.0.2.50:123"] or not got["automatic"]:
+            fail("a server from the card: %s" % got)
+        on_card("[time]\nautomatic = false\n")
+        shown("off, from the card", "off")
+        ok("gluur.toml on the card: on, another server, and off; what it does not name stays")
 
         cuts, seen = int(os.environ.get("CUTS", 4)), []
         for i in range(cuts):

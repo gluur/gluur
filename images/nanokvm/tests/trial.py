@@ -236,6 +236,11 @@ def main():
             [ $(($(cut -d . -f 1 /proc/uptime) - begin)) -lt 2 ] || how=dropped; echo "$user $port $how"; done; done""")
         if said.splitlines() != ["gluur-look 80 dropped", "gluur-web 80 " + plain, "gluur-look 443 open", "gluur-web 443 open"]:
             fail("the firewall: " + said)
+        if plain == "open":
+            said = device.run("printf 'GET /a?b=1 HTTP/1.1\\r\\nHost: gluur.local\\r\\n\\r\\n' | nc -w 5 127.0.0.1 80")
+            if not re.match(r"HTTP/1\.1 307 ", said) or "\nlocation: https://gluur.local/a?b=1\n" not in said.replace("\r", "").lower():
+                fail("port 80: " + said)
+            print("    port 80 leads to the same address over HTTPS", flush=True)
         ok("the firewall drops what gluur-look sends to port 80, not to 443, and leaves gluur-web alone")
 
         device.restart("gluur-card mark a yes")
