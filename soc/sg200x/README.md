@@ -37,6 +37,25 @@ The limit can be changed with `watchdog.open_timeout=SECONDS` on the command lin
 U-Boot on the cards starts `boot.sd`, a FIT image with the kernel, one device tree and a small ramdisk. The test `bootsd` checks what U-Boot needs:
 the load address, the name of the configuration, the checksums, and that the kernel ends below the place where `boot.sd` itself is loaded.
 
+## For an image
+
+`soc/build.sh sg200x all` leaves everything that an image needs in `out/sg200x/pkg`, or in `$WORK/pkg`. These names stay the same:
+
+| File | What | Licence |
+|---|---|---|
+| `boot.sd` | The kernel for the first partition of the card. One file for the Cube, Lite and PCIe | GPL-2.0, device tree GPL-2.0 or MIT |
+| `lib/modules/VERSION/` | All modules, with the lists of `depmod`. The drivers of Sophgo and the makers, and `nk_srtp`, are in `extra/`. They fit only the `boot.sd` beside them | GPL-2.0 |
+| `coda980.bin` | Firmware of the H.264 encoder, for `/usr/share/fw_vcodec` | BSD-3-Clause |
+| `licenses/` | The texts of both licences | |
+| `config`, `System.map` | To look things up. Not for the card | GPL-2.0 |
+| `Image`, `*.dtb` | The parts of `boot.sd`, for other boot loaders | GPL-2.0 |
+| `SHA256SUMS` | Checksums of all these files | |
+
+VERSION is the only name in `lib/modules`. Take all files from one build, after `(cd pkg && sha256sum -c SHA256SUMS)`. An image that is given to others
+must say from which commit of this repository they come: that is where the source is. The test `package` checks the list above.
+
+Firmware for Wi-Fi chips is not in it. That is in `firmware/sg2002`.
+
 ## Tests for this chip
 
 | Test | What it checks |
@@ -44,6 +63,7 @@ the load address, the name of the configuration, the checksums, and that the ker
 | `abi` | Numbers and sizes of the driver calls are those that `gluur/server` uses |
 | `bootsd` | U-Boot can start `boot.sd` |
 | `firmware` | The encoder firmware is the one in the images |
+| `package` | The files for an image are there, and the checksums fit |
 | `isa` | No instruction that the C906 core does not have |
 | `watchdog` | It is started first, and fed only until the limit if no program opens it |
 | `vm` | The drivers load, take the calls of the server up to a running video input, give everything back, and can be removed |

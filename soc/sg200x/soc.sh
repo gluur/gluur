@@ -71,4 +71,7 @@ stage_firmware() {
 chip_package() {
 	cp "$W/firmware/coda980.bin" "$1/"
 	cp "$W/bootsd/boot.sd" "$1/"
+	mkdir "$1/licenses"
+	cp "$soc/LICENSE.GPL-2.0" "$1/licenses/GPL-2.0"
+	cp "$here/firmware/coda980/LICENSE" "$1/licenses/BSD-3-Clause"
 }

@@ -5,7 +5,7 @@
  *
  *   trial mark      fill the last megabyte of memory with a pattern
  *   trial check     after a restart: how much of the pattern is still there
- *   trial watchdog  start the watchdog as the trial kernel does, and never feed
+ *   trial watchdog [N]  start the watchdog as the trial kernel does, and never feed
  *                   it: the card restarts after 86 seconds
  *   trial log       show what the last trial kernel said
  *
@@ -86,12 +86,18 @@ int main(int argc, char **argv)
 	if (!strcmp(what, "watchdog")) {
 		volatile u32 *top = (volatile u32 *)map(0x03000000, 0x4000);
 		volatile u32 *dog = (volatile u32 *)map(0x03010000, 0x1000);
+		u32 n = argc > 2 ? (u32)atoi(argv[2]) : 15;
+
+		if (n > 15 || (argc > 2 && (*argv[2] < '0' || *argv[2] > '9'))) {
+			printf("N is 0 to 15\n");
+			return 2;
+		}
 
 		printf("before: top 0x%x, clock 0x%x, watchdog 0x%x 0x%x\n",
 		       top[2], top[0x801], dog[0], dog[1]);
 		top[2] |= 0x100;
 		top[0x801] |= 0x80;
-		dog[1] = 0xff;
+		dog[1] = n << 4 | n;
 		dog[0] = 0x11;
 		dog[3] = 0x76;
 		printf("started: 0x%x 0x%x, %u cycles of 25 MHz left\n", dog[0], dog[1], dog[2]);
@@ -125,6 +131,6 @@ int main(int argc, char **argv)
 		pstore("all messages", p + 0x40000, 0x40000);
 		return 0;
 	}
-	printf("trial mark | check | watchdog | log\n");
+	printf("trial mark | check | watchdog [N] | log\n");
 	return 2;
 }

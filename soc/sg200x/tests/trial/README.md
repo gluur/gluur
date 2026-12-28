@@ -32,7 +32,8 @@ nothing on it. U-Boot and the other boot stages stay below them. `trial mark` an
 
     trial mark        # fill the last megabyte with a pattern, then restart
     trial check       # is the pattern still there?
-    trial watchdog    # start the watchdog and never feed it: the card restarts
+    trial watchdog    # start the watchdog and never feed it: the card restarts after 86 seconds
+    trial watchdog N  # the same after 2^(16 + N) steps of 25 MHz: 10 is 2.7 seconds, 0 is 2.6 milliseconds
     trial log         # what the last trial kernel said
 
 With Linux 7.3, the log of the start before is also in `/sys/fs/pstore`.
@@ -42,7 +43,12 @@ With Linux 7.3, the log of the start before is also in `/sys/fs/pstore`.
 1. With Linux 5.10: `trial mark`, restart, `trial check`.
 2. With Linux 5.10: `trial mark`, then `trial watchdog`. The card must restart after
    86 seconds. Then `trial check`.
-3. Only if the watchdog restarts the card: start the trial kernel once.
-4. If the card comes back with Linux 5.10: `trial log`, before the next trial start.
+3. With Linux 5.10: `sync`, then `trial watchdog 10`, and once more with `trial watchdog 0`.
+   The way to Linux takes longer than that. So if the card comes back, the restart has
+   stopped the watchdog. If not, it restarts for ever, until somebody pulls the plug.
+   Linux 7.3 restarts with the time of `0`.
+4. Only if the card came back each time: start the trial kernel once.
+5. If the card comes back with Linux 5.10: `trial log`, before the next trial start.
 
-Linux 5.10 must not have its own watchdog driver loaded in step 2, or that one feeds it.
+In steps 2 and 3, nothing else may feed the watchdog. In our images with Linux 5.10,
+`gluur-card guard` does so every 5 seconds: `pkill -STOP -f 'gluur-card guard'` first.
