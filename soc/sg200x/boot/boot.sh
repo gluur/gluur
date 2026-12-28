@@ -45,6 +45,9 @@ boot_build() {
 	sed -i "s|^BUILD_STRING := g\$(shell git.*|BUILD_STRING := g$rev|; /^BUILD_STRING := \${BUILD_STRING}/d" \
 		"$t/fsbl/Makefile"
 
+	# The first stage loads these 8 KB, prints the first word, and uses nothing of them.
+	head -c 8192 /dev/zero > "$t/fsbl/test/cv181x/ddr_param.bin"
+
 	# Our files for the board. The sources ask for them by these names.
 	b=$here/boot/board
 	mkdir -p "$t/fsbl/build" "$t/out"

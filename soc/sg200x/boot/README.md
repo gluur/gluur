@@ -29,8 +29,8 @@ All sources are the versions of scpcom, by commit. We change this:
 - No program for the second core, and 75 MB of memory for video. Both are like on the original cards.
 - No clock and no name of a machine in the files, so that every build gives the same bytes.
 
-The setup of the memory is C source with tables. `ddr_param.bin` in the first stage's source has no source of its own; it is loaded, but its values
-are not used, only the first is printed. The compiler is a finished program, T-Head's GCC 10.2, checked by its sum.
+The setup of the memory is C source with tables. The first stage also loads 8 KB of memory settings from `fip.bin`, but uses none of them, so ours
+are zeros. Every program in `fip.bin` is built from source. The compiler is a finished program, T-Head's GCC 10.2, checked by its sum.
 
 ## Fuses
 
