@@ -20,6 +20,8 @@ IMAGE = Image(
               starts=TREE, kind="a U-Boot image"),
         Input("zimage", "the kernel", starts=b"\x18\x28\x6f\x01", at=36, kind="a kernel for 32-bit ARM"),
         Input("board.dtb", "device tree of the PicoKVM", starts=TREE, kind="a device tree"),
+        Input("gluur,st7789v.bin", "commands that start the display, made by `firmware/make-st7789v.py` in `gluur/linux-rv1106`", limit=4 * KB,
+              starts=b"MIPI DBI", kind="a list of commands for a display"),
         Input("modules", "`modules/RELEASE/`: modules of that kernel", folder=True),
         Input("busybox", "BusyBox, linked statically", program=True, static=True),
         Input("server/gluur", "the Gluur server, linked statically", program=True, static=True),
@@ -55,6 +57,7 @@ def assemble(b):
     system.add("/version", b.version.encode() + b"\n")
     system.add("/usb-id", b.usb_id.encode())
     b.add_modules()
+    system.add("/lib/firmware/gluur,st7789v.bin", b.input("gluur,st7789v.bin"))
 
     b.file("card", "zimage", b.input("zimage"))
     b.file("card", "board.dtb", b.input("board.dtb"))

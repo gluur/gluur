@@ -13,6 +13,8 @@ depmod 2>/dev/null
 # Drivers that load on demand make new devices, so a few rounds.
 for n in 1 2 3 4; do find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs -r modprobe -a 2>/dev/null; sleep 1; done
 modprobe libcomposite 2>/dev/null
+# Linux makes no alias for the display that finds its driver.
+modprobe panel-mipi-dbi 2>/dev/null
 
 # The first partition of the card. Never the eMMC: only a file system with our mark.
 find_card() { for d in /dev/mmcblk*p1 /dev/loop0; do [ -b "$d" ] && mount -t vfat -o ro "$d" /card 2>/dev/null && { [ -e /card/gluur-test-card ] && card=$d && umount /card && return; umount /card; }; done; false; }
@@ -32,6 +34,7 @@ report() {
     part clocks cat /sys/kernel/debug/clk/clk_summary
     part network ip addr; part route ip route
     part video files /sys/class/video4linux/*/name /sys/bus/media/devices/*/model
+    part display files /sys/class/graphics/fb0/name /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/bits_per_pixel /sys/class/backlight/*/brightness /sys/class/input/event*/device/name
     part USB files /sys/class/udc/*/state /sys/class/udc/*/maximum_speed
     part "waiting for a driver" cat /sys/kernel/debug/devices_deferred
     part interrupts cat /proc/interrupts

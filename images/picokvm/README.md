@@ -17,6 +17,7 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 | `spl.bin` | First stage of U-Boot (`spl/u-boot-spl.bin`), at most 160 KiB |
 | `u-boot.itb` | U-Boot with its device tree. It has to start `zimage`, `board.dtb` and `initrd.gz` from the first partition |
 | `zimage`, `board.dtb` | Kernel and device tree of the PicoKVM |
+| `gluur,st7789v.bin` | Commands that start the display, made by `firmware/make-st7789v.py` in `gluur/linux-rv1106` |
 | `modules/RELEASE/` | Modules of that kernel |
 | `busybox` | BusyBox for ARM, linked statically |
 | `server/gluur` | The Gluur server for ARM, linked statically |
@@ -44,6 +45,7 @@ on the card first. So this card may start in both cases, but that is **not teste
 - The whole system runs in memory. Users and settings are gone after a restart.
 - It writes `report-1.txt` to `report-4.txt` to its partition: after the start, after the network and a test of the HDMI input, 30 seconds after the server
   starts, and 5 minutes later. They contain the network address of the device.
+- The display shows the address and what the server does. In the settings of the page you can also turn on buttons for power and reset there.
 - The page is at `https://` with the address of the device. The first visitor makes the administrator.
 - There is no login over the network. The serial line (UART2, 115200) has a shell.
 
