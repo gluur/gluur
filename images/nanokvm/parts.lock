@@ -9,23 +9,23 @@ note = the original file, from the first partition of 20260610_NanoKVM_Rev1_4_3.
 
 [kernel]
 version = v7.3.11-gluur
-commit = 86f0c3ae1cd8ea2b79cce83cb2f2d4d9c4fd1bc6
+commit = 7ff008351b8e4f85cfc296314a65fb13fd1fef95
 repository = https://github.com/gluur/gluur
 file = boot.sd
-sha256 = 63c9a8a4442e64e417b389c4795c1a2f2d85ace2323a769ac3687f0345aea5af
+sha256 = 886f71a2fc8cb2f002bc0f30cff56b10796ea4cbbe229af3efb7e623b3d50615
 note = built from soc/sg200x there, by tools/kernel.py
 
 [modules]
 version = v7.3.11-gluur
-commit = 86f0c3ae1cd8ea2b79cce83cb2f2d4d9c4fd1bc6
+commit = 7ff008351b8e4f85cfc296314a65fb13fd1fef95
 repository = https://github.com/gluur/gluur
 file = modules/
-sha256 = 05fbf609ad5466f588bbe3056ca9d630b2926a51edf5739ba5171cf913c63609
+sha256 = 362885013a2558d9ad755037cf95a655ffe73dae5234f5ecce35ed3890a27506
 note = built from soc/sg200x there, by tools/kernel.py
 
 [h264-firmware]
 version = v7.3.11-gluur
-commit = 86f0c3ae1cd8ea2b79cce83cb2f2d4d9c4fd1bc6
+commit = 7ff008351b8e4f85cfc296314a65fb13fd1fef95
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fw_vcodec/coda980.bin
 sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
@@ -33,10 +33,10 @@ note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
 version = v0.1.0-rc.4
-commit = c3fea83edb6d1d0d53aefe104be37f3c374bdb44
+commit = 623da8aa66cb53bb56c17297ec29239a4b1f8725
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = 8dcaec346a68f8bd29fbe31fe5110966150534c31a0f598afa063fbafa208d2b
+sha256 = d6448949e6cd6379db22667425f4ad3b9a8bad192cd7efccc1f02f80d89f83ac
 
 [server]
 version = v0.1.0-rc.4
