@@ -1,0 +1,28 @@
+Start a kernel from the first partition of the card, a normal FAT.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Never from the eMMC (mmc 0), and nothing is written. `uenv.txt` can change the settings, for tests.
+
+--- a/include/configs/evb_rv1106.h
++++ b/include/configs/evb_rv1106.h
+@@ -33,7 +33,18 @@
+ #ifdef CONFIG_SPL_KERNEL_BOOT
+ #define CONFIG_BOOTCOMMAND "reset"
+ #else
+-#define CONFIG_BOOTCOMMAND RKIMG_BOOTCOMMAND
++/*
++ * Gluur starts from the card. The kernel unpacks itself to 0x8000, below
++ * everything that is loaded here.
++ */
++#define CONFIG_BOOTCOMMAND \
++	"setenv bootargs console=ttyS2,115200 panic=10; " \
++	"if fatload mmc 1:1 0x01c00000 uenv.txt; then " \
++		"env import -t 0x01c00000 ${filesize}; fi; " \
++	"fatload mmc 1:1 0x02008000 zimage && " \
++	"fatload mmc 1:1 0x01e00000 board.dtb && " \
++	"fatload mmc 1:1 0x03000000 initrd.gz && " \
++	"bootz 0x02008000 0x03000000:${filesize} 0x01e00000"
+ #endif
+ 
+ #endif /* !CONFIG_SPL_BUILD */

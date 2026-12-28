@@ -47,4 +47,4 @@ USB, the SD card, DMA, sound and the display do not start there; `tests/vm/init.
 - **eMMC** of the JetKVM runs at 52 MHz at most, the careful choice.
 - The EEPROM of the JetKVM is read-only here, because we do not know what is in it.
 - **Display.** The picture, its direction, the colours, the backlight and the touch panel were never seen on a device.
-- The boot loader is in `gluur/boot-rv1106`.
+- The boot loader is in [`boot`](boot/README.md).

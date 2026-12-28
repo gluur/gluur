@@ -1,0 +1,18 @@
+# file  sha256  url
+# GCC 14 for 32-bit ARM from Debian 13, unpacked but not installed.
+binutils-arm-linux-gnueabihf_2.44-3_amd64.deb 9733b7a7a320da0ca637d71e69ab663c64f550ad542a848e5755c8170c8caf09 https://snapshot.debian.org/file/4425b2e4559ebdf5a1bec164c5b7b55f8fcb9afc
+binutils-common_2.44-3_amd64.deb 002da5d23f8757dee97a2c0a40e0e1d4d85a43da094488ee2ee7068d4d3691f9 https://snapshot.debian.org/file/273382c5e56614777ef78d42eb213ab1f55139b1
+cpp-14-arm-linux-gnueabihf_14.2.0-19cross1_amd64.deb e503180c7e7bb8451b33acd124872c7a43f45903913e8c96467e5ed386f7e434 https://snapshot.debian.org/file/eb2722c24f9285623b79e1dbc995660737115faf
+gcc-14-arm-linux-gnueabihf_14.2.0-19cross1_amd64.deb 2caeee6eee62b44503939ba93fc75ade0f018e839cfc3207a5e2350864c2d147 https://snapshot.debian.org/file/8fda00b0b7453ba99a29ae5afe4ef8eb37e8de57
+gcc-14-arm-linux-gnueabihf-base_14.2.0-19cross1_amd64.deb b7c87242d5ed79e0a789cf1ed5b790e69adce6eebf94291c34540c13c9af6107 https://snapshot.debian.org/file/930995133bd05e70a202107927aeb30893459437
+libc6-armhf-cross_2.41-11cross1_all.deb fa9bcf96a12d15a2e47396c31b3203e107a04baf25e324ecf008931c09320074 https://snapshot.debian.org/file/2bb7c5defb894af771eae1b1d1c886182ccd6b61
+libc6-dev-armhf-cross_2.41-11cross1_all.deb 9f0c3d473edb51883949fb4fd61929110aa3e5d6f4a88782aaa95c9ae65031e0 https://snapshot.debian.org/file/5201855e65fce1b89f9deecfd04849e7cea358bc
+libcc1-0_14.2.0-19_amd64.deb 2d587e3bfba4aec701946b7ba0c1640b97b6d8dd0a34ba1c70ae85261ecedefa https://snapshot.debian.org/file/1b039a35c6e9d3202f2226ecafd4ba19cce90b4e
+libgcc-14-dev-armhf-cross_14.2.0-19cross1_all.deb f55933295979b017f7e94755396b95cf9fd59042f8c630ced39183dbe6711eaf https://snapshot.debian.org/file/698415d21c58deee038cb22a5b063ed5f8b9f71e
+libgcc-s1-armhf-cross_14.2.0-19cross1_all.deb 7cbb781db348bffeac4dbd94896ea933b6fad50aeb7744c660fee72b05f9f4b8 https://snapshot.debian.org/file/04761769ae676b1e719dbe50bdfbe817a1bcb279
+libgmp10_2%3a6.3.0+dfsg-3_amd64.deb d0d0265eb01770f17afd0f7c8c0622f80479dcfbbe13653a0debeec61464e622 https://snapshot.debian.org/file/63366c7a4935ec3db46d67fbe6d4c073b0c9fafb
+libisl23_0.27-1_amd64.deb ac8518042e81c00de1effb72bba7e88ac4ecd488f7ea8b9e3ebc63159cb53b35 https://snapshot.debian.org/file/1d47b6af368facc2d560a7eaa2f827aea5671aba
+libjansson4_2.14-2+b3_amd64.deb 60707a62fe6c1228c3389b12a13ca4efd76defc5532473e547a29e99cf7d2a6e https://snapshot.debian.org/file/863b42d49fe03ddab657301ee6c8f4a066b3bcdf
+libmpc3_1.3.1-1+b3_amd64.deb 2af0a5c128e03694a41c0b011bd8a958b7297436cdb3a15ddad7866dae8c300b https://snapshot.debian.org/file/270987527962db11968d1d8bf2f50f5c4522b3af
+libmpfr6_4.2.2-1_amd64.deb 75dddce11dabc7fc543712c33dc27b7f2ee66a111763eb5eac654d010b42cd92 https://snapshot.debian.org/file/2390204ccaf310cea4f55ffbcd223d403c7bf0ac
+linux-libc-dev-armhf-cross_6.12.38-1cross1_all.deb bf6fa2d938e493a84c34086219b3e3e391aba885d4fb349022eda9fdafa36272 https://snapshot.debian.org/file/42675270308252467348a7493d595dc46aa0f500
