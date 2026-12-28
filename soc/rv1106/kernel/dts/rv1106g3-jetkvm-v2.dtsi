@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * JetKVM: an RV1106G3 with 256 MiB in the package, a TC358743 HDMI receiver
+ * on MIPI CSI-2 and a USB 2.0 device port to the controlled computer.
+ *
+ * What is connected where comes from JetKVM's rv1106-jetkvm-v2.dtsi for
+ * Linux 5.10 (GPL-2.0+ OR MIT), and the form from the file of the related
+ * Luckfox PicoKVM Lite. Never started on a real device yet.
+ *
+ * Copyright (c) 2022 Rockchip Electronics Co., Ltd.
+ * Copyright (c) 2024 BuildJet, Inc.
+ * Copyright (c) 2026 The Gluur authors
+ */
+
+#include <dt-bindings/media/video-interfaces.h>
+#include <dt-bindings/pwm/pwm.h>
+#include "rv1106.dtsi"
+
+/ {
+	chosen {
+		bootargs = "rootwait";
+		stdout-path = "serial2:115200n8";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x10000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* Buffers of the capture and the encoder */
+		linux,cma {
+			compatible = "shared-dma-pool";
+			size = <0x4000000>;
+			reusable;
+			linux,cma-default;
+		};
+	};
+
+	hdmi_osc: clock-27000000 {
+		compatible = "fixed-clock";
+		clock-frequency = <27000000>;
+		clock-output-names = "hdmi-osc";
+		#clock-cells = <0>;
+	};
+
+	/* The receiver drives both clocks of the sound and has no driver for it */
+	hdmi_sound: audio-codec {
+		compatible = "linux,spdif-dir";
+		#sound-dai-cells = <0>;
+	};
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "Toshiba TC358743";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_codec>;
+		simple-audio-card,frame-master = <&sound_codec>;
+
+		simple-audio-card,cpu {
+			sound-dai = <&i2s0_8ch>;
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+		};
+
+		sound_codec: simple-audio-card,codec {
+			sound-dai = <&hdmi_sound>;
+		};
+	};
+
+	vcc_1v8: regulator-vcc-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_1v8";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+	};
+
+	vcc_3v3: regulator-vcc-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+
+	/* The two voltages are the ends of what the PWM can set */
+	vdd_arm: regulator-vdd-arm {
+		compatible = "pwm-regulator";
+		pwms = <&pwm0 0 5000 PWM_POLARITY_INVERTED>;
+		regulator-name = "vdd_arm";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <724000>;
+		regulator-max-microvolt = <1078000>;
+		regulator-settling-time-us = <250>;
+	};
+};
+
+#include "rv1106-gluur-display.dtsi"
+
+/* The panel shows all 240 columns and the first 300 of the 320 lines */
+&backlight {
+	pwms = <&pwm5 0 25000 0>;
+};
+
+&panel {
+	dc-gpios = <&gpio2 RK_PB1 GPIO_ACTIVE_HIGH>;
+	reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
+	spi-max-frequency = <20000000>;
+	width-mm = <28>;
+	height-mm = <35>;
+
+	panel-timing {
+		hactive = <240>;
+		vactive = <300>;
+		hback-porch = <0>;
+		vback-porch = <0>;
+		clock-frequency = <0>;
+		hfront-porch = <0>;
+		hsync-len = <0>;
+		vfront-porch = <0>;
+		vsync-len = <0>;
+	};
+};
+
+&pwm5 {
+	pinctrl-0 = <&pwm5m1_pins>;
+	status = "okay";
+};
+
+&cpu0 {
+	cpu-supply = <&vdd_arm>;
+};
+
+/*
+ * One voltage for all rates: the one that JetKVM's kernel begins with. Its
+ * table with lower ones depends on values measured for each chip.
+ */
+&cpu0_opp_table {
+	opp-408000000 {
+		opp-microvolt = <950000>;
+	};
+
+	opp-600000000 {
+		opp-microvolt = <950000>;
+	};
+
+	opp-816000000 {
+		opp-microvolt = <950000>;
+	};
+
+	opp-1104000000 {
+		opp-microvolt = <950000>;
+	};
+};
+
+&csi {
+	status = "okay";
+};
+
+&csi_dphy {
+	status = "okay";
+};
+
+&csi_in {
+	csi_input: endpoint {
+		bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+		data-lanes = <1 2 3 4>;
+		remote-endpoint = <&hdmi_rx_out>;
+	};
+};
+
+&csi_out {
+	csi_output: endpoint {
+		remote-endpoint = <&vicap_mipi_input>;
+	};
+};
+
+&gmac {
+	status = "okay";
+};
+
+&i2c1 {
+	/* JetKVM uses this rate, and a pull-up in the chip for the clock */
+	clock-frequency = <10000>;
+	pinctrl-0 = <&i2c1_eeprom_pins>;
+	status = "okay";
+
+	eeprom@50 {
+		compatible = "atmel,24c02";
+		reg = <0x50>;
+		pagesize = <16>;
+		/* What JetKVM keeps there is not known, so nobody changes it */
+		read-only;
+	};
+};
+
+&i2c3 {
+	clock-frequency = <400000>;
+	pinctrl-0 = <&i2c3m0_xfer>;
+	status = "okay";
+
+	touchscreen@15 {
+		compatible = "edt,edt-ft5406";
+		reg = <0x15>;
+		interrupt-parent = <&gpio2>;
+		interrupts = <RK_PA2 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
+		touchscreen-size-x = <240>;
+		touchscreen-size-y = <300>;
+	};
+};
+
+&i2c4 {
+	clock-frequency = <400000>;
+	pinctrl-0 = <&i2c4m2_xfer>;
+	status = "okay";
+
+	/* No interrupt line is known, so the driver polls */
+	hdmi_rx: hdmi-bridge@f {
+		compatible = "toshiba,tc358743";
+		reg = <0x0f>;
+		clocks = <&hdmi_osc>;
+		clock-names = "refclk";
+		reset-gpios = <&gpio3 RK_PC5 GPIO_ACTIVE_LOW>;
+
+		port {
+			hdmi_rx_out: endpoint {
+				clock-lanes = <0>;
+				clock-noncontinuous;
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <297000000>;
+				remote-endpoint = <&csi_input>;
+			};
+		};
+	};
+};
+
+&i2s0_8ch {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s0_rx_pins>;
+	status = "okay";
+};
+
+&pinctrl {
+	i2c1 {
+		i2c1_eeprom_pins: i2c1-eeprom-pins {
+			rockchip,pins = <0 RK_PA5 1 &pcfg_pull_up>,
+					<0 RK_PA6 1 &pcfg_pull_none_smt>;
+		};
+	};
+};
+
+/* The voltage of the CPU */
+&pwm0 {
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&rga {
+	status = "okay";
+};
+
+&rtc {
+	status = "okay";
+};
+
+&saradc {
+	vref-supply = <&vcc_1v8>;
+	status = "okay";
+};
+
+&tsadc {
+	status = "okay";
+};
+
+&u2phy {
+	status = "okay";
+};
+
+&u2phy_otg {
+	status = "okay";
+};
+
+/* The console, on the SBU pins of the USB-C socket */
+&uart2 {
+	status = "okay";
+};
+
+/* The extension port */
+&uart3 {
+	status = "okay";
+};
+
+&usbdrd {
+	status = "okay";
+};
+
+&usbdrd_dwc3 {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&vepu {
+	status = "okay";
+};
+
+&vicap {
+	status = "okay";
+};
+
+&vicap_mipi {
+	vicap_mipi_input: endpoint {
+		remote-endpoint = <&csi_output>;
+	};
+};
+
+&wdt {
+	status = "okay";
+};

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Luckfox PicoKVM and PicoKVM Base: the Lite with 8 GB of eMMC.
+ *
+ * Only a test board for us, and never started yet. The wiring of the display,
+ * its backlight, the reset line of the HDMI receiver and the 8 lines of the
+ * eMMC are those in the device tree of Luckfox's system 0.1.10. That one does
+ * not name the pins of the eMMC, so they are those of the JetKVM.
+ */
+
+#include "rv1106g3-luckfox-picokvm-lite.dts"
+
+/ {
+	model = "Luckfox PicoKVM";
+	compatible = "luckfox,picokvm", "rockchip,rv1106g3", "rockchip,rv1106";
+};
+
+#include "rv1106-gluur-display.dtsi"
+
+&backlight {
+	pwms = <&pwm9 0 100000 0>;
+};
+
+&panel {
+	dc-gpios = <&gpio1 RK_PC4 GPIO_ACTIVE_HIGH>;
+	reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
+	/* Luckfox uses 50 MHz. Slower is enough, and safe for the first start */
+	spi-max-frequency = <40000000>;
+	width-mm = <28>;
+	height-mm = <28>;
+
+	panel-timing {
+		hactive = <240>;
+		vactive = <240>;
+		hback-porch = <0>;
+		vback-porch = <0>;
+		clock-frequency = <0>;
+		hfront-porch = <0>;
+		hsync-len = <0>;
+		vfront-porch = <0>;
+		vsync-len = <0>;
+	};
+};
+
+&pwm9 {
+	pinctrl-0 = <&pwm9m1_pins>;
+	status = "okay";
+};
+
+/* As in Luckfox's system 0.1.10. The tree of the Lite in Linux has GPIO3 PC5 */
+&hdmi_rx {
+	reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
+};
+
+/*
+ * Off for the first starts from a card, so that nothing can write to the
+ * original system. Set it to "okay" after the backup.
+ */
+&emmc {
+	bus-width = <8>;
+	cap-mmc-highspeed;
+	max-frequency = <52000000>;
+	no-sd;
+	no-sdio;
+	non-removable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&emmc_bus8 &emmc_clk &emmc_cmd>;
+	vmmc-supply = <&vcc_3v3>;
+	status = "disabled";
+};

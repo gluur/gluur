@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * The display with colours of the JetKVM and the Luckfox PicoKVM: an ST7789V
+ * on SPI0 with a backlight. A file that includes this one says which PWM the
+ * backlight has, and gives the pins and the size of the panel.
+ *
+ * The driver sends the commands in the firmware file gluur,st7789v.bin when it
+ * starts the panel; firmware/make-st7789v.py makes that file.
+ *
+ * Copyright (c) 2026 The Gluur authors
+ */
+
+/ {
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		brightness-levels = <0 255>;
+		num-interpolated-steps = <255>;
+		/* Dark until the server has a picture */
+		default-brightness-level = <0>;
+		power-supply = <&vcc_3v3>;
+	};
+};
+
+/* Without the input, because the panel has its reset line on that pin */
+&pinctrl {
+	display {
+		display_spi: display-spi {
+			rockchip,pins = <1 RK_PC1 4 &pcfg_pull_none>,
+					<1 RK_PC2 6 &pcfg_pull_none>;
+		};
+	};
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0m0_cs0 &display_spi>;
+	status = "okay";
+
+	panel: display@0 {
+		compatible = "gluur,st7789v", "panel-mipi-dbi-spi";
+		reg = <0>;
+		backlight = <&backlight>;
+		format = "r5g6b5";
+		io-supply = <&vcc_3v3>;
+		power-supply = <&vcc_3v3>;
+		write-only;
+	};
+};

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * The PicoKVM as a virtual machine, only for tests: QEMU's machine "virt" with
+ * the devices of the chip in it, at their own addresses. Their registers are
+ * plain memory. So the drivers start, but nothing moves. The kernel and the
+ * modules are the ones for the boards, without a change.
+ *
+ * Copyright (c) 2026, The Gluur authors
+ */
+#include "rv1106g3-luckfox-picokvm.dts"
+
+/delete-node/ &{/reserved-memory/ramoops@e000000};
+
+/ {
+	chosen {
+		bootargs = "mem=256M console=ttyAMA0 loglevel=8 printk.devkmsg=on panic=-1";
+		stdout-path = "/serial@9000000";
+	};
+
+	psci {
+		compatible = "arm,psci-1.0", "arm,psci-0.2";
+		method = "hvc";
+	};
+
+	serial@9000000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x9000000 0x1000>;
+		interrupts = <GIC_SPI 1 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&xin24m>, <&xin24m>;
+		clock-names = "uartclk", "apb_pclk";
+	};
+};
+
+&gic {
+	reg = <0x8000000 0x1000>, <0x8010000 0x2000>;
+	/delete-property/ interrupts;
+};
+
+/*
+ * A PLL in plain memory never says that it is locked. The driver then tries to go
+ * back to the old rate with the same function, without an end. So no PLL changes.
+ */
+&cru {
+	/delete-property/ assigned-clocks;
+	/delete-property/ assigned-clock-rates;
+};
+
+&cpu0 {
+	/delete-property/ operating-points-v2;
+};

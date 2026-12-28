@@ -1,0 +1,23 @@
+Subject: [PATCH] media: rockchip: rkcif: make room for six clocks
+
+The RV1106 has six clocks for its camera interface, and this version of the
+driver takes five. It then does not start: "invalid number of clocks". Linux
+7.4 has room for eight, which it needs for the RK3576.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/platform/rockchip/rkcif/rkcif-common.h b/drivers/media/platform/rockchip/rkcif/rkcif-common.h
+--- a/drivers/media/platform/rockchip/rkcif/rkcif-common.h
++++ b/drivers/media/platform/rockchip/rkcif/rkcif-common.h
+@@ -27,7 +27,7 @@
+ #include "rkcif-regs.h"
+ 
+ #define RKCIF_DRIVER_NAME "rockchip-cif"
+-#define RKCIF_CLK_MAX	  5
++#define RKCIF_CLK_MAX	  6
+ 
+ enum rkcif_format_type {
+ 	RKCIF_FMT_TYPE_INVALID,

@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* The JetKVM with eMMC. See the included file for the sources. */
+
+/dts-v1/;
+
+#include "rv1106g3-jetkvm-v2.dtsi"
+
+/ {
+	model = "JetKVM";
+	compatible = "jetkvm,jetkvm-v2", "rockchip,rv1106g3", "rockchip,rv1106";
+};
+
+&emmc {
+	bus-width = <8>;
+	cap-mmc-highspeed;
+	max-frequency = <52000000>;
+	no-sd;
+	no-sdio;
+	non-removable;
+	pinctrl-names = "default";
+	pinctrl-0 = <&emmc_bus8 &emmc_clk &emmc_cmd>;
+	vmmc-supply = <&vcc_3v3>;
+	status = "okay";
+};

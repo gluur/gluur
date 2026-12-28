@@ -1,0 +1,32 @@
+Subject: [PATCH] media: rockchip: vepu540c: Divide 64 bits with div_u64()
+
+The time limit of the hardware is a plain division of 64 bits. GCC calls
+__aeabi_uldivmod for it, which the kernel does not have, so the module
+does not link. Clang gets away with it.
+
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+--- a/drivers/media/platform/rockchip/vepu540c/rockchip-vepu540c.c
++++ b/drivers/media/platform/rockchip/vepu540c/rockchip-vepu540c.c
+@@ -13,6 +13,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
+ #include <linux/iopoll.h>
++#include <linux/math64.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+@@ -1946,8 +1947,9 @@
+ 
+ 	/* The hardware watchdog counts 1024 cycles of the core clock */
+ 	wdg = readl(vepu->regs + VEPU_ENC_WDG) & ~VEPU_ENC_WDG_THD;
+-	wdg |= min_t(u64, (u64)VEPU_HW_TIMEOUT_MS *
+-		     clk_get_rate(vepu->core_clk) / 1024000, VEPU_ENC_WDG_THD);
++	wdg |= min_t(u64, div_u64((u64)VEPU_HW_TIMEOUT_MS *
++				  clk_get_rate(vepu->core_clk), 1024000),
++		     VEPU_ENC_WDG_THD);
+ 	writel(wdg, vepu->regs + VEPU_ENC_WDG);
+ 
+ 	spin_lock_irqsave(&vepu->irqlock, flags);
