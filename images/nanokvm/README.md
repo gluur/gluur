@@ -4,7 +4,7 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 
 > [!WARNING]
 > This is a test version. On a NanoKVM PCIe, the page, 1920x1080 with 60 pictures a second, keyboard, virtual drive and CD, and SSH
-> work. 0.1.0-rc.4 was tested there on 2026-12-28, and the update from 0.1.0-rc.3 over the page in the emulator. Keep the card that works now as the way back.
+> work. 0.1.0-rc.5 was tested there on 2026-12-28, and the update from 0.1.0-rc.4 over the page in the emulator. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm
 
