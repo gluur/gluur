@@ -40,13 +40,13 @@ def main():
 
     card = trial.Card(linux, image, work, "hand", "gluur.limit=900 " + os.environ.get("WORDS", ""))
     files = os.path.join(work, os.path.basename(new))
+    new_kernel = trial.for_qemu(linux, new + ".kernel", work)
     with open(files + ".kernel", "wb") as f:
-        f.write(card.kernel)
+        f.write(new_kernel)
     common.copy(new + ".system", files + ".system")
     old_number, new_number = (re.search(r"(?m)^gluur_usb_id=(.*)$", f["/etc/conf.d/gluur"][1].decode()).group(1)
                               for f in (card.files, common.system(new + ".system", 0)))
-    with open(linux, "rb") as f:
-        with_usb = b"dummy_hcd" in f.read()
+    with_usb = b"dummy_hcd" in card.kernel and b"dummy_hcd" in new_kernel
     old_version = card.files["/etc/gluur-system-version"][1].decode().strip()
     new_version = os.path.basename(new).split("-", 2)[2]
     with open(files + ".system", "rb") as f:
@@ -94,7 +94,7 @@ def main():
         o.device.is_mark("after that", "a", False)
         print(install("by hand", files, "--restart"), end="")
         o.device.is_mark("before the restart", "a", True)
-        if card.bytes(common.SYSTEM_B, len(new_system)) != new_system or card.bytes(common.KERNEL_B, len(card.kernel)) != card.kernel:
+        if card.bytes(common.SYSTEM_B, len(new_system)) != new_system or card.bytes(common.KERNEL_B, len(new_kernel)) != new_kernel:
             ssh.fail("the card has something else")
         ok("the files are on the card, and the mark says: once")
 

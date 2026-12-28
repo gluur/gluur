@@ -38,6 +38,10 @@ s = s.replace(end, """#define CONFIG_SYS_MMC_MAX_BLK_COUNT 1024
 #undef CONFIG_SYS_BOOTM_LEN
 #define CONFIG_SYS_BOOTM_LEN (64 << 20)
 """ + end)
+# The board has none of these: U-Boot puts the device tree and the ramdisk elsewhere, at a multiple of 4096. Linux 7 needs that, with 8.
+s, count = re.subn(r'\t"(fdt|initrd)_high=0xffffffffffffffff\\0" \\\n', "", s)
+if count != 2:
+    sys.exit("error: %d of 2 settings for places in memory" % count)
 open(p, "w").write(s)
 p = "drivers/mmc/pci_mmc.c"  # without ACPI
 s = open(p).read()

@@ -30,7 +30,7 @@ import fit  # noqa: E402
 import mark  # noqa: E402
 from define import Fat  # noqa: E402
 
-QEMU = os.environ.get("QEMU", "qemu-system-riscv64").split() + "-M virt -cpu thead-c906 -m 512 -smp 1 -display none -monitor none -no-reboot".split()
+QEMU = os.environ.get("QEMU", "qemu-system-riscv64").split() + "-M virt -cpu thead-c906 -m 512 -smp 1 -display none -monitor none -no-reboot -device i6300esb".split()
 KERNEL = {"a": 0x99000, "b": 0xa1000}
 ROOT = {"a": 2, "b": 7}
 BAD = bytes(range(256)) * 2

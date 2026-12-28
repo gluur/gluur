@@ -155,24 +155,34 @@ class Device:
         self.process.wait()
 
 
+def for_qemu(linux, board, work):
+    """The boot.sd of a board or an image, with our kernel and the device tree of QEMU in it"""
+    linux = kernel.fitting(linux, board)
+    kernel.check(linux, board)
+    dtb = os.path.join(work, "machine.dtb")
+    subprocess.run(QEMU + ["-machine", "dumpdtb=" + dtb], check=True, stderr=subprocess.DEVNULL)
+    if os.path.getsize(board) > 64 << 20:
+        tree = fit.nodes(common.kernel(board))
+    else:
+        with open(board, "rb") as f:
+            tree = fit.nodes(f.read())
+    for node, path in ("/images/kernel-1", linux), ("/images/fdt-sg2002_licheervnano_sd", dtb):
+        with open(path, "rb") as f:
+            tree[node]["data"] = f.read()
+    return common.write_fit(tree)
+
+
 class Card:
     """A card with the image on it, with our kernel for QEMU in both places, and with another system in each"""
 
     def __init__(self, linux, image, work, name, words):
         """words: more for the command line of Linux"""
-        kernel.check(linux, image)
         self.image, self.disk = image, os.path.join(work, name + ".disk")
         common.copy(image, self.disk)
         os.truncate(self.disk, 4 * GB)
         self.files = common.system(image)
         del self.files["/"]
-        dtb = os.path.join(work, "machine.dtb")
-        subprocess.run(QEMU + ["-machine", "dumpdtb=" + dtb], check=True, stderr=subprocess.DEVNULL)
-        tree = fit.nodes(common.kernel(image))
-        for node, path in ("/images/kernel-1", linux), ("/images/fdt-sg2002_licheervnano_sd", dtb):
-            with open(path, "rb") as f:
-                tree[node]["data"] = f.read()
-        self.kernel = common.write_fit(tree)
+        self.kernel = for_qemu(linux, image, work)
         for at in common.KERNEL, common.KERNEL_B:
             self.place(at, self.kernel)
         # The first partition again, with more for the kernel to say
@@ -291,7 +301,7 @@ def main():
 
         # A restart that hangs: init waits for ever, and the guard ends that.
         table = files["/etc/inittab"][1]
-        line = next(one for one in table.splitlines() if one.startswith(b"::shutdown:"))
+        line = next(one for one in table.splitlines() if one.startswith(b"::shutdown:") and b"openrc" in one)
         system("a", {"/etc/inittab": table.replace(line, b"::shutdown:/bin/sleep 100000"), **MUTE})
         device.restart("gluur-card mark b yes")
         device.starts("hangs at the end", "a", "trial", page="ssh")
