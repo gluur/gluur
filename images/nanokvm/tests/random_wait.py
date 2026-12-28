@@ -57,7 +57,8 @@ def main():
             trial.fail("a new card: no seed that counts at the next start: %s" % seeds)
         # The host keys are made after that.
         made = float(d.run("echo $(($(stat -c %%Y /var/lib/gluur/ssh/ssh_host_ed25519_key) - $(date +%%s))) $(cut -d . -f 1 /proc/uptime) | { read -r a b; echo $((a + b)); }".replace("%%", "%")))
-        if made + 1 < ready:
+        # Two of the three numbers are cut to whole seconds in the wrong direction, so this can be 2 seconds too early.
+        if made + 2 < ready:
             trial.fail("host keys after %s s, before the kernel has random numbers (%s s)" % (made, ready))
         print("ok: a new card: the settings are there after %.1f s, random numbers after %.1f s, keys only then" % (mounted, ready), flush=True)
         for what in "a second start", "a third start":

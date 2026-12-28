@@ -246,7 +246,7 @@ def main():
         until("a bad file", state="synced", server="10.0.2.50")
         if shown("a bad file", "synced", "10.0.2.50")["servers"] != ["pool.ntp.org"]:
             fail("a bad file: the page shows other servers than the system uses")
-        apply("a file that others can read", "ntp on\nserver time.example.org\n", 644)
+        apply("a file that others can read", "ntp on\nserver 10.0.2.51\n", 644)
         until("a file that others can read", state="synced", server="10.0.2.50")
         if d.run("logread | grep -c 'time: the file with the time servers is not valid'").strip() != "2":
             fail("a bad file: " + d.run("logread | grep 'time: '"))
