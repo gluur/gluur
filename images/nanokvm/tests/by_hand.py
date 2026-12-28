@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Installs a system over SSH with tools/install-over-ssh.sh, in QEMU from U-Boot on: for a device whose own system cannot install one.
 
-    images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW PEEP WORK
+    images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW WORK
 
 OLD.IMG is on the card. NEW is the name of the new files without their end: NEW.system is used as it is, and NEW.kernel gives the form of
-the file for the boot loader; the kernel in it is KERNEL, see kernel.sh. NEW ends in a name like gluur-nanokvm-VERSION. PEEP is the program
-gluur-peep of the server: it opens the page, and after that the new system has to stay.
+the file for the boot loader; the kernel in it is KERNEL, see kernel.sh. NEW ends in a name like gluur-nanokvm-VERSION. The new
+system has to stay without a login.
 
 If KERNEL is one for eject.py, the USB port is tested too: the computer has to see the number of the system that runs, before the update,
 after it, and after going back. WORDS="rootdelay=40" makes each start 40 s late.
@@ -29,9 +29,9 @@ TOOL = os.path.join(HERE, "..", "..", "..", "tools", "install-over-ssh.sh")
 
 
 def main():
-    if len(sys.argv) != 7:
+    if len(sys.argv) != 6:
         sys.exit(__doc__)
-    program, linux, image, new, peep, work = map(os.path.abspath, sys.argv[1:])
+    program, linux, image, new, work = map(os.path.abspath, sys.argv[1:])
     os.makedirs(work, exist_ok=True)
     begin = time.time()
 
@@ -99,19 +99,15 @@ def main():
         ok("the files are on the card, and the mark says: once")
 
         o.starts("trial", "b", "trial")
-        with open(os.path.join(work, "gluur-peep.password"), "w") as f:
-            f.write(ssh.FIRST)
-        subprocess.run([peep, "127.0.0.1:%d" % o.device.web, "visit", o.get("/api/update")["version"]], cwd=work, check=True, timeout=300,
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
         end = time.time() + 60
         while o.device.mark() != ("b", False):
             if time.time() > end:
-                ssh.fail("a visit does not keep the new system, the mark says %s, the page %s" % (o.device.mark(), o.get("/api/update")))
+                ssh.fail("the server started and does not keep the new system, the mark says %s, the page %s" % (o.device.mark(), o.get("/api/update")))
             time.sleep(2)
         said = o.ssh("the new system", ssh.FIRST, "cat /etc/gluur-system-version")
         if said.strip() != new_version:
             ssh.fail("version %s runs" % said)
-        ok("system %s runs with the same user and password, and stays after a visit to the page" % new_version)
+        ok("system %s runs with the same user and password, and stays because its server started" % new_version)
         said = o.ssh("the server", ssh.FIRST, "tr '\\0' ' ' < /proc/$(pgrep -o -x gluur)/cmdline")
         if "--screen-upside-down on" not in said or "--usb-id %s " % new_number not in said:
             ssh.fail("the settings of the owner do not count in the new system: %s" % said)

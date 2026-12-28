@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""A whole card with two systems in QEMU, from U-Boot on: a trial that nobody confirms, one that somebody does, broken and hanging ones.
+"""A whole card with two systems in QEMU, from U-Boot on: a trial that the server does not confirm, one that is confirmed, broken and hanging ones.
 
     images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK
 
 UBOOT is u-boot.bin from uboot.sh. KERNEL is a kernel (Image) with the drivers of start.py and SOFT_WATCHDOG inside; it takes the place
-of the one in IMAGE. IMAGE was made with KEY.pub as authorized_keys. System b is a copy of system a with another version. The trial
+of the one in IMAGE. IMAGE was made with KEY.pub as authorized_keys. System b is a copy of system a with another version. The
+server of a system on trial does nothing here, so that the guard has to act; update.py has the real one. The trial
 ends after TRIAL seconds here and not after 15 minutes. QEMU=COMMAND names another program than qemu-system-riscv64.
 
 This proves nothing about the boot loader on the card, the watchdog of the chip, and the kernel of the board.
@@ -35,6 +36,7 @@ VERSIONS = {"a": "1.0.0", "b": "2.0.0"}
 UNMOUNT = 20  # seconds, for an emulated computer
 QEMU = [word for word in uboot.QEMU if word != "-no-reboot"]
 GB = 1 << 30
+MUTE = {"/usr/bin/gluur": b"#!/bin/sh\n[ \"$1\" != import-config ] || exit 0\nexec sleep 100000\n"}  # a server that says nothing
 
 
 def fail(text):
@@ -42,7 +44,8 @@ def fail(text):
 
 
 class Device:
-    def __init__(self, program, disk, key):
+    def __init__(self, program, disk, key, network=()):
+        """network: more options for QEMU, which give the system the network "card" in place of the plain one"""
         self.disk, self.key, self.console, self.known = disk, key, disk + ".console", disk + ".known"
         self.port, self.web = start.free_port(), start.free_port()
         self.seen, self.end = 0, ""  # how much of the console was looked at, and what the system before this start said at its end
@@ -53,7 +56,7 @@ class Device:
             QEMU + ["-serial", "file:" + self.console, "-kernel", program, "-device", "sdhci-pci", "-device", "sd-card,drive=card",
                           "-drive", "id=card,if=none,format=raw,file=" + disk,
                           "-netdev", "user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:%d-:22,hostfwd=tcp:127.0.0.1:%d-:443" % (self.port, self.web),
-                          "-device", "virtio-net-pci,netdev=n,romfile="], stdin=subprocess.DEVNULL)
+                          *network, "-device", "virtio-net-pci,netdev=%s,romfile=" % ("card" if network else "n")], stdin=subprocess.DEVNULL)
 
     def text(self):
         with open(self.console, errors="replace") as f:
@@ -207,7 +210,7 @@ def main():
     card = Card(linux, image, work, "trial", "gluur.limit=%d" % TRIAL)
     disk, files, place, system = card.disk, card.files, card.place, card.system
     system("a")
-    system("b")
+    system("b", MUTE)
     begin = last = time.time()
 
     def ok(text):
@@ -225,31 +228,32 @@ def main():
         device.quiet("the kept system", TRIAL + 30)
         ok("the image starts from U-Boot, and the guard leaves a kept system alone")
 
-        # The firewall, in this kernel. Nothing listens on port 80, so that is refused at once, unless the firewall drops it: then
-        # it takes the 3 seconds of nc.
+        # The firewall, in this kernel. What it drops takes the 3 seconds of nc. On port 80 is the server's way to HTTPS, if it has one;
+        # without it the port refuses at once.
+        plain = "open" if b"--http-port" in files["/usr/bin/gluur"][1] else "closed"
         said = device.run("""for port in 80 443; do for user in gluur-look gluur-web; do
             begin=$(cut -d . -f 1 /proc/uptime); su -s /bin/sh $user -c "echo x | nc -w 3 127.0.0.1 $port" > /dev/null 2>&1 && how=open || how=closed
             [ $(($(cut -d . -f 1 /proc/uptime) - begin)) -lt 2 ] || how=dropped; echo "$user $port $how"; done; done""")
-        if said.splitlines() != ["gluur-look 80 dropped", "gluur-web 80 closed", "gluur-look 443 open", "gluur-web 443 open"]:
+        if said.splitlines() != ["gluur-look 80 dropped", "gluur-web 80 " + plain, "gluur-look 443 open", "gluur-web 443 open"]:
             fail("the firewall: " + said)
         ok("the firewall drops what gluur-look sends to port 80, not to 443, and leaves gluur-web alone")
 
         device.restart("gluur-card mark a yes")
-        device.starts("trial", "b", "trial")
+        device.starts("trial", "b", "trial", page="ssh")
         device.is_mark("during the trial", "a", False)
         if device.run("cat /var/lib/gluur/ssh/*.pub") != keys or device.run("cat /data/file /var/lib/gluur/file") != "kept\nkept\n":
             fail("the second system has other settings")
-        took = device.starts("nobody confirmed", "a", "kept", TRIAL + 300)
+        took = device.starts("not confirmed", "a", "kept", TRIAL + 300)
         if "Requesting system reboot" not in device.end or "ERROR" in device.end:
             fail("the restart was not in order: " + device.end[-3000:])
-        ok("a trial that nobody confirms: back in the kept system after %d s; both have the same settings, keys and /data" % took)
+        ok("a trial that the server does not confirm: back in the kept system after %d s; both have the same settings, keys and /data" % took)
 
         device.restart("gluur-card mark a yes")
-        device.starts("second trial", "b", "trial")
+        device.starts("second trial", "b", "trial", page="ssh")
         device.run("gluur-card mark b no; touch /run/gluur-system-stays")  # what the server does
         device.quiet("a confirmed trial", TRIAL + 60)
         device.restart()
-        device.starts("after the confirmed trial", "b", "kept")
+        device.starts("after the confirmed trial", "b", "kept", page="ssh")
         ok("a confirmed trial stays, also after a restart")
 
         # Pulling the plug during a trial
@@ -258,14 +262,14 @@ def main():
         time.sleep(5)
         device.off()
         device = Device(program, disk, key)
-        device.starts("after the plug", "b", "kept")
+        device.starts("after the plug", "b", "kept", page="ssh")
         ok("the plug is pulled during a trial: the kept system starts")
 
         # A system that cannot be mounted: the kernel stops, and restarts after 10 seconds.
         place(common.SYSTEM, b"\x5a" * (1 << 20))
         device.restart("gluur-card mark b yes")
         device.starts("broken system", "a", "trial", page=False)
-        took = device.starts("after the broken system", "b", "kept")
+        took = device.starts("after the broken system", "b", "kept", page="ssh")
         if "Kernel panic" not in device.text():
             fail("no panic")
         ok("a system that cannot be mounted: the kept one starts %d s later" % took)
@@ -276,23 +280,23 @@ def main():
             byte = f.read(1)
         place(common.KERNEL + (5 << 20), bytes((byte[0] ^ 1,)))
         device.restart("gluur-card mark b yes")
-        device.starts("broken kernel", "b", "kept")
+        device.starts("broken kernel", "b", "kept", page="ssh")
         place(common.KERNEL + (5 << 20), byte)
         ok("a kernel with one wrong bit: the kept system starts at once")
 
         # A restart that hangs: init waits for ever, and the guard ends that.
         table = files["/etc/inittab"][1]
         line = next(one for one in table.splitlines() if one.startswith(b"::shutdown:"))
-        system("a", {"/etc/inittab": table.replace(line, b"::shutdown:/bin/sleep 100000")})
+        system("a", {"/etc/inittab": table.replace(line, b"::shutdown:/bin/sleep 100000"), **MUTE})
         device.restart("gluur-card mark b yes")
-        device.starts("hangs at the end", "a", "trial")
-        took = device.starts("after the hanging end", "b", "kept", TRIAL + 400)
+        device.starts("hangs at the end", "a", "trial", page="ssh")
+        took = device.starts("after the hanging end", "b", "kept", TRIAL + 400, page="ssh")
         ok("a trial whose restart hangs: by force, after %d s" % took)
 
         # A service that does not stop
-        system("a", {"/etc/init.d/gluur-mdns": files["/etc/init.d/gluur-mdns"][1] + b"\nstop() { sleep 100000; }\n"})
+        system("a", {"/etc/init.d/gluur-mdns": files["/etc/init.d/gluur-mdns"][1] + b"\nstop() { sleep 100000; }\n", **MUTE})
         device.restart("gluur-card mark b yes")
-        device.starts("a service that hangs", "a", "trial")
+        device.starts("a service that hangs", "a", "trial", page="ssh")
         begin_of_end = time.time()
         device.restart()
         device.starts("after the hanging service", "b", "kept", 400, page=False)
@@ -302,7 +306,7 @@ def main():
 
         # Everything stops: here only the guard, which is what the watchdog sees.
         device.run("test -c /dev/watchdog && pkill -STOP -f 'gluur-card guard'")
-        took = device.starts("the watchdog", "b", "kept", 200)
+        took = device.starts("the watchdog", "b", "kept", 200, page="ssh")
         ok("nobody feeds the watchdog: restart after %d s" % took)
         device.run("pkill -KILL -f 'gluur-card guard'")
         device.quiet("the guard was killed", 90)

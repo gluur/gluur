@@ -25,7 +25,7 @@ import common  # noqa: E402
 import trial  # noqa: E402
 from trial import fail  # noqa: E402
 
-LIMIT, USED = 320, 170  # seconds until the guard ends a trial, and until the server does
+LIMIT, READY = 320, 170  # seconds until the guard ends a trial, and until the server does
 
 
 def main():
@@ -47,7 +47,7 @@ def main():
     card = trial.Card(linux, image, work, "update", "gluur.limit=%d" % LIMIT)
     with open(os.path.join(programs, "gluur"), "rb") as f:
         card.files["/usr/bin/gluur"] = card.files["/usr/bin/gluur"][0], f.read()
-    options = "gluur_options=\"--update-key %s --trial-time %d\"" % (re.search("(?m)^[0-9a-f]{194}$", call(sign, "public", "test.key.pub")).group(), USED)
+    options = "gluur_options=\"--update-key %s --trial-time %d\"" % (re.search("(?m)^[0-9a-f]{194}$", call(sign, "public", "test.key.pub")).group(), READY)
     settings, count = re.subn(rb"(?m)^gluur_options=.*$", options.encode(), card.files["/etc/conf.d/gluur"][1])
     if count != 1:
         fail("no gluur_options in /etc/conf.d/gluur")
@@ -88,6 +88,13 @@ def main():
     def visit():
         call(peep, here(), "visit", state()["version"])
 
+    def stays(what, name):
+        end = time.time() + 60
+        while device.mark() != (name, False):
+            if time.time() > end:
+                fail("%s: the server runs, but the mark says %s" % (what, device.mark()))
+            time.sleep(1)
+
     def install(file):
         said = call(peep, here(), "update", file)
         if "the device took" not in said:
@@ -104,29 +111,28 @@ def main():
 
     try:
         device.starts("first start", "a", "kept", version="1.0.0")
-        is_state("first start", system="1.0.0", trial=False)
+        is_state("first start", system="1.0.0", new=False)
         install(update("1.1.0"))
         device.starts("the update", "b", "trial", version="1.1.0")
         in_order("the update")
         written("1.1.0", "b")
-        is_state("the trial", system="1.1.0", trial=True)
-        device.is_mark("during the trial", "a", False)
-        visit()
-        time.sleep(8)
-        is_state("after the visit", trial=False)
-        device.is_mark("after the visit", "b", False)
+        stays("the update", "b")  # before anybody logs in
+        is_state("the trial", system="1.1.0", new=True)
         device.quiet("the trial stays", LIMIT + 60)
         device.restart()
         device.starts("after a restart", "b", "kept", version="1.1.0")
-        ok("a whole update over the web page: it starts, somebody opens the page, and it stays")
+        is_state("after a restart", system="1.1.0", new=False)
+        ok("a whole update over the web page: its server starts, and it stays without a login")
 
-        install(update("1.2.0"))
-        device.starts("unused", "a", "trial", version="1.2.0")
+        # Another program has the port of the page.
+        table = card.files["/etc/inittab"][1]
+        install(update("1.2.0", {"/etc/inittab": table + b"\n::respawn:/bin/busybox nc -l -p 443\n"}))
+        device.starts("no page", "a", "trial", page="ssh", version="1.2.0")
         written("1.2.0", "a")
-        took = device.starts("nobody came", "b", "kept", LIMIT + 200, version="1.1.0")
-        in_order("nobody came")
-        is_state("nobody came", system="1.1.0", system_failed="1.2.0", why="unused")
-        ok("nobody opens the page: the server goes back after %d s, and the page says so" % took)
+        took = device.starts("no page, back", "b", "kept", LIMIT + 200, version="1.1.0")
+        in_order("no page")
+        is_state("no page, back", system="1.1.0", system_failed="1.2.0")
+        ok("the server of the update cannot open its port: back after %d s, and the page says so: %s" % (took, state()["why"]))
 
         install(update("1.3.0", {"/usr/bin/gluur": b"#!/bin/sh\nexit 1\n"}))
         device.starts("no server", "a", "trial", page="ssh", version="1.3.0")
@@ -135,53 +141,52 @@ def main():
         ok("the server of the update never runs: the guard goes back after %d s" % took)
 
         install(update("1.4.0"))
-        device.starts("good, but unused", "a", "trial", version="1.4.0")
-        device.starts("good, but unused, back", "b", "kept", LIMIT + 200, version="1.1.0")
-        good = card.bytes(common.KERNEL_B + (5 << 20), 1)
+        device.starts("another good one", "a", "trial", version="1.4.0")
+        stays("another good one", "a")
+        good = card.bytes(common.KERNEL + (5 << 20), 1)
         device.run("(sleep 2; poweroff) < /dev/null > /dev/null 2>&1 &")
         device.process.wait(120)
-        card.place(common.KERNEL_B + (5 << 20), bytes((good[0] ^ 1,)))
+        card.place(common.KERNEL + (5 << 20), bytes((good[0] ^ 1,)))
         device = trial.Device(program, card.disk, key)
-        device.starts("other", "a", "other", version="1.4.0")
-        is_state("other", system="1.4.0", trial=False, system_unchosen=True)
+        device.starts("other", "b", "other", version="1.1.0")
+        device.is_mark("other", "a", False)
+        is_state("other", system="1.1.0", new=False, system_unchosen=True)
         device.quiet("other", LIMIT + 90)
         visit()
         time.sleep(8)
-        device.is_mark("other, after the visit", "a", False)
+        device.is_mark("other, after the visit", "b", False)
         ok("the kept kernel is damaged: the other system runs, nothing restarts it, and it stays after a visit")
 
         file, cuts = update("1.5.0"), int(os.environ.get("CUTS", 6))
         begin = time.time()
         install(file)
-        device.starts("how long", "b", "trial", page=False)
+        device.starts("how long", "a", "trial", page=False)
         whole = time.time() - begin
         device.off()
         done = 0
         for i in range(cuts):
             device = trial.Device(program, card.disk, key)
-            device.starts("before the cut", "a", "kept", version="1.4.0")
+            device.starts("before the cut", "b", "kept", version="1.1.0")
             with open(os.path.join(work, "cut.log"), "w") as log:
                 sending = subprocess.Popen([peep, here(), "update", file], cwd=work, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
                 time.sleep(whole * (i + 1) / (cuts + 1))
                 device.off()
                 sending.wait(60)
             mark = device.mark()
-            if mark not in (("a", False), ("a", True)):
+            if mark not in (("b", False), ("b", True)):
                 fail("after a cut the mark says %s %s" % mark)
             if mark[1]:  # complete: the next start tries it
                 done += 1
-                written("1.5.0", "b")
+                written("1.5.0", "a")
                 device = trial.Device(program, card.disk, key)
-                device.starts("after a late cut", "b", "trial", version="1.5.0")
+                device.starts("after a late cut", "a", "trial", page=False)  # the next cut comes before it is kept
                 device.off()
         device = trial.Device(program, card.disk, key)
-        device.starts("after all cuts", "a", "kept", version="1.4.0")
+        device.starts("after all cuts", "b", "kept", version="1.1.0")
         install(file)
-        device.starts("the update after the cuts", "b", "trial", version="1.5.0")
-        written("1.5.0", "b")
-        visit()
-        time.sleep(8)
-        device.is_mark("at the end", "b", False)
+        device.starts("the update after the cuts", "a", "trial", version="1.5.0")
+        written("1.5.0", "a")
+        stays("at the end", "a")
         ok("the power is cut at %d moments of an update of %d s: before the mark the old system starts, after it (%d times) the complete new one; "
            "then the same update works" % (cuts, whole, done))
     finally:

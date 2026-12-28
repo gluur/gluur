@@ -8,7 +8,8 @@
 # settings and the images are not touched. The checksums are compared with what the card has. Then the new system is chosen for one start
 # only. Without --restart the device goes on, and the new system starts at the next restart.
 #
-# It is a trial like after every update: log in to the web page within 10 minutes, or the device goes back to the system before.
+# It is a trial like after every update: the new system stays if its server starts. If not, the device goes back to the system before,
+# after 15 minutes at most. The device must have an administrator: without one the new system does not stay.
 # This checks no signature. Use only files that you built, or whose checksums you know.
 set -euo pipefail
 restart=no
@@ -40,7 +41,7 @@ places=$(remote "kind=$kind"'
 	[ "$kind" = "$mine" ] || stop "this device needs a system for $mine"
 	line=$(cat /proc/cmdline)
 	case " $line " in *" gluur.system=a "*) runs=a k=6 s=7 ks=659456 ss=692224 ;; *" gluur.system=b "*) runs=b k=5 s=2 ks=626688 ss=100352 ;; *) stop "it is not clear which system runs" ;; esac
-	case " $line " in *" gluur.start=kept "*) ;; *) stop "the system that runs is on trial itself; log in to the page first" ;; esac
+	case " $line " in *" gluur.start=kept "*) ;; *) stop "the system that runs is on trial itself; try again when the page is there" ;; esac
 	[ "$(gluur-card mark | cut -d " " -f 2)" = "$runs" ] || stop "the mark names another system than the one that runs"
 	gluur-card mark "$runs" no
 	at() { echo "$(cat "/sys/class/block/mmcblk0p$1/start") $(cat "/sys/class/block/mmcblk0p$1/size")"; }
@@ -64,7 +65,7 @@ put "$name.kernel" "$k" $((16 << 20))
 remote "gluur-card mark $runs yes && sync && gluur-card mark" < /dev/null
 if [ $restart = yes ]; then
 	remote "(sleep 2; reboot) < /dev/null > /dev/null 2>&1 &" < /dev/null
-	echo "The device restarts with the new system. Log in to the web page within 10 minutes, or it goes back to version $version."
+	echo "The device restarts with the new system. It stays if its server starts; if not, version $version comes back, after 15 minutes at most."
 else
 	echo "The next restart starts the new system. To take that back: gluur-card mark $runs no"
 fi

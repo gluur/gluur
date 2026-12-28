@@ -38,7 +38,8 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - Our server only, and nothing of the server of the stock system
 - Room for two complete systems, so that an update can go back; the first one is in the image
 - The system is read-only; settings, keys and logs have a partition of their own
-- A new system that nobody uses is given up, and a system that hangs restarts
+- A new system whose server does not start is given up, and a system that hangs restarts
+- The clock is set over the network, from time servers of your choice
 - The part of the server that looks for updates reaches only DNS and HTTPS
 - The manifest on the card names the version of each part
 
@@ -181,8 +182,8 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
 - Normally the kept system starts. If its kernel cannot be loaded or has a wrong checksum, the other one starts.
 - After an update the mark says that the other system starts once. U-Boot takes that out of the mark, and checks that, before it starts it.
   So whatever happens then, the next start uses the kept one.
-- The server keeps a new system when somebody has used it. If that does not happen within 10 minutes, the server restarts the device, and
-  if the server does not run, the guard of the `gluur/alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
+- The server keeps a new system as soon as it has started without a fault; nobody has to log in. If it is not ready in time, it restarts the
+  device, and if the server does not run, the guard of the `gluur/alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
@@ -227,10 +228,10 @@ For a device whose own system cannot install one. SSH must be on, for root:
     tools/install-over-ssh.sh --restart out/gluur-nanokvm-VERSION root@ADDRESS
 
 It checks the board and the places on the card, writes the system that does not run, compares the checksums read from the card, and starts the
-new system once. Then open the page and log in within 10 minutes: only that keeps the new system. The file has no signature here, so take one
+new system once. The new system stays if its server starts. The device must have an administrator for that. The file has no signature here, so take one
 that you built, or compare its checksum.
 
-If the new system does not start, or nobody logs in, the device starts the old one again: by itself after a crash, or after 15 minutes at
+If the new system or its server does not start, the device starts the old one again: by itself after a crash, or after 15 minutes at
 most. If it does not, pull the plug once. The old system is not changed. Settings are on another partition and count for both.
 
 ## Writing the card
@@ -325,7 +326,9 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/uboot.py UBOOT KERNEL BOOT.SD WORK     # the commands in uEnv.txt, with every state of the mark; uboot.sh makes UBOOT
     images/nanokvm/tests/trial.py UBOOT KERNEL IMAGE KEY WORK   # a whole card from U-Boot on: trial, guard, watchdog, and back
     images/nanokvm/tests/update.py UBOOT KERNEL IMAGE KEY PROGRAMS WORK   # updates over the web page, also with power cuts
-    images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW PEEP WORK     # tools/install-over-ssh.sh
+    images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW WORK     # tools/install-over-ssh.sh
+    images/nanokvm/tests/clock.py UBOOT KERNEL IMAGE KEY WORK   # time servers, with an answer, without, and with a wrong file
+    images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
 

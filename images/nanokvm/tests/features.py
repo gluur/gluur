@@ -217,6 +217,12 @@ def srtp(card):
     card.loads("nk_srtp", script="server-prepare")
 
 
+@check("time")
+def set_time(card):
+    need({"/usr/lib/gluur/time", "/etc/init.d/gluur-time", "/etc/runlevels/default/gluur-time"} <= set(card.system), "nothing sets the clock")
+    need(b"ntpd" in card.file("/bin/busybox"), "there is no ntpd")
+
+
 @check("screen", live=True)
 def screen(card, seen):
     need(b"--screen-first-page" in card.file("/usr/bin/gluur"), "the server has no part for the display")
