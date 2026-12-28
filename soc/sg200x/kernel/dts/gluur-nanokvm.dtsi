@@ -171,10 +171,11 @@
 		clocks = <&clk CLK_SRC_VIP_SYS_0>, <&clk CLK_SRC_VIP_SYS_1>,
 			 <&clk CLK_SRC_VIP_SYS_2>, <&clk CLK_IMG_D_VIP>,
 			 <&clk CLK_IMG_V_VIP>, <&clk CLK_SC_TOP_VIP>, <&clk CLK_SC_D_VIP>,
-			 <&clk CLK_SC_V1_VIP>, <&clk CLK_SC_V2_VIP>, <&clk CLK_SC_V3_VIP>;
+			 <&clk CLK_SC_V1_VIP>, <&clk CLK_SC_V2_VIP>, <&clk CLK_SC_V3_VIP>,
+			 <&clk CLK_DISP_SRC_VIP>, <&clk CLK_DISP_VIP>;
 		clock-names = "clk_sys_0", "clk_sys_1", "clk_sys_2", "clk_img_d",
 			      "clk_img_v", "clk_sc_top", "clk_sc_d", "clk_sc_v1",
-			      "clk_sc_v2", "clk_sc_v3";
+			      "clk_sc_v2", "clk_sc_v3", "clk_disp_src", "clk_disp";
 		clock-freq-vip-sys1 = <300000000>;
 		interrupts = <25 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-names = "sc";

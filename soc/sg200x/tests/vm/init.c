@@ -178,6 +178,19 @@ static void video(void)
 	close(enc); close(mipi); close(vpss); close(vi); close(sys); close(base);
 }
 
+/* The interrupts of the scaler that wait. Plain memory here: a clear does not work. */
+static void waiting(u32 status)
+{
+	int mem = open("/dev/mem", O_RDWR | O_SYNC, 0);
+	volatile u32 *top = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, mem, 0x9a080000);
+
+	if ((long)top > 0) {
+		top[0x34 / 4] = status;
+		munmap((void *)top, 4096);
+	}
+	close(mem);
+}
+
 static const char *const idle[] = {
 	/* Parts of the virtual machine, and one that OpenSBI uses. */
 	"poweroff", "reboot", "100000.test", "10000000.serial", "2000000.clint",
@@ -193,6 +206,12 @@ int main(void)
 	unload(modules, COUNT);
 	show("/sys/kernel/debug/sg200x-vmem");
 	line("nk-srtp gone", access("/dev/nk-srtp", 0), access("/dev/nk-srtp", 0) < 0);
+	/* An interrupt that cannot be cleared: no scaler, but Linux goes on. */
+	waiting(3);
+	load(modules, 6);
+	line("no scaler", access("/dev/cvi-vpss", 0), access("/dev/cvi-vpss", 0) < 0);
+	unload(modules, 6);
+	waiting(0);
 	load(modules, COUNT);
 	bound(idle, sizeof(idle) / sizeof(idle[0]));
 	show("/proc/meminfo");

@@ -1,0 +1,120 @@
+From 0130c6329630bfc7fbb535a61c20fa5edc0293af Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 17:13:39 +0100
+Subject: [PATCH 28/29] vpss: turn off the display that U-Boot left on
+
+Its interrupts came back for ever, and Linux stopped. Without the clocks of the
+display, which Linux turns off when nobody asks for them, they cannot be
+cleared.
+
+An interrupt that cannot be cleared no longer stops Linux.
+---
+ interdrv/vpss/chip/cv181x/scaler.c    |  2 -
+ interdrv/vpss/chip/cv181x/vpss_core.c | 54 +++++++++++++++++++++++++++
+ 2 files changed, 54 insertions(+), 2 deletions(-)
+
+diff --git a/interdrv/vpss/chip/cv181x/scaler.c b/interdrv/vpss/chip/cv181x/scaler.c
+index 82e70a4..824d951 100644
+--- a/interdrv/vpss/chip/cv181x/scaler.c
++++ b/interdrv/vpss/chip/cv181x/scaler.c
+@@ -4435,9 +4435,7 @@ void sclr_ctrl_init(bool is_resume)
+ 	intr_mask.b.scl1_frame_end = true;
+ 	intr_mask.b.scl2_frame_end = true;
+ 	intr_mask.b.scl3_frame_end = true;
+-	intr_mask.b.prog_too_late = true;
+ 	intr_mask.b.cmdq = true;
+-	intr_mask.b.disp_frame_end = true;
+ 	sclr_set_intr_mask(intr_mask);
+ 
+ #if 0
+diff --git a/interdrv/vpss/chip/cv181x/vpss_core.c b/interdrv/vpss/chip/cv181x/vpss_core.c
+index 3053d64..1394189 100644
+--- a/interdrv/vpss/chip/cv181x/vpss_core.c
++++ b/interdrv/vpss/chip/cv181x/vpss_core.c
+@@ -6,6 +6,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/proc_fs.h>
+ #include <linux/clk.h>
++#include <linux/delay.h>
+ #include <linux/io.h>
+ #include <linux/slab.h>
+ 
+@@ -1332,8 +1333,49 @@ static int vpss_core_register_cb(struct cvi_vip_dev *dev)
+ 	return base_reg_module_cb(&reg_cb);
+ }
+ 
++/*
++ * U-Boot can leave the display output at work, and Linux then stops its clocks.
++ * Its interrupts stay on like that, and cannot be cleared: measured on a NanoKVM
++ * PCIe. The mask does not hold them back. So give it its clocks again, turn it off
++ * and clear them. After that it needs no clocks. Nothing here uses the display.
++ */
++static int vpss_stop_display(struct device *dev)
++{
++	struct clk_bulk_data clocks[] = {
++		{ .id = "clk_sc_top" }, { .id = "clk_disp_src" }, { .id = "clk_disp" },
++	};
++	union sclr_intr status;
++	int rc;
++
++	rc = clk_bulk_get(dev, ARRAY_SIZE(clocks), clocks);
++	if (rc)
++		return rc;
++	rc = clk_bulk_prepare_enable(ARRAY_SIZE(clocks), clocks);
++	if (rc)
++		goto put;
++
++	sclr_disp_tgen_enable(false);
++	sclr_top_reg_done();
++	sclr_top_reg_force_up();
++	sclr_intr_clr(sclr_intr_status());
++	/* The pictures that were on their way. */
++	msleep(50);
++	sclr_intr_clr(sclr_intr_status());
++
++	clk_bulk_disable_unprepare(ARRAY_SIZE(clocks), clocks);
++	status = sclr_intr_status();
++	if (status.raw) {
++		dev_err(dev, "interrupts %#x cannot be cleared\n", status.raw);
++		rc = -EIO;
++	}
++put:
++	clk_bulk_put(ARRAY_SIZE(clocks), clocks);
++	return rc;
++}
++
+ static irqreturn_t scl_isr(int irq, void *_dev)
+ {
++	static unsigned int stuck;
+ 	union sclr_intr intr_status = sclr_intr_status();
+ 	u8 cmdq_intr_status = 0;
+ 
+@@ -1355,6 +1397,15 @@ static irqreturn_t scl_isr(int irq, void *_dev)
+ 
+ 	sclr_intr_clr(intr_status);
+ 
++	/* One that stays would come back at once, for ever, and stop Linux. */
++	if (intr_status.raw && !(sclr_intr_status().raw & intr_status.raw)) {
++		stuck = 0;
++	} else if (++stuck == 1000) {
++		disable_irq_nosync(irq);
++		pr_err("vpss: interrupt %#x cannot be cleared, the scaler is off\n", intr_status.raw);
++		return IRQ_HANDLED;
++	}
++
+ 	CVI_TRACE_VPSS(CVI_DBG_DEBUG, "status(0x%x)\n", intr_status.raw);
+ #if defined(__CV181X__)
+ 	if (vpss_vo_cb_status)
+@@ -1655,6 +1706,9 @@ static int cvi_vpss_probe(struct platform_device *pdev)
+ 	pending = sclr_intr_status();
+ 	sclr_intr_clr(pending);
+ 	dev_info(&pdev->dev, "scaler handoff: pending IRQ status %#x\n", pending.raw);
++	rc = vpss_stop_display(&pdev->dev);
++	if (rc)
++		goto err_sc_reg;
+ 
+ #if 0
+ 	if (smooth) {
+-- 
+2.54.0 (Apple Git-157)
+
