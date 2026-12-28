@@ -305,7 +305,8 @@ Only for finding a fault: put the card in a computer with Linux and read the sta
     sudo debugfs -R 'cat /log/start-0001.txt' /dev/sdX8
 
 No partition 8 there means that the start stopped
-before the system ran: `fip.bin`, the kernel or the system. A kernel crash is not in the log.
+before the system ran: `fip.bin`, the kernel or the system. A kernel crash is not in the log. If
+the device kept its power, the start after it has the last messages of the kernel: over SSH, `mount -t pstore pstore /sys/fs/pstore` and look there.
 
 ## Tests
 
