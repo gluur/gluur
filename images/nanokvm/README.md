@@ -273,11 +273,12 @@ SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
 
 - The password is the one of the first administrator. When you change it in the web
   page, it changes here too. If that user is removed or disabled, root has no password.
-- A key from `authorized_keys` works too, with or without a password.
+- A key works too, with or without a password. Add and remove keys in the web page,
+  or bring one with `authorized_keys`. Keys in other files do not count.
 - **SSH does not ask for the login code**, so the password alone gives access to the
   whole device. Take a long one.
 - After a few wrong passwords an address has to wait before it can try again.
-- Switching SSH off or changing the password ends open SSH sessions.
+- Switching SSH off, changing the password or removing a key ends open SSH sessions.
 
 As long as nobody has used the switch, a key also switches SSH on: one in `authorized_keys` on the partition `boot`, from the inputs or
 from you, or on the volume `GLUUR`. Off stays off, with keys too.
@@ -327,6 +328,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
+    images/nanokvm/tests/keys.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]  # keys for SSH added and removed in the web page, a damaged list, one in /boot, and an update from OLD and back
 
 KERNEL is made by `images/nanokvm/tests/kernel.sh`, from the source and the options of the kernel for the board. Only the machine of QEMU is
 added, with a watchdog that runs from the start of its driver on, as on the board. `kernel.py` compares the

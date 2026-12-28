@@ -533,7 +533,7 @@ def check_imported(m, name):
         hostname; cat system/ssh system/hostname
         echo "secrets in $([ "$(grep -rlF '%s' . | wc -l)" -gt 0 ] && echo state) $(grep -rlF '%s' . | wc -l)"
         ls imported 2> /dev/null; find . -name '*.import'
-        cat /var/lib/gluur/ssh/authorized_keys""" % (SECRET, TLS.decode().splitlines()[1]))
+        cat /run/gluur-system/authorized_keys""" % (SECRET, TLS.decode().splitlines()[1]))
     # If the image has a key, that comes after it.
     if not text.startswith("kvm-1\non\nkvm-1\nsecrets in state 1\n" + KEYS.decode()):
         fail("%s: imported: %s" % (name, text))
