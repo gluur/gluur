@@ -1,0 +1,44 @@
+From 3de357f3741460dd878c795127b5ebd1c2bdae96 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 16:50:56 +0100
+Subject: [PATCH 29/29] vcodec: clear an interrupt that was there before the
+ firmware
+
+The handler returned without clearing it, so it came back for ever.
+---
+ interdrv/vcodec/cvi_vcodec.c | 12 ++++--------
+ 1 file changed, 4 insertions(+), 8 deletions(-)
+
+diff --git a/interdrv/vcodec/cvi_vcodec.c b/interdrv/vcodec/cvi_vcodec.c
+index b9f50c8..696614f 100644
+--- a/interdrv/vcodec/cvi_vcodec.c
++++ b/interdrv/vcodec/cvi_vcodec.c
+@@ -393,14 +393,6 @@ static irqreturn_t vpu_irq_handler(int irq, void *dev_id)
+ 	disable_irq_nosync(pvctx->s_vcodec_irq);
+ #endif
+ 
+-	if (pvctx->s_bit_firmware_info.size ==
+-			0) {
+-		/* it means that we didn't get an information		  */
+-		/* the current core from API layer. No core activated.*/
+-		VCODEC_DBG_ERR("s_bit_firmware_info.size is zero\n");
+-		return IRQ_HANDLED;
+-	}
+-
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+ 	ktime_get_ts64(&pvctx->irq_timestamp);
+ #else
+@@ -438,6 +430,10 @@ static irqreturn_t vpu_irq_handler(int irq, void *dev_id)
+ 	VCODEC_DBG_INTR("intr_reason: 0x%lX\n",
+ 			pvctx->interrupt_reason);
+ 
++	/* Of an earlier Linux: no core has firmware yet, so nobody waits for it. */
++	if (pvctx->s_bit_firmware_info.size == 0)
++		return IRQ_HANDLED;
++
+ 	if (dev->async_queue)
+ 		kill_fasync(&dev->async_queue, SIGIO,
+ 				POLL_IN); /* notify the interrupt to user space */
+-- 
+2.54.0 (Apple Git-157)
+
