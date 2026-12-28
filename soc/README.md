@@ -4,12 +4,11 @@ Linux with the drivers and device trees for each chip. All chips use the same bu
 Linux.
 
 > [!WARNING]
-> This is in development, and tested in a virtual machine. The NanoKVM images use Linux 5.10 from
-> `gluur/linux-sg200x`.
+> This is in development. The NanoKVM images use Linux 7.3 from here since 0.1.0-rc.4.
 
 | Chip | Boards | State |
 |---|---|---|
-| [`sg200x`](sg200x/README.md) | NanoKVM Cube, Lite and PCIe | Tests pass in a virtual machine |
+| [`sg200x`](sg200x/README.md) | NanoKVM Cube, Lite and PCIe | Tested on a NanoKVM PCIe on 2026-12-28, and in a virtual machine |
 | [`rv1106`](rv1106/README.md) | JetKVM, Luckfox PicoKVM | Tests pass in a virtual machine |
 | [`rv1126`](rv1126/README.md) | GL.iNet Comet PoE, with Rockchip's Linux 6.1 | Tests pass in a virtual machine |
 

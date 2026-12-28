@@ -94,7 +94,7 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 | [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, the firmware files, and [Linux and boot loader for each chip](soc/README.md) | Yes |
 | [`gluur/server`](https://github.com/gluur/server) | Server and page in the browser, for all devices | Yes |
 | [`gluur/alpine`](https://github.com/gluur/alpine) | System for the NanoKVM, based on Alpine Linux | Yes |
-| [`gluur/linux-sg2002`](https://github.com/gluur/linux-sg2002) | Linux 5.10 for the NanoKVM, which its images use today | Yes |
+| [`gluur/linux-sg200x`](https://github.com/gluur/linux-sg200x) | Linux 5.10 for the NanoKVM, for versions up to 0.1.0-rc.3 | Yes |
 | [`gluur/gluur.github.io`](https://github.com/gluur/gluur.github.io) | Documentation | Yes |
 
 To make an image yourself, see [Building an image](BUILDING.md). For a new device, see [Adding a platform](PLATFORMS.md).
