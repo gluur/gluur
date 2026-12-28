@@ -1,0 +1,30 @@
+u-boot: no fuse commands
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Drop the efuser, efusew and efusew_word commands, which can switch on secure
+boot for good, and no longer accept them over the USB download protocol.
+
+diff -ru a/u-boot-2021.10/cmd/Makefile b/u-boot-2021.10/cmd/Makefile
+--- a/u-boot-2021.10/cmd/Makefile
++++ b/u-boot-2021.10/cmd/Makefile
+@@ -208,7 +208,6 @@
+ # Foundries.IO SCP03
+ obj-$(CONFIG_CMD_SCP03) += scp03.o
+ 
+-obj-y += efuse.o
+ obj-$(CONFIG_CMD_CVISOUND) += cvisound.o
+ 
+ obj-$(CONFIG_ARM) += arm/
+diff -ru a/u-boot-2021.10/drivers/cvi_usb/utask/mars/usb_tty.c b/u-boot-2021.10/drivers/cvi_usb/utask/mars/usb_tty.c
+--- a/u-boot-2021.10/drivers/cvi_usb/utask/mars/usb_tty.c
++++ b/u-boot-2021.10/drivers/cvi_usb/utask/mars/usb_tty.c
+@@ -158,7 +158,7 @@
+ 
+ static struct sram_info sram_info;
+ 
+-static char *_allow_cmds[] = { "setenv", "saveenv", "efusew", "efuser" };
++static char *_allow_cmds[] = { "setenv", "saveenv" };
+ 
+ #if USB_RW_EFUSE // Mark_to_do
+ enum CVI_EFUSE_LOCK_WRITE_E {

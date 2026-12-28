@@ -1,0 +1,4 @@
+# file  sha256  url
+# The compiler that Sophgo's boot chain is made for: T-Head's GCC 10.2, in the build
+# of scpcom.
+riscv64-linux-musl-gcc-thead_20230307-10.2.0-x86_64.tar.gz 22c0a19968b5edba4153ed9269ed4e8b7a3dd821c0e4ae56ca77789693fb9a54 https://github.com/scpcom/riscv-gnu-toolchain/releases/download/riscv64-gcc-thead_20230307-10.2.0-x86_64/riscv64-linux-musl-gcc-thead_20230307-10.2.0-x86_64.tar.gz

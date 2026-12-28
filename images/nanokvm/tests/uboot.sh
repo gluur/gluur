@@ -5,7 +5,7 @@
 #     images/nanokvm/tests/uboot.py commands FIP.BIN > COMMANDS
 #     CROSS_COMPILE=riscv64-linux-gnu- images/nanokvm/tests/uboot.sh SOURCE COMMANDS OUT
 #
-# SOURCE is an unpacked copy of https://github.com/scpcom/u-boot, commit b9ac63687d64 (see sources.conf of boot-sg2002). It is changed.
+# SOURCE is an unpacked copy of https://github.com/scpcom/u-boot, commit b9ac63687d64 (see soc/sg200x/boot/sources.conf). It is changed.
 # HOST_INCLUDE and HOST_LIB name folders with the files of OpenSSL, if they are not in the usual place. The result is OUT/u-boot.bin.
 set -euo pipefail
 [ $# = 3 ] || { sed -n '2,/^set/s/^# \{0,1\}//p' "$0"; exit 2; }
