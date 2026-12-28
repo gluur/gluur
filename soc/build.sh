@@ -6,6 +6,7 @@
 #   CHIP    a directory here, such as sg200x
 #   STAGE   download tools linux config kernel, the stages of the chip, drivers
 #           package; "all" does them in this order
+#           boot: the boot loader, on its own. It needs nothing of the kernel
 # Environment:
 #   WORK       build directory, about 4 GB (default: out/CHIP)
 #   DOWNLOADS  directory of the downloaded files (default: WORK/downloads)
@@ -14,7 +15,7 @@
 #   HEAVY      command in front of the heavy steps, such as nice
 #
 # The result is in WORK/pkg. Runs on x86-64 Linux and installs nothing.
-[ $# -gt 1 ] || { sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 1 ] || { sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 chip=$1
 shift
 # shellcheck source=common/lib.sh
@@ -110,6 +111,13 @@ stage_package() {
 	mv "$W/SHA256SUMS" "$o/"
 	du -sh "$o" "$o/lib"
 }
+
+# The boot loader has another compiler and its own sources: see common/boot.sh.
+stage_boot() (
+	# shellcheck source=common/boot.sh
+	. "$common/boot.sh"
+	boot_all
+)
 
 # shellcheck disable=SC2086
 [ "$1" != all ] || set -- download tools linux config kernel $CHIP_STAGES drivers package
