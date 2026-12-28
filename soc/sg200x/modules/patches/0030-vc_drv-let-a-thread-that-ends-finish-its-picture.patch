@@ -1,0 +1,116 @@
+From dbc0675df5dec8689e87463b327f5c8d0b6a3bd9 Mon Sep 17 00:00:00 2001
+From: Wijnand Modderman-Lenstra <3327+tehmaze@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 17:20:11 +0100
+Subject: [PATCH] vc_drv: let a thread that ends finish its picture
+
+kthread_stop() now also interrupts the waits of the thread. The one for the
+picture failed at once and was done again for ever, at a real-time priority, so
+that nothing else ran.
+---
+ .../cvi_jpg_interface/src/cvi_jpg_enc_internal.c    |  4 ++++
+ interdrv/cvi_vc_drv/module/include/module_common.h  | 13 +++++++++++++
+ interdrv/cvi_vc_drv/module/src/cvi_vdec.c           |  1 +
+ interdrv/cvi_vc_drv/module/src/cvi_venc.c           |  3 +++
+ .../cvi_vc_drv/vcodec/sample/main_enc_cvitest.c     |  3 +++
+ 5 files changed, 24 insertions(+)
+
+diff --git a/interdrv/cvi_vc_drv/jpeg/cvi_jpg_interface/src/cvi_jpg_enc_internal.c b/interdrv/cvi_vc_drv/jpeg/cvi_jpg_interface/src/cvi_jpg_enc_internal.c
+index e8334b8..4f76817 100644
+--- a/interdrv/cvi_vc_drv/jpeg/cvi_jpg_interface/src/cvi_jpg_enc_internal.c
++++ b/interdrv/cvi_vc_drv/jpeg/cvi_jpg_interface/src/cvi_jpg_enc_internal.c
+@@ -1645,6 +1645,10 @@ static int pfnJpgWaitEncodeDone(void *param)
+ 	JpgInst *pJpgInst = (JpgInst *)param;
+ 	JpgEncInfo *pEncInfo = &pJpgInst->JpgInfo.encInfo;
+ 
++#ifdef PF_NO_NOTIFY_SIGNAL
++	/* A stop does not interrupt the wait for a picture. */
++	no_notify_signal_save();
++#endif
+ 	while (!kthread_should_stop()) {
+ 		// wait for enc cmd trigger
+ 		wait_for_completion(&pEncInfo->semSendEncCmd);
+diff --git a/interdrv/cvi_vc_drv/module/include/module_common.h b/interdrv/cvi_vc_drv/module/include/module_common.h
+index 6cebd5c..bd9dce2 100644
+--- a/interdrv/cvi_vc_drv/module/include/module_common.h
++++ b/interdrv/cvi_vc_drv/module/include/module_common.h
+@@ -8,10 +8,23 @@
+ #ifndef __MODULE_COMMON_H__
+ #define __MODULE_COMMON_H__
+ 
++#include <linux/sched/signal.h>
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif /* __cplusplus */
+ 
++/*
++ * For a thread that kthread_stop() ends. In newer versions of Linux the stop is also a
++ * signal for the thread: each wait that can be interrupted then fails at once,
++ * also the one for the picture that is being encoded.
++ */
++#ifdef PF_NO_NOTIFY_SIGNAL
++#define THREAD_FINISHES_ITS_WAITS() no_notify_signal_save()
++#else
++#define THREAD_FINISHES_ITS_WAITS() do { } while (0)
++#endif
++
+ #define MUTEX_INIT(MUTEX_HANDLE, ATTR) mutex_init(MUTEX_HANDLE)
+ #define MUTEX_DESTROY(MUTEX_HANDLE) mutex_destroy(MUTEX_HANDLE)
+ #define MUTEX_LOCK(MUTEX_HANDLE) mutex_lock_interruptible(MUTEX_HANDLE)
+diff --git a/interdrv/cvi_vc_drv/module/src/cvi_vdec.c b/interdrv/cvi_vc_drv/module/src/cvi_vdec.c
+index cbab6b1..5a3b206 100644
+--- a/interdrv/cvi_vc_drv/module/src/cvi_vdec.c
++++ b/interdrv/cvi_vc_drv/module/src/cvi_vdec.c
+@@ -731,6 +731,7 @@ static int vdec_event_handler(CVI_VOID *data)
+ 	if (pChnHandle == NULL)
+ 		return CVI_ERR_VDEC_NULL_PTR;
+ 
++	THREAD_FINISHES_ITS_WAITS();
+ 	VdecChn = pChnHandle->VdChn;
+ 	CVI_VDEC_INFO("thread %d enter\n", VdecChn);
+ 	pVbCtx = pChnHandle->pVbCtx;
+diff --git a/interdrv/cvi_vc_drv/module/src/cvi_venc.c b/interdrv/cvi_vc_drv/module/src/cvi_venc.c
+index c7a8254..8572775 100644
+--- a/interdrv/cvi_vc_drv/module/src/cvi_venc.c
++++ b/interdrv/cvi_vc_drv/module/src/cvi_venc.c
+@@ -388,6 +388,7 @@ static int venc_event_handler(CVI_VOID *data)
+ 	CVI_S32 s32Ret = CVI_SUCCESS;
+ 	struct cvi_venc_vb_ctx *pVbCtx;
+ 
++	THREAD_FINISHES_ITS_WAITS();
+ 	memset(&stVFrame, 0, sizeof(VIDEO_FRAME_INFO_S));
+ 
+ 	pChnVars = pChnHandle->pChnVars;
+@@ -631,6 +632,7 @@ static int h26x_event_handler(CVI_VOID *data)
+ 	CVI_S32 s32Ret = CVI_SUCCESS;
+ 	struct cvi_venc_vb_ctx *pVbCtx;
+ 
++	THREAD_FINISHES_ITS_WAITS();
+ 	memset(&stVFrame, 0, sizeof(VIDEO_FRAME_INFO_S));
+ 
+ 	pChnVars = pChnHandle->pChnVars;
+@@ -790,6 +792,7 @@ static int venc_sbm_send_frame_thread(CVI_VOID *data)
+ 	venc_chn_context *pChnHandle = NULL;
+ 	venc_sbm_context *pSbmHandle = NULL;
+ 
++	THREAD_FINISHES_ITS_WAITS();
+ 	cvi_VENC_SBM_IrqEnable();
+ 
+ 	UNUSED(data);
+diff --git a/interdrv/cvi_vc_drv/vcodec/sample/main_enc_cvitest.c b/interdrv/cvi_vc_drv/vcodec/sample/main_enc_cvitest.c
+index 257747a..b21e878 100644
+--- a/interdrv/cvi_vc_drv/vcodec/sample/main_enc_cvitest.c
++++ b/interdrv/cvi_vc_drv/vcodec/sample/main_enc_cvitest.c
+@@ -2501,6 +2501,9 @@ static int cviGetEncodedInfo(stTestEncoder *pTestEnc, int s32MilliSec)
+ 				"VPU_WaitInterrupt ret -1, retry timeoutCount[%d]\n",
+ 				timeoutCount);
+ 
++			/* A wait without an end failed: never in a tight loop. */
++			pr_warn_ratelimited("cvi venc: the wait for a picture failed, again\n");
++			usleep_range(1000, 2000);
+ 			int_reason = 0;
+ 			timeoutCount++;
+ 		}
+-- 
+2.54.0 (Apple Git-157)
+
