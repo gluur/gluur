@@ -28,9 +28,9 @@ A warning stops the build. That holds for Linux, our own code, and drivers that 
 
 | Place | Contents |
 |---|---|
-| `../kernel/version.lock` | Version and checksum of Linux, for all chips |
-| `../kernel/patches/backport` | Patches that a newer Linux has. They go away with an update |
-| `../kernel/patches/pending` | Patches that can go to Linux and are useful for everyone |
+| `common/linux/version.lock` | Version and checksum of Linux, for all chips |
+| `common/linux/patches/backport` | Patches that a newer Linux has. They go away with an update |
+| `common/linux/patches/pending` | Patches that can go to Linux and are useful for everyone |
 | `LICENSE.GPL-2.0` | The licence of the files here that say GPL-2.0 |
 | `common/` | What all chips share: functions (`lib.sh`), compiler and tools (`tools.lock`), QEMU (`qemu.lock`), tests |
 | `CHIP/` | What only this chip has |

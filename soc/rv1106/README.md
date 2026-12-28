@@ -13,7 +13,7 @@ Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for th
 | Clocks, network, camera interface, encoder, scaler, sound, encryption, NPU, temperature, clock and the device tree of the chip | [NanoKVM-OS, pull request 1552](sources.conf): 41 patches. Four of them are for Linux 7.4; `kernel/adapted` has them for 7.3, with the same changes | GPL-2.0 |
 | Configuration | The one of NanoKVM-OS, with what our boards need (`kernel/config`) | GPL-2.0 |
 | Two corrections: a division in the encoder driver, and room for the six clocks of the camera interface | Ours, `kernel/patches` | GPL-2.0 |
-| Sound from HDMI still works after the source was silent | Linux 7.4, `../../kernel/patches/backport/0002` | GPL-2.0 |
+| Sound from HDMI still works after the source was silent | Linux 7.4, `../common/linux/patches/backport/0002` | GPL-2.0 |
 | Device trees of the JetKVM and the PicoKVM | Ours. Each file names its sources | GPL-2.0 or MIT |
 | Commands that start the display | Ours, `firmware/make-st7789v.py` | BSD-3-Clause |
 

@@ -49,8 +49,8 @@ stage_linux() {
 	else
 		fresh linux
 		tar xf "$DL/linux-$VERSION.tar.xz" -C "$W/linux" --strip-components=1
-		apply "$W/linux" "$top/kernel/patches/backport"
-		apply "$W/linux" "$top/kernel/patches/pending"
+		apply "$W/linux" "$common/linux/patches/backport"
+		apply "$W/linux" "$common/linux/patches/pending"
 	fi
 	! declare -F chip_linux >/dev/null || chip_linux
 	apply "$W/linux" "$here/kernel/patches"

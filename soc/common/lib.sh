@@ -16,7 +16,7 @@ DL=${DOWNLOADS:-$W/downloads}
 mkdir -p "$DL"; DL=$(cd "$DL" && pwd)
 J=${JOBS:-$(nproc)}
 heavy=${HEAVY:-}
-read -r VERSION LINUX_SUM LINUX_URL < <(grep -v '^#' "$top/kernel/version.lock")
+read -r VERSION LINUX_SUM LINUX_URL < <(grep -v '^#' "$common/linux/version.lock")
 
 # No path of this machine, no name of it and no clock in the results.
 export KBUILD_BUILD_USER=gluur KBUILD_BUILD_HOST=build KBUILD_BUILD_VERSION=1
