@@ -39,7 +39,7 @@ After a crash or a hang, the last messages of the kernel are in `/sys/fs/pstore`
 - `dmesg-ramoops-0`: all messages before a crash of the kernel, up to 128 KB. That does not depend on `loglevel`.
 - `console-ramoops-0`: what went to the console, up to 256 KB. This is all there is after a hang. With `loglevel=0`, as U-Boot on the cards sets it, it is almost empty.
 
-They are in half a megabyte from `0x8ff00000`, which Linux does not use for anything else. Mount it with `mount -t pstore pstore /sys/fs/pstore`.
+They are in half a megabyte from `0x8ff00000`, which Linux does not use for anything else. A restart can damage a few kilobytes in it; the rest stays readable. Mount it with `mount -t pstore pstore /sys/fs/pstore`.
 
 ## Kernel file
 

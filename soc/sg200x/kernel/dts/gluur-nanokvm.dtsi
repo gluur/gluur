@@ -46,8 +46,8 @@
 
 		/*
 		 * The last messages before a crash or a hang, for the next start.
-		 * Not in the memory above. Something in the boot chain writes to
-		 * the last addresses, so this stays well below them.
+		 * Not in the memory above. A restart can lose 2 KB at 0x1c800 of
+		 * each 128 KB, so no part may begin there: its header would go.
 		 */
 		ramoops@8ff00000 {
 			compatible = "ramoops";

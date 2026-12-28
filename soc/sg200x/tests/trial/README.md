@@ -25,8 +25,13 @@ All messages stay near the end of memory, from address `0x8ff00000`:
 | `0x8ff80000`, 4 KB | The newest messages from the first lines of the kernel until the serial port starts, also before pstore runs |
 
 Linux has 254 of the 256 MB. The last two are for the second processor core, and we start
-nothing on it. Something in the boot chain changes the last addresses, seen at
-`0x8fffff00` on a NanoKVM PCIe, so the log stays below `0x8ff81000`. `trial mark` and
+nothing on it. Something else may use the end of them, so the
+log stays below `0x8ff81000`.
+
+Memory mostly keeps its content over a restart. On a NanoKVM PCIe, one of several restarts lost
+2 KB at `0x1c800` of each 128 KB, and another one a word at `0x8fffff00`. So the headers of the
+log are at the start of each 128 KB. The error correction of pstore is off: it repairs a few bytes
+in a block, not a hole of 2 KB. `trial mark` and
 `trial check` find out if the memory keeps its content when the chip restarts.
 
 `pkg/trial` is a small program for the card. It runs on Linux 5.10 too, as root:
@@ -52,4 +57,5 @@ With Linux 7.3, the log of the start before is also in `/sys/fs/pstore`.
 5. If the card comes back with Linux 5.10: `trial log`, before the next trial start.
 
 In steps 2 and 3, nothing else may feed the watchdog. In our images with Linux 5.10,
-`gluur-card guard` does so every 5 seconds: `pkill -STOP -f 'gluur-card guard'` first.
+`gluur-card guard` does so every 5 seconds: `pkill -STOP -f '[g]luur-card guard'` first. Without
+the brackets, it also stops a shell that has these words in its own command, as over SSH.
