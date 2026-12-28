@@ -17,7 +17,7 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 | `spl.bin` | First stage of U-Boot (`spl/u-boot-spl.bin`), at most 160 KiB |
 | `u-boot.itb` | U-Boot with its device tree. It has to start `zimage`, `board.dtb` and `initrd.gz` from the first partition |
 | `zimage`, `board.dtb` | Kernel and device tree of the PicoKVM |
-| `gluur,st7789v.bin` | Commands that start the display, made by `firmware/make-st7789v.py` in `gluur/linux-rv1106` |
+| `gluur,st7789v.bin` | Commands that start the display, made by `soc/rv1106/firmware/make-st7789v.py` |
 | `modules/RELEASE/` | Modules of that kernel |
 | `busybox` | BusyBox for ARM, linked statically |
 | `server/gluur` | The Gluur server for ARM, linked statically |
@@ -26,8 +26,8 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`.
 
 [`inputs.sh`](inputs.sh) collects them from the build folder of the boot loader and the kernel.
 
-The boot loader is in [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106), the kernel in [`gluur/linux-rv1106`](https://github.com/gluur/linux-rv1106) and the server in `gluur/server`, which is
-not public yet. The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
+The boot loader is in [`gluur/boot-rv1106`](https://github.com/gluur/boot-rv1106), the kernel in [`soc/rv1106`](../../soc/rv1106/README.md) and the server in
+[`gluur/server`](https://github.com/gluur/server). The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`](../../firmware/README.md).
 
 ## Layout
 
