@@ -103,7 +103,10 @@ def list_cases(module, folder):
             if other in {i.name for i in module.IMAGE.inputs}:
                 yield other + " is not in the list", lambda d, other=other: put(d, other, b"another version")
         elif file.endswith("/"):
-            yield "%s is not version %s" % (file, part["version"]), lambda d, file=file: put(d, file + os.listdir(d + "/" + file)[0] + "/one-more", b"x")
+            def one_more(d, file=file):
+                inside = [n + "/" for n in os.listdir(d + "/" + file) if os.path.isdir(d + "/" + file + n)]
+                put(d, file + (inside or [""])[0] + "one-more", b"x")
+            yield "%s is not version %s" % (file, part["version"]), one_more
         elif not any(i.name == file and i.stand_in for i in module.IMAGE.inputs):
             def longer(d, file=file):
                 one = next(f for f in os.listdir(os.path.join(d, os.path.dirname(file)) or d) if define.re.fullmatch(os.path.basename(file).replace(".", r"\.").replace("*", ".*"), f))
