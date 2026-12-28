@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # First stage (SPL) and U-Boot for the RV1106. See README.md.
 BOOT_CROSS=arm-linux-gnueabihf-
-FUSE_NAMES='otp_write|efuse_(write|prog)'
+FUSE_NAMES='secure_otp|otp_write|burn_key|efuse_(write|prog)'
 
 # The name of the compiler without its version stands in U-Boot.
 boot_tools() { ln -s "${BOOT_CROSS}gcc-14" "$tools/usr/bin/${BOOT_CROSS}gcc"; }

@@ -27,6 +27,9 @@ better choice later.
 
 What we change:
 
+- No code that writes fuses. The first stage of Luckfox has a driver that can write them. This build only
+  read with it whether secure boot is on, and we leave it out. On a chip with secure boot, this boot loader is of no use anyway: it has no signature.
+  Signatures and rollback protection of the first stage must stay off, because they write fuses
 - No OP-TEE: Linux runs in the secure state, as the kernel patches expect
 - No A/B systems, and a normal partition table
 - A fixed start command, which loads `zimage`, `board.dtb` and `initrd.gz` from the first partition of the card. `uenv.txt` there can change settings
