@@ -17,7 +17,7 @@ typedef unsigned int u32;
 
 #define LOG	0x8ff00000UL	/* pstore: 2 records of 128 KB, then the console */
 #define LOG_SIZE 0x100000UL
-#define PAGE_AT	0xff000		/* the page of the first messages */
+#define PAGE_AT	0x80000		/* the page of the first messages */
 
 static volatile unsigned char *map(unsigned long at, unsigned long size)
 {
@@ -81,7 +81,7 @@ int main(int argc, char **argv)
 {
 	const char *what = argc > 1 ? argv[1] : "";
 	volatile unsigned char *p;
-	u32 i, bad = 0;
+	u32 i, bad = 0, from = 0, before = 0, areas = 0;
 
 	if (!strcmp(what, "watchdog")) {
 		volatile u32 *top = (volatile u32 *)map(0x03000000, 0x4000);
@@ -114,8 +114,23 @@ int main(int argc, char **argv)
 	}
 	if (!strcmp(what, "check")) {
 		for (i = 0; i < LOG_SIZE; i += 4)
-			bad += word(p + i) != i * 2654435761u;
-		printf("%u of %lu words are wrong\n", bad, LOG_SIZE / 4);
+			if (word(p + i) != i * 2654435761u) {
+				bad++;
+				/* Areas that are less than 256 bytes apart count as one. */
+				if (before && i - before >= 256) {
+					if (areas++ < 40)
+						printf("0x%lx to 0x%lx\n", LOG + from, LOG + before - 1);
+					before = 0;
+				}
+				if (!before)
+					from = i;
+				before = i + 4;
+			}
+		if (before) {
+			areas++;
+			printf("0x%lx to 0x%lx\n", LOG + from, LOG + before - 1);
+		}
+		printf("%u of %lu words are wrong, in %u areas\n", bad, LOG_SIZE / 4, areas);
 		return bad != 0;
 	}
 	if (!strcmp(what, "log")) {

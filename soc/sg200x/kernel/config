@@ -73,6 +73,12 @@ CONFIG_WATCHDOG_OPEN_TIMEOUT=180
 CONFIG_HWMON=y
 CONFIG_THERMAL_OF=y
 CONFIG_SG200X_THERMAL=y
+# The last messages stay in memory over a restart, in /sys/fs/pstore. Not
+# compressed, so that Linux 5.10 can read them too.
+CONFIG_PSTORE=y
+# CONFIG_PSTORE_COMPRESS is not set
+CONFIG_PSTORE_CONSOLE=y
+CONFIG_PSTORE_RAM=y
 # Memory for the media drivers. The server reads pictures through /dev/mem.
 CONFIG_SG200X_VMEM=y
 CONFIG_DEVMEM=y

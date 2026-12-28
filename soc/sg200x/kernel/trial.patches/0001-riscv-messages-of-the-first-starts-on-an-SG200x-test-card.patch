@@ -1,6 +1,6 @@
 Subject: [PATCH] riscv: messages of the first starts on an SG200x test card
 
-The newest messages stay in the last page of memory, from the first lines of
+The newest messages stay in a page above those of pstore, from the first lines of
 the kernel on. Never for a release.
 
 SPDX-License-Identifier: GPL-2.0
@@ -26,7 +26,7 @@ Copyright (c) 2026, The Gluur authors
 +#ifndef _ASM_GLUUR_TRIAL_H
 +#define _ASM_GLUUR_TRIAL_H
 +
-+#define GLUUR_TRIAL_PAGE	0x8ffff000
++#define GLUUR_TRIAL_PAGE	0x8ff80000
 +#define GLUUR_TRIAL_MAGIC	0x4c525447 /* "GTRL" */
 +
 +#ifndef __ASSEMBLY__
@@ -47,7 +47,7 @@ Copyright (c) 2026, The Gluur authors
 +config GLUUR_TRIAL
 +	bool "First starts on an SG200x test card"
 +	help
-+	  The messages also go to the last page of the memory of the SG200x.
++	  The messages also go to a page at the end of the memory of the SG200x.
 +	  Only for tests on a card without a serial line. If unsure, say N.
 +
  config RISCV_BOOT_SPINWAIT
@@ -60,7 +60,7 @@ Copyright (c) 2026, The Gluur authors
 +/*
 + * Only for first starts on a test card, see soc/sg200x/tests/trial/README.md.
 + *
-+ * Keeps the newest 4 KB of messages in the last page of memory, from the first
++ * Keeps the newest 4 KB of messages in a page above those of pstore, from the first
 + * lines of the kernel on. pstore starts later, so a hang before that would leave
 + * no trace.
 + *

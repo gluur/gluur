@@ -32,6 +32,15 @@ The first instructions of the kernel start the watchdog of the chip with its lon
 
 The limit can be changed with `watchdog.open_timeout=SECONDS` on the command line of the kernel; 0 means no limit. The watchdog also stays on while the board restarts, but not after a halt.
 
+## Messages of the start before
+
+After a crash or a hang, the last messages of the kernel are in `/sys/fs/pstore` at the next start, if the power stayed on:
+
+- `dmesg-ramoops-0`: all messages before a crash of the kernel, up to 128 KB. That does not depend on `loglevel`.
+- `console-ramoops-0`: what went to the console, up to 256 KB. This is all there is after a hang. With `loglevel=0`, as U-Boot on the cards sets it, it is almost empty.
+
+They are in half a megabyte from `0x8ff00000`, which Linux does not use for anything else. Mount it with `mount -t pstore pstore /sys/fs/pstore`.
+
 ## Kernel file
 
 U-Boot on the cards starts `boot.sd`, a FIT image with the kernel, one device tree and a small ramdisk. The test `bootsd` checks what U-Boot needs:
@@ -63,6 +72,7 @@ Firmware for Wi-Fi chips is not in it. That is in `firmware/sg2002`.
 | `abi` | Numbers and sizes of the driver calls are those that `gluur/server` uses |
 | `bootsd` | U-Boot can start `boot.sd` |
 | `firmware` | The encoder firmware is the one in the images |
+| `trial` | A kernel that crashes restarts, and the next one finds its messages |
 | `package` | The files for an image are there, and the checksums fit |
 | `isa` | No instruction that the C906 core does not have |
 | `watchdog` | It is started first, and fed only until the limit if no program opens it |

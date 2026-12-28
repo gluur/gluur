@@ -44,6 +44,19 @@
 			no-map;
 		};
 
+		/*
+		 * The last messages before a crash or a hang, for the next start.
+		 * Not in the memory above. Something in the boot chain writes to
+		 * the last addresses, so this stays well below them.
+		 */
+		ramoops@8ff00000 {
+			compatible = "ramoops";
+			reg = <0x8ff00000 0x80000>;
+			record-size = <0x20000>;
+			console-size = <0x40000>;
+			no-map;
+		};
+
 		/* Pictures and encoded video, 75 MB as with 5.10. */
 		video_memory: video {
 			size = <0x4b00000>;

@@ -28,15 +28,17 @@ static int has(const char *path, const char *text)
 
 int main(void)
 {
-	volatile u32 *page;
-	int mem, fd;
+	int fd;
 
 	begin();
 	mount("pstore", "/sys/fs/pstore", "pstore", 0, NULL);
-	mem = open("/dev/mem", O_RDWR | O_SYNC, 0);
 	if (access("/sys/fs/pstore/console-ramoops-0", 0)) {
-		page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, mem, 0x8ffff000);
+#ifdef TRIAL
+		int mem = open("/dev/mem", O_RDWR | O_SYNC, 0);
+		volatile u32 *page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, mem, 0x8ff80000);
+
 		line("page of the first messages", page[1], page[0] == 0x4c525447 && page[1] > 4096);
+#endif
 		say("%s, %d failed\n", MARK, bad);
 		fd = open("/proc/sysrq-trigger", O_WRONLY, 0);
 		write(fd, "c", 1);
