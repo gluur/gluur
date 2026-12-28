@@ -124,9 +124,11 @@ def main():
         is_state("after a restart", system="1.1.0", new=False)
         ok("a whole update over the web page: its server starts, and it stays without a login")
 
-        # Another program has the port of the page.
-        table = card.files["/etc/inittab"][1]
-        install(update("1.2.0", {"/etc/inittab": table + b"\n::respawn:/bin/busybox nc -l -p 443\n"}))
+        # Another program has the port of the page, from before the server starts.
+        path = "/usr/lib/gluur/server-prepare"
+        before, rest = card.files[path][1].split(b"\n", 1)
+        taken = b"\n(while :; do nc -l -p 443; done) < /dev/null > /dev/null 2>&1 &\nsleep 1\n"
+        install(update("1.2.0", {path: before + taken + rest}))
         device.starts("no page", "a", "trial", page="ssh", version="1.2.0")
         written("1.2.0", "a")
         took = device.starts("no page, back", "b", "kept", LIMIT + 200, version="1.1.0")
