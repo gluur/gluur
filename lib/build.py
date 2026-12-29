@@ -63,8 +63,10 @@ def version(test=False, unlocked=False):
 
 
 def date():
-    """Of the commit, in seconds since 1970. Every build of a version has the same."""
-    return int(subprocess.run(["git", "-C", define.TOP, "log", "-1", "--format=%ct"], check=True, capture_output=True, text=True).stdout)
+    """Of the last commit that can change an image, in seconds since 1970: texts and tests do not count, so they do not change the files."""
+    paths = [".", ":(exclude)*.md", ":(exclude,glob)**/tests/**"]
+    said = subprocess.run(["git", "-C", define.TOP, "log", "-1", "--format=%ct", "--", *paths], check=True, capture_output=True, text=True).stdout
+    return int(said or 0)
 
 
 class Build:

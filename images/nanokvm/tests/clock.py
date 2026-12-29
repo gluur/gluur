@@ -328,10 +328,10 @@ def main():
         until("the plug, without a network", state="waiting")
         time.sleep(every + 10)
         goes_on("the plug again, and no server since")
-        d.run("dd if=/dev/zero of=/var/lib/gluur/full bs=1M 2> /dev/null; touch -d @1000000000 /var/lib/gluur/misc/shutdowntime")
+        d.run("cd /var/lib/gluur; fallocate -l $(df -k . | awk 'END {print $4 - 1000}')k full; dd if=/dev/zero of=full2 bs=64k 2> /dev/null; dd if=/dev/zero of=full3 bs=1k 2> /dev/null; if echo x 2> /dev/null > full4; then exit 1; fi; sync; touch -d @1000000000 /var/lib/gluur/misc/shutdowntime")
         time.sleep(every + 10)
         goes_on("nothing fits on the partition any more")
-        d.run("rm /var/lib/gluur/full")
+        d.run("rm /var/lib/gluur/full*")
         ok("the plug is pulled, and no time server answers: the clock starts at most %d s before the end, also when the partition is full" % (every + 20))
 
         built = int(d.run("cat /usr/share/gluur/date"))
