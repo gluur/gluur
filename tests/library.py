@@ -216,6 +216,19 @@ class Inside(unittest.TestCase):
         self.assertNotIn(b"date: ", a.system_manifest)
         self.assertIn(b"date: ", a.manifest)
 
+    def test_version_of_the_boot_loader(self):
+        def listed(version):
+            part = {"repository": "https://example.org/x", "file": "boot.bin", "sha256": hashlib.sha256(b"BOOT" + bytes(50)).hexdigest(), "version": version}
+            return {"loader": part, "server": dict(part, file="server/gluur", sha256=hashlib.sha256(ELF).hexdigest(), version="v1"),
+                    "extra": dict(part, file="modules/6.1/extra.txt", sha256=hashlib.sha256(b"x").hexdigest(), version="v1")}
+        with unittest.mock.patch.object(build.parts, "load", return_value=listed("v1")):
+            a = self.build()
+        with unittest.mock.patch.object(build.parts, "load", return_value=listed("v2")):
+            b = self.build()
+        self.assertIn(b"  loader: v2", b.manifest)
+        self.assertEqual(a.system_manifest, b.system_manifest)
+        self.assertIn(b"  server: v1", a.system_manifest)
+
     def test_kernel(self):
         a = self.build(release="6.1")
         b = self.build(release="6.2")
