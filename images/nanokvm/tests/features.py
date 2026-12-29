@@ -147,6 +147,14 @@ def shown_name(card):
     need("NAME=/run/gluur-name" in card.file("/usr/lib/gluur/mdns").decode(), "nobody writes the name")
 
 
+@check("own-name")
+def own_name(card):
+    need("--hostname-file /run/gluur-hostname-default" in card.file("/usr/lib/gluur/server-run").decode(), "the server does not offer it")
+    need(b"DEFAULT=/run/gluur-hostname-default" in card.file("/usr/lib/gluur/identity"), "nobody writes the name that the device has by itself")
+    need("identity name" in card.file("/usr/lib/gluur/system-apply").decode(), "the system does not take another name")
+    need(b"/api/hostname" in card.file("/usr/bin/gluur"), "the server has no such setting")
+
+
 @check("ssh-off", live=True)
 def ssh_off(card, seen):
     card.has("/usr/sbin/sshd", "/usr/lib/gluur/ssh")

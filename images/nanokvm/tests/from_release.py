@@ -16,9 +16,11 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "lib")]
 import common  # noqa: E402
+import fat16  # noqa: E402
 import ssh  # noqa: E402
 from trial import fail  # noqa: E402
 
+NAME = "den-pc"  # from gluur.toml on the card of the old version
 PORT_80 = "(printf 'GET / HTTP/1.1\\r\\nHost: gluur.local\\r\\n\\r\\n'; sleep 2) | nc -w 5 127.0.0.1 80 | head -n 1; true"
 
 
@@ -42,6 +44,9 @@ def main():
     kit.pack(new, after, "nanokvm-cube", "new.update")
     os.remove(new.disk)
     card = kit.card(old, "old", before, old_program)
+    size = common.MARK - common.SETTINGS
+    files = {**fat16.read(card.bytes(common.SETTINGS, size)), "gluur.toml": b"[device]\nhostname = \"%s\"\n" % NAME.encode()}
+    card.place(common.SETTINGS, fat16.make(size // 512, "GLUUR", list(files.items()))[0])
     o = ssh.Owner(program, card.disk, work)
 
     def stays(what, name):
@@ -57,10 +62,10 @@ def main():
         o.password = ssh.FIRST
         o.log_in(what)
         o.is_ssh(what, on=True, root=True, works=True)
-        said = o.ssh(what, ssh.FIRST, "cat /data/file; " + PORT_80).splitlines()
-        if said[0] != "kept":
-            fail("%s: /data: %s" % (what, said))
-        return said[1:]
+        said = o.ssh(what, ssh.FIRST, "cat /data/file; hostname; " + PORT_80).splitlines()
+        if said[:2] != ["kept", NAME]:
+            fail("%s: /data and the name: %s" % (what, said))
+        return said[2:]
 
     def update(what):
         kit.peep(o, "update", "new.update")
@@ -72,6 +77,11 @@ def main():
         got = o.get("/api/update")
         if got["system"] != after:
             fail("%s: %s" % (what, got))
+        end = time.time() + 60
+        while not (got := o.get("/api/hostname")).get("settled") and time.time() < end:
+            time.sleep(2)
+        if (got["name"], got["used"], got["settled"]) != (NAME, NAME + ".local", True):
+            fail("%s: the name in the page: %s" % (what, got))
 
     try:
         o.starts(before)
@@ -84,7 +94,7 @@ def main():
         o.must("SSH", True, root=True)
         o.ssh("a file", ssh.FIRST, "echo kept > /data/file; sync")
         update("the update")
-        ok("%s takes %s over the page; it stays without a login, with the same user, password, SSH and files, and port 80 leads to the page" % (before, after))
+        ok("%s takes %s over the page; it stays without a login, with the same user, password, name, SSH and files, and port 80 leads to the page" % (before, after))
 
         o.power()
         o.starts("after the plug", "b", "kept", after)

@@ -18,6 +18,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The first visitor chooses name and password of the administrator; nobody after that can
 - The name `gluur.local` in the local network
 - The display shows the name that is announced now, such as `gluur-2.local`
+- The name of the device can be chosen in the web page, and counts at once
 - SSH is off in a new device
 - SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The volume `GLUUR` for settings, which nobody has to use
@@ -337,6 +338,8 @@ The server shows the web page, defines the USB device and manages the network; t
   the warning in `/etc/conf.d/gluur`.
 - The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. Without one there is no keyboard,
   mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
+- The name of the device is `gluur.local`, or the one from the web page or from `gluur.toml`. A new name counts at once. The router gets it when the device connects
+  the next time, at the latest after a restart.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
   and shows the next page. The display was seen working on a NanoKVM PCIe and a NanoKVM Cube. On the board version that the system calls
@@ -370,6 +373,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW WORK     # tools/install-over-ssh.sh
     images/nanokvm/tests/from_release.py UBOOT KERNEL IMAGE PROGRAMS OLD OLDPROGRAM WORK   # the update from an older version, and back
     images/nanokvm/tests/clock.py UBOOT KERNEL IMAGE KEY WORK   # time servers, from the page and the card, with an answer and without
+    images/nanokvm/tests/hostname.py UBOOT KERNEL IMAGE KEY WORK   # the name of the device, from the page and the card, also when another device has it
     images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
