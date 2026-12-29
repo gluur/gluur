@@ -8,6 +8,7 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 >
 > - **NanoKVM PCIe:** the page is back 32 to 37 seconds after a restart. The clock, the login on UART1, the keyboard, and the virtual drive and CD work.
 > - **NanoKVM Cube:** the page is back after 32 to 33 seconds. The picture has 1920x1080 with 60 pictures a second, or 30 for each of three viewers at once.
+>   In a run of two hours with a picture taken every minute, all 120 were good.
 
     ./build-image.sh INPUTS nanokvm
 
@@ -315,8 +316,8 @@ The server shows the web page, defines the USB device and manages the network; t
   mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
-  and shows the next page. That works on a NanoKVM PCIe. On older
-  Cubes, where the display is on another bus, it stays dark.
+  and shows the next page. The display was seen working on a NanoKVM PCIe and a NanoKVM Cube. On the board version that the system calls
+  `alpha`, see `/etc/kvm/hw`, it is on I²C bus 1, where the server does not look, so it stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 
 ## If it does not come up
