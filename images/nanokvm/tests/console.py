@@ -87,10 +87,12 @@ class Port:
 
     def refuses(self, what, user, password):
         self.tries(what, user, password)
-        said = self.sees(what, "Login incorrect|# ")
+        # After the third time login ends, and the next getty throws away what the port did not send yet: that can be "Login incorrect".
+        said = self.sees(what, "Login incorrect|login: |# ")
         if said == "# ":
             fail("%s: %s is in" % (what, user))
-        self.sees(what, "login: ")
+        if said != "login: ":
+            self.sees(what, "login: ")
 
     def run(self, command):
         # The end is put together there, so that the typed line does not have it.
