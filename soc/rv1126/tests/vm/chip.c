@@ -14,6 +14,12 @@ typedef unsigned int u32;
 
 /* What the hardware says about itself. */
 static const struct { u32 at, value; } start[] = {
+	{ 0x20940224, 32 },				/* encryption: sizes, */
+	{ 0x20940244, 208 },
+	{ 0x20940680, 7 << 16 | 1 << 8 | 1 << 3 },	/* AES in GCM and CTR, */
+	{ 0x2094068c, 1 << 2 | 1 << 0 },		/* SHA-1 and SHA-256, */
+	{ 0x20940690, 1 << 1 | 1 << 0 },		/* HMAC with both, */
+	{ 0x209406f0, 1 << 28 },			/* version */
 	{ 0x20950014, 1 << 4 },				/* random numbers: ready */
 	{ 0x20b80000, 0x0102 << 16 },			/* DMA: version, */
 	{ 0x20b80030, 63 | 7 << 6 | 0x1ff << 12 | 63 << 21 },	/* channels, */
@@ -35,6 +41,7 @@ static const struct { u32 at, value; } start[] = {
 
 /* Bits that the hardware takes away when it is done. */
 static const struct { u32 at, bits; } done[] = {
+	{ 0x20940004, 0xffff0007 },			/* encryption */
 	{ 0x21470000, 7 },				/* eMMC */
 	{ 0x21480010, 1 << 1 },				/* EHCI */
 	{ 0x214c0008, 1 },				/* OHCI */

@@ -75,6 +75,8 @@ CONFIG_UDF_FS=m
 # The processor has instructions for AES and SHA.
 CONFIG_CRYPTO_AES_ARM64_CE_BLK=y
 CONFIG_CRYPTO_GHASH_ARM64_CE=y
+# The engine for encryption. Only drivers can use it.
+CONFIG_CRYPTO_DEV_ROCKCHIP_CE=m
 # Not in this device.
 # CONFIG_WLAN is not set
 # CONFIG_BT is not set

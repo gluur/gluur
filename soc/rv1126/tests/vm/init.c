@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
  * The first and only program of the virtual machine: looks at what the drivers
- * of the chip made, takes a picture from the HDMI input and has one encoded.
+ * of the chip made, takes a picture from the HDMI input, has one encoded, and
+ * lets the engine encrypt.
  * parts/ plays the chip. This tests that our drivers fit each other and the
  * kernel, not that they fit the chip.
  *
@@ -258,10 +259,80 @@ static void encode(void)
 	close(heap);
 }
 
+/* Linux tests each function with known answers when the driver starts. */
+static void known_answers(const char *name)
+{
+	static char list[60000];
+	char driver[64], *p = NULL, *end;
+	int passed = 0, tries;
+
+	snprintf(driver, sizeof(driver), "driver       : %s\n", name);
+	for (tries = 0; tries < 50 && !passed; tries++) {
+		int fd = open("/proc/crypto", O_RDONLY, 0);
+		long n = 0, r;
+
+		while ((r = read(fd, list + n, sizeof(list) - 1 - n)) > 0)
+			n += r;
+		close(fd);
+		list[n] = 0;
+		/* a test that still runs has the same name, and looks like passed */
+		p = strstr(list, ": larval") ? NULL : strstr(list, driver);
+		end = p ? strstr(p, "\n\n") : NULL;
+		if (end)
+			*end = 0;
+		passed = p && strstr(p, "selftest     : passed");
+		if (!passed)
+			usleep(100000);
+	}
+	line(name, tries, passed);
+}
+
+/* Ours is in parts/gluur-crypto.c. */
+static void encryption(void)
+{
+	static const char *const modules[] = {
+#include "modules.h"
+	};
+	static const char *const compare[] = { "gluur-crypto" };
+	static const char *const timeout[] = { "gluur-crypto dead=1" };
+	int crypts, hashes;
+
+	load(modules, sizeof(modules) / sizeof(modules[0]));
+	known_answers("ctr-aes-rkce");
+	known_answers("gcm-aes-rkce");
+	known_answers("sha1-rkce");
+	known_answers("sha256-rkce");
+	known_answers("hmac-sha1-rkce");
+	known_answers("hmac-sha256-rkce");
+	/* Linux also says "passed" if it could not test. */
+	crypts = get("crypts");
+	hashes = get("hashes");
+	line("tests of Linux in the engine: encryption", crypts, crypts > 20);
+	line("tests of Linux in the engine: hashes", hashes, hashes > 20);
+
+	load(compare, 1);
+	crypts = get("crypts") - crypts;
+	hashes = get("hashes") - hashes;
+	/*
+	 * Not all went to the processor. For 8 lengths and 3 keys: 2 turns of
+	 * CTR, and 6 of GCM with two steps each. 5 times 8 hashes.
+	 */
+	line("encrypted by the engine", crypts, crypts >= 8 * 3 * (2 + 6 * 2));
+	line("hashes by the engine", hashes, hashes >= 5 * 8);
+	unload(compare, 1);
+
+	set("dead", "2");
+	load(timeout, 1);
+	unload(compare, 1);
+	set("dead", "0");
+	load(compare, 1);
+}
+
 int main(void)
 {
 	begin();
 	load(parts, 1);
+	encryption();
 	sleep(4);
 	bound(idle, sizeof(idle) / sizeof(idle[0]));
 	show("/sys/kernel/debug/devices_deferred");

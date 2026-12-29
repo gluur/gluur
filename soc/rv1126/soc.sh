@@ -8,6 +8,8 @@ DTS=arch/arm64/boot/dts/rockchip
 DTB_PREFIX=rockchip
 BOARDS="rv1126bp-comet-poe"
 CHIP_STAGES=
+# The driver for encryption gives some work to the first three.
+VM_MODULES="sha1 sha256 hmac rkce"
 VM_CFLAGS="-march=armv8-a"
 
 # Linux has no driver for the video encoder and the DMA controller of this chip.

@@ -94,6 +94,7 @@
 &ioc_grf { reg = <MOVED(0x201a0000) 0x50000>; };
 &uart0 { reg = <MOVED(0x20810000) 0x100>; };
 &pmu { reg = <MOVED(0x20838000) 0x400>; };
+&crypto { reg = <MOVED(0x20940000) 0x2000>; };
 &rng { reg = <MOVED(0x20950000) 0x200>; };
 &sai2 { reg = <MOVED(0x20980000) 0x1000>; };
 &wdt { reg = <MOVED(0x20b60000) 0x100>; };

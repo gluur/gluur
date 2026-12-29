@@ -1,0 +1,1052 @@
+Subject: [PATCH] crypto: rockchip: add a driver for the RKCE engine
+
+The RV1126B has a new engine that takes lists of descriptions. Rockchip
+has a driver for it in its Linux 6.1; the registers and descriptions are
+from there. This one is new: Rockchip's keeps the state of a request with
+the key, so that two requests with one key at the same time disturb each
+other.
+
+It has AES in the modes CTR and GCM, SHA-1, SHA-256 and HMAC.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/crypto/Kconfig b/drivers/crypto/Kconfig
+--- a/drivers/crypto/Kconfig
++++ b/drivers/crypto/Kconfig
+@@ -682,6 +682,29 @@ config CRYPTO_DEV_ROCKCHIP_DEBUG
+ 	  This will create /sys/kernel/debug/rk3288_crypto/stats for displaying
+ 	  the number of requests per algorithm and other internal stats.
+ 
++config CRYPTO_DEV_ROCKCHIP_CE
++	tristate "Rockchip's RKCE engine"
++	depends on OF && (ARCH_ROCKCHIP || COMPILE_TEST)
++	select CRYPTO_AEAD
++	select CRYPTO_AES
++	select CRYPTO_CTR
++	select CRYPTO_ENGINE
++	select CRYPTO_GCM
++	select CRYPTO_HASH
++	select CRYPTO_HMAC
++	select CRYPTO_LIB_SHA1
++	select CRYPTO_LIB_SHA256
++	select CRYPTO_SHA1
++	select CRYPTO_SHA256
++	select CRYPTO_SKCIPHER
++	help
++	  This is the engine in the RV1126B for AES in the modes CTR and
++	  GCM, SHA-1, SHA-256 and HMAC. The older engine of the RK3288 and
++	  RK3399 has a driver of its own.
++
++	  The processors of these chips have instructions for the same work,
++	  so only a driver that asks for the engine by its name gets it.
++
+ config CRYPTO_DEV_TEGRA
+ 	tristate "Enable Tegra Security Engine"
+ 	depends on TEGRA_HOST1X
+diff --git a/drivers/crypto/Makefile b/drivers/crypto/Makefile
+--- a/drivers/crypto/Makefile
++++ b/drivers/crypto/Makefile
+@@ -27,7 +27,7 @@ obj-$(CONFIG_CRYPTO_DEV_PADLOCK_AES) += padlock-aes.o
+ obj-$(CONFIG_CRYPTO_DEV_PADLOCK_SHA) += padlock-sha.o
+ obj-$(CONFIG_CRYPTO_DEV_PPC4XX) += amcc/
+ obj-$(CONFIG_CRYPTO_DEV_QCE) += qce/
+-obj-$(CONFIG_CRYPTO_DEV_ROCKCHIP) += rockchip/
++obj-y += rockchip/
+ obj-$(CONFIG_CRYPTO_DEV_S5P) += s5p-sss.o
+ obj-$(CONFIG_CRYPTO_DEV_SA2UL) += sa2ul.o
+ obj-$(CONFIG_CRYPTO_DEV_SAHARA) += sahara.o
+diff --git a/drivers/crypto/rockchip/Makefile b/drivers/crypto/rockchip/Makefile
+--- a/drivers/crypto/rockchip/Makefile
++++ b/drivers/crypto/rockchip/Makefile
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-$(CONFIG_CRYPTO_DEV_ROCKCHIP) += rk_crypto.o
++obj-$(CONFIG_CRYPTO_DEV_ROCKCHIP_CE) += rkce.o
+ rk_crypto-objs := rk3288_crypto.o \
+ 		  rk3288_crypto_skcipher.o \
+ 		  rk3288_crypto_ahash.o
+diff --git a/drivers/crypto/rockchip/rkce.c b/drivers/crypto/rockchip/rkce.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/crypto/rockchip/rkce.c
+@@ -0,0 +1,978 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Encryption and hashes in the RV1126B ("RKCE")
++ *
++ * The engine takes lists of descriptions in memory. It has two parts, one for
++ * AES and one for hashes, that work at the same time. Each does one request
++ * after the other here.
++ *
++ * What the engine might not do, or what was never seen to work, goes to the
++ * other drivers in the kernel: empty data, pieces that do not end with a block,
++ * very many pieces, and a counter that passes 32 bits. Hashes are done in one
++ * step or not at all.
++ *
++ * The priority is lower than that of any other driver, because the processors
++ * have instructions for the same work. Who wants the engine asks for it by
++ * name, for example "gcm-aes-rkce".
++ *
++ * The registers and descriptions are from the driver in Rockchip's Linux 6.1.
++ *
++ * Copyright (c) 2026, The Gluur authors
++ */
++#include <crypto/aes.h>
++#include <crypto/engine.h>
++#include <crypto/gcm.h>
++#include <crypto/internal/aead.h>
++#include <crypto/internal/hash.h>
++#include <crypto/internal/skcipher.h>
++#include <crypto/scatterwalk.h>
++#include <crypto/sha1.h>
++#include <crypto/sha2.h>
++#include <crypto/utils.h>
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/completion.h>
++#include <linux/dma-mapping.h>
++#include <linux/interrupt.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++#include <linux/scatterlist.h>
++
++/* The upper half of the first and third says which bits to write. */
++#define RKCE_RST_CTL		0x004
++#define RKCE_TD_ADDR		0x200
++#define RKCE_TD_LOAD_CTRL	0x204
++#define RKCE_SYMM_INT_EN	0x210
++#define RKCE_SYMM_INT_ST	0x214
++#define RKCE_SYMM_CONTEXT_SIZE	0x224
++#define RKCE_HASH_INT_EN	0x230
++#define RKCE_HASH_INT_ST	0x234
++#define RKCE_HASH_CONTEXT_SIZE	0x244
++#define RKCE_AES_VER		0x680
++#define RKCE_HASH_VER		0x68c
++#define RKCE_HMAC_VER		0x690
++#define RKCE_CE_VER		0x6f0
++
++#define RKCE_WRITE_MASK		GENMASK(31, 16)
++#define RKCE_INT_DONE		BIT(0)
++#define RKCE_INT_ALL		GENMASK(5, 0)
++
++#define RKCE_AES_VER_CTR	BIT(3)
++#define RKCE_AES_VER_GCM	BIT(8)
++#define RKCE_AES_VER_192	BIT(17)
++
++/* First word of a description, for both parts */
++#define RKCE_TD_HASH		BIT(0)
++#define RKCE_TD_FIRST		BIT(14)
++#define RKCE_TD_LAST		BIT(15)
++#define RKCE_TD_INT		BIT(31)
++/* for AES */
++#define RKCE_TD_DECRYPT		BIT(2)
++#define RKCE_TD_AAD		BIT(3)
++#define RKCE_TD_MODE		GENMASK(11, 8)
++#define RKCE_MODE_CTR		3
++#define RKCE_MODE_GCM		8
++#define RKCE_TD_KEY_SIZE	GENMASK(13, 12)
++#define RKCE_TD_IV_LEN		GENMASK(23, 19)
++/* for hashes */
++#define RKCE_TD_PAD		BIT(7)
++#define RKCE_TD_HASH_ALGO	GENMASK(27, 24)
++#define RKCE_HASH_SHA1		0
++#define RKCE_HASH_SHA256	2
++#define RKCE_TD_HMAC		BIT(29)
++
++#define RKCE_PIECES		8	/* in one description */
++#define RKCE_TDS		8	/* for one request */
++#define RKCE_SYMM_CONTEXT	32
++#define RKCE_HASH_CONTEXT	208
++
++struct rkce_piece {
++	__le32 src_size;
++	__le32 src_high;
++	__le32 src_low;
++	__le32 dst_size;
++	__le32 dst_high;
++	__le32 dst_low;
++};
++
++struct rkce_td {
++	__le32 id;
++	__le32 ctrl;
++	__le32 reserved1;
++	__le32 key;
++	__le32 iv;
++	__le32 gcm_len;
++	__le32 hash;
++	__le32 tag;
++	struct rkce_piece piece[RKCE_PIECES];
++	__le32 hash_context;
++	__le32 symm_context;
++	__le32 reserved2[5];
++	__le32 next;
++};
++static_assert(sizeof(struct rkce_td) == 256);
++
++/* All that the engine reads and writes, apart from the data */
++struct rkce_job {
++	struct rkce_td td[RKCE_TDS];
++	u8 key[128];
++	u8 iv[16];
++	__le64 gcm_len[2];	/* of the text, of the additional data */
++	u8 tag[16];
++	u8 hash[64];
++	u8 context[RKCE_HASH_CONTEXT];
++};
++
++struct rkce_part {
++	unsigned int bit;	/* in RST_CTL and TD_LOAD_CTRL */
++	unsigned int int_en, int_st;
++	struct crypto_engine *engine;
++	struct rkce_job *job;
++	dma_addr_t job_dma;
++	struct completion done;
++	u32 status;
++};
++
++struct rkce {
++	struct device *dev;
++	void __iomem *base;
++	int irq;
++	struct mutex lock;	/* TD_ADDR and TD_LOAD_CTRL */
++	struct rkce_part symm, hash;
++	u32 aes, sha, hmac;	/* what it can do */
++};
++
++/* The chip has one. */
++static struct rkce *rkce_dev;
++
++/* ---- the engine ---- */
++
++static irqreturn_t rkce_irq(int irq, void *data)
++{
++	struct rkce *ce = data;
++	struct rkce_part *parts[] = { &ce->symm, &ce->hash };
++	irqreturn_t ret = IRQ_NONE;
++
++	for (int i = 0; i < ARRAY_SIZE(parts); i++) {
++		struct rkce_part *part = parts[i];
++		u32 status = readl(ce->base + part->int_st) & RKCE_INT_ALL;
++
++		if (!status)
++			continue;
++		writel(status, ce->base + part->int_st);
++		part->status = status;
++		complete(&part->done);
++		ret = IRQ_HANDLED;
++	}
++	return ret;
++}
++
++static int rkce_reset(struct rkce *ce, u32 bits)
++{
++	u32 value;
++
++	writel(RKCE_WRITE_MASK | bits, ce->base + RKCE_RST_CTL);
++	return readl_poll_timeout(ce->base + RKCE_RST_CTL, value, !(value & bits), 10, 100000);
++}
++
++/* Do what is in part->job. */
++static int rkce_run(struct rkce *ce, struct rkce_part *part)
++{
++	u32 value;
++	int ret;
++
++	reinit_completion(&part->done);
++	writel(RKCE_INT_ALL, ce->base + part->int_en);
++
++	/*
++	 * Both parts are told through the same registers. The interrupt of the
++	 * other part must get through while this waits.
++	 */
++	mutex_lock(&ce->lock);
++	ret = readl_poll_timeout(ce->base + RKCE_TD_LOAD_CTRL, value,
++				 !(value & (ce->symm.bit | ce->hash.bit)), 10, 100000);
++	if (!ret) {
++		writel(lower_32_bits(part->job_dma), ce->base + RKCE_TD_ADDR);
++		writel(RKCE_WRITE_MASK | part->bit, ce->base + RKCE_TD_LOAD_CTRL);
++	}
++	mutex_unlock(&ce->lock);
++
++	if (!ret && !wait_for_completion_timeout(&part->done, HZ))
++		ret = -ETIMEDOUT;
++	if (!ret && part->status != RKCE_INT_DONE) {
++		dev_err_ratelimited(ce->dev, "the engine reports %#x\n", part->status);
++		ret = -EIO;
++	}
++	if (ret) {
++		dev_err_ratelimited(ce->dev, "a request failed: %d\n", ret);
++		writel(0, ce->base + part->int_en);
++		if (rkce_reset(ce, part->bit))
++			dev_err_ratelimited(ce->dev, "the reset does not end\n");
++		writel(RKCE_INT_ALL, ce->base + part->int_st);
++		synchronize_irq(ce->irq);
++	}
++	return ret;
++}
++
++/* ---- the data ---- */
++
++/* A place in a list */
++struct rkce_place {
++	struct scatterlist *sg;
++	unsigned int offset;
++};
++
++static unsigned int rkce_left(struct rkce_place *at, bool mapped)
++{
++	while (at->sg) {
++		unsigned int length = mapped ? sg_dma_len(at->sg) : at->sg->length;
++
++		if (at->offset < length)
++			return length - at->offset;
++		at->offset -= length;
++		at->sg = sg_next(at->sg);
++	}
++	return 0;
++}
++
++/*
++ * Describe @length bytes, from @skip on in each list. Without @job this only
++ * says if the engine can do it: all pieces but the last must have whole blocks.
++ * Without @dst the engine only reads.
++ */
++static bool rkce_pieces(struct rkce_job *job, struct scatterlist *src, struct scatterlist *dst,
++			unsigned int skip, unsigned int length, unsigned int block)
++{
++	struct rkce_place from = { src, skip }, to = { dst, skip };
++	unsigned int n = 0;
++
++	for (; length; n++) {
++		unsigned int size = min(length, rkce_left(&from, job));
++
++		if (dst)
++			size = min(size, rkce_left(&to, job));
++		if (!size || n == RKCE_TDS * RKCE_PIECES || (size < length && size % block))
++			return false;
++		if (job) {
++			struct rkce_piece *p = &job->td[n / RKCE_PIECES].piece[n % RKCE_PIECES];
++			dma_addr_t a = sg_dma_address(from.sg) + from.offset;
++
++			p->src_size = cpu_to_le32(size);
++			p->src_high = cpu_to_le32(upper_32_bits(a));
++			p->src_low = cpu_to_le32(lower_32_bits(a));
++			if (dst) {
++				a = sg_dma_address(to.sg) + to.offset;
++				p->dst_size = cpu_to_le32(size);
++				p->dst_high = cpu_to_le32(upper_32_bits(a));
++				p->dst_low = cpu_to_le32(lower_32_bits(a));
++			}
++		}
++		from.offset += size;
++		to.offset += size;
++		length -= size;
++	}
++	return n;
++}
++
++/* Describe one step of a request, and do it. */
++static int rkce_step(struct rkce *ce, struct rkce_part *part, u32 ctrl,
++		     struct scatterlist *src, struct scatterlist *dst,
++		     unsigned int skip, unsigned int length, unsigned int block)
++{
++	struct rkce_job *job = part->job;
++	u32 dma = lower_32_bits(part->job_dma);
++	unsigned int last = 0;
++
++	memset(job->td, 0, sizeof(job->td));
++	if (!rkce_pieces(job, src, dst, skip, length, block))
++		return -EINVAL;
++	while (last + 1 < RKCE_TDS && job->td[last + 1].piece[0].src_size)
++		last++;
++
++	for (unsigned int i = 0; i <= last; i++) {
++		struct rkce_td *td = &job->td[i];
++		u32 c = ctrl;
++
++		if (i == 0)
++			c |= RKCE_TD_FIRST;
++		if (i == last)
++			c |= RKCE_TD_LAST | RKCE_TD_INT;
++		else
++			td->next = cpu_to_le32(dma + offsetof(struct rkce_job, td[i + 1]));
++		td->ctrl = cpu_to_le32(c);
++		td->id = cpu_to_le32(dma);
++		td->key = cpu_to_le32(dma + offsetof(struct rkce_job, key));
++		if (part == &ce->hash) {
++			td->hash = cpu_to_le32(dma + offsetof(struct rkce_job, hash));
++			td->hash_context = cpu_to_le32(dma + offsetof(struct rkce_job, context));
++		} else {
++			td->iv = cpu_to_le32(dma + offsetof(struct rkce_job, iv));
++			td->gcm_len = cpu_to_le32(dma + offsetof(struct rkce_job, gcm_len));
++			td->tag = cpu_to_le32(dma + offsetof(struct rkce_job, tag));
++			td->symm_context = cpu_to_le32(dma + offsetof(struct rkce_job, context));
++		}
++	}
++	return rkce_run(ce, part);
++}
++
++static int rkce_map(struct rkce *ce, struct scatterlist *src, struct scatterlist *dst,
++		    unsigned int length)
++{
++	if (src == dst)
++		return dma_map_sg(ce->dev, src, sg_nents_for_len(src, length),
++				  DMA_BIDIRECTIONAL) ? 0 : -ENOMEM;
++	if (!dma_map_sg(ce->dev, src, sg_nents_for_len(src, length), DMA_TO_DEVICE))
++		return -ENOMEM;
++	if (dst && !dma_map_sg(ce->dev, dst, sg_nents_for_len(dst, length), DMA_FROM_DEVICE)) {
++		dma_unmap_sg(ce->dev, src, sg_nents_for_len(src, length), DMA_TO_DEVICE);
++		return -ENOMEM;
++	}
++	return 0;
++}
++
++static void rkce_unmap(struct rkce *ce, struct scatterlist *src, struct scatterlist *dst,
++		       unsigned int length)
++{
++	if (src == dst) {
++		dma_unmap_sg(ce->dev, src, sg_nents_for_len(src, length), DMA_BIDIRECTIONAL);
++		return;
++	}
++	dma_unmap_sg(ce->dev, src, sg_nents_for_len(src, length), DMA_TO_DEVICE);
++	if (dst)
++		dma_unmap_sg(ce->dev, dst, sg_nents_for_len(dst, length), DMA_FROM_DEVICE);
++}
++
++/* No key and no result stays in the memory of the engine. */
++static void rkce_forget(struct rkce_job *job)
++{
++	memzero_explicit(job->key, sizeof(*job) - offsetof(struct rkce_job, key));
++}
++
++/* ---- AES ---- */
++
++struct rkce_aes_ctx {
++	union {
++		struct crypto_skcipher *skcipher;
++		struct crypto_aead *aead;
++	} other;
++	u8 key[AES_MAX_KEY_SIZE];
++	unsigned int key_size;
++};
++
++struct rkce_aes_request {
++	bool decrypt;
++	/* must be the last: more follows */
++	union {
++		struct skcipher_request skcipher;
++		struct aead_request aead;
++	} other;
++};
++
++static bool rkce_key_fits(const struct rkce_aes_ctx *ctx)
++{
++	return ctx->key_size != AES_KEYSIZE_192 || rkce_dev->aes & RKCE_AES_VER_192;
++}
++
++static u32 rkce_aes_ctrl(const struct rkce_aes_ctx *ctx, u32 mode, u32 iv_size, bool decrypt)
++{
++	return FIELD_PREP(RKCE_TD_MODE, mode) | FIELD_PREP(RKCE_TD_IV_LEN, iv_size) |
++	       FIELD_PREP(RKCE_TD_KEY_SIZE, ctx->key_size / 8 - 2) |
++	       (decrypt ? RKCE_TD_DECRYPT : 0);
++}
++
++static int rkce_ctr_setkey(struct crypto_skcipher *tfm, const u8 *key, unsigned int size)
++{
++	struct rkce_aes_ctx *ctx = crypto_skcipher_ctx(tfm);
++	int ret = aes_check_keylen(size);
++
++	if (ret)
++		return ret;
++	memcpy(ctx->key, key, size);
++	ctx->key_size = size;
++	crypto_skcipher_clear_flags(ctx->other.skcipher, CRYPTO_TFM_REQ_MASK);
++	crypto_skcipher_set_flags(ctx->other.skcipher,
++				  crypto_skcipher_get_flags(tfm) & CRYPTO_TFM_REQ_MASK);
++	return crypto_skcipher_setkey(ctx->other.skcipher, key, size);
++}
++
++/* Both directions are the same. */
++static int rkce_ctr_crypt(struct skcipher_request *req)
++{
++	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
++	struct rkce_aes_ctx *ctx = crypto_skcipher_ctx(tfm);
++	struct rkce_aes_request *rctx = skcipher_request_ctx(req);
++	u32 counter = get_unaligned_be32(req->iv + 12);
++	u32 blocks = DIV_ROUND_UP(req->cryptlen, AES_BLOCK_SIZE);
++
++	if (rkce_key_fits(ctx) && counter + blocks >= counter &&
++	    rkce_pieces(NULL, req->src, req->dst, 0, req->cryptlen, AES_BLOCK_SIZE))
++		return crypto_transfer_skcipher_request_to_engine(rkce_dev->symm.engine, req);
++
++	skcipher_request_set_tfm(&rctx->other.skcipher, ctx->other.skcipher);
++	skcipher_request_set_callback(&rctx->other.skcipher, req->base.flags,
++				      req->base.complete, req->base.data);
++	skcipher_request_set_crypt(&rctx->other.skcipher, req->src, req->dst, req->cryptlen,
++				   req->iv);
++	return crypto_skcipher_encrypt(&rctx->other.skcipher);
++}
++
++static int rkce_ctr_do(struct crypto_engine *engine, void *areq)
++{
++	struct skcipher_request *req = skcipher_request_cast(areq);
++	struct rkce_aes_ctx *ctx = crypto_skcipher_ctx(crypto_skcipher_reqtfm(req));
++	struct rkce *ce = rkce_dev;
++	struct rkce_job *job = ce->symm.job;
++	int ret;
++
++	ret = rkce_map(ce, req->src, req->dst, req->cryptlen);
++	if (!ret) {
++		memcpy(job->key, ctx->key, ctx->key_size);
++		memcpy(job->iv, req->iv, AES_BLOCK_SIZE);
++		ret = rkce_step(ce, &ce->symm,
++				rkce_aes_ctrl(ctx, RKCE_MODE_CTR, AES_BLOCK_SIZE, false),
++				req->src, req->dst, 0, req->cryptlen, AES_BLOCK_SIZE);
++		rkce_unmap(ce, req->src, req->dst, req->cryptlen);
++		rkce_forget(job);
++	}
++	if (!ret)
++		put_unaligned_be32(get_unaligned_be32(req->iv + 12) +
++				   DIV_ROUND_UP(req->cryptlen, AES_BLOCK_SIZE), req->iv + 12);
++	local_bh_disable();
++	crypto_finalize_skcipher_request(engine, req, ret);
++	local_bh_enable();
++	return 0;
++}
++
++static int rkce_ctr_init(struct crypto_skcipher *tfm)
++{
++	struct rkce_aes_ctx *ctx = crypto_skcipher_ctx(tfm);
++
++	ctx->other.skcipher = crypto_alloc_skcipher(crypto_tfm_alg_name(&tfm->base), 0,
++						    CRYPTO_ALG_NEED_FALLBACK);
++	if (IS_ERR(ctx->other.skcipher))
++		return PTR_ERR(ctx->other.skcipher);
++	crypto_skcipher_set_reqsize(tfm, sizeof(struct rkce_aes_request) +
++				    crypto_skcipher_reqsize(ctx->other.skcipher));
++	return 0;
++}
++
++static void rkce_ctr_exit(struct crypto_skcipher *tfm)
++{
++	struct rkce_aes_ctx *ctx = crypto_skcipher_ctx(tfm);
++
++	crypto_free_skcipher(ctx->other.skcipher);
++}
++
++static int rkce_gcm_setkey(struct crypto_aead *tfm, const u8 *key, unsigned int size)
++{
++	struct rkce_aes_ctx *ctx = crypto_aead_ctx(tfm);
++	int ret = aes_check_keylen(size);
++
++	if (ret)
++		return ret;
++	memcpy(ctx->key, key, size);
++	ctx->key_size = size;
++	crypto_aead_clear_flags(ctx->other.aead, CRYPTO_TFM_REQ_MASK);
++	crypto_aead_set_flags(ctx->other.aead, crypto_aead_get_flags(tfm) & CRYPTO_TFM_REQ_MASK);
++	return crypto_aead_setkey(ctx->other.aead, key, size);
++}
++
++static int rkce_gcm_setauthsize(struct crypto_aead *tfm, unsigned int size)
++{
++	struct rkce_aes_ctx *ctx = crypto_aead_ctx(tfm);
++
++	return crypto_gcm_check_authsize(size) ?: crypto_aead_setauthsize(ctx->other.aead, size);
++}
++
++/* Without the tag */
++static unsigned int rkce_gcm_length(struct aead_request *req, bool decrypt)
++{
++	return req->cryptlen - (decrypt ? crypto_aead_authsize(crypto_aead_reqtfm(req)) : 0);
++}
++
++static int rkce_gcm_crypt(struct aead_request *req, bool decrypt)
++{
++	struct crypto_aead *tfm = crypto_aead_reqtfm(req);
++	struct rkce_aes_ctx *ctx = crypto_aead_ctx(tfm);
++	struct rkce_aes_request *rctx = aead_request_ctx(req);
++
++	if (rkce_key_fits(ctx) &&
++	    rkce_pieces(NULL, req->src, NULL, 0, req->assoclen, AES_BLOCK_SIZE) &&
++	    rkce_pieces(NULL, req->src, req->dst, req->assoclen, rkce_gcm_length(req, decrypt),
++			AES_BLOCK_SIZE)) {
++		rctx->decrypt = decrypt;
++		return crypto_transfer_aead_request_to_engine(rkce_dev->symm.engine, req);
++	}
++
++	aead_request_set_tfm(&rctx->other.aead, ctx->other.aead);
++	aead_request_set_callback(&rctx->other.aead, req->base.flags,
++				  req->base.complete, req->base.data);
++	aead_request_set_crypt(&rctx->other.aead, req->src, req->dst, req->cryptlen, req->iv);
++	aead_request_set_ad(&rctx->other.aead, req->assoclen);
++	return decrypt ? crypto_aead_decrypt(&rctx->other.aead) :
++			 crypto_aead_encrypt(&rctx->other.aead);
++}
++
++static int rkce_gcm_encrypt(struct aead_request *req)
++{
++	return rkce_gcm_crypt(req, false);
++}
++
++static int rkce_gcm_decrypt(struct aead_request *req)
++{
++	return rkce_gcm_crypt(req, true);
++}
++
++static int rkce_gcm_do(struct crypto_engine *engine, void *areq)
++{
++	struct aead_request *req = container_of(areq, struct aead_request, base);
++	struct crypto_aead *tfm = crypto_aead_reqtfm(req);
++	struct rkce_aes_ctx *ctx = crypto_aead_ctx(tfm);
++	struct rkce_aes_request *rctx = aead_request_ctx(req);
++	unsigned int length = rkce_gcm_length(req, rctx->decrypt);
++	unsigned int tag_size = crypto_aead_authsize(tfm);
++	u32 ctrl = rkce_aes_ctrl(ctx, RKCE_MODE_GCM, GCM_AES_IV_SIZE, rctx->decrypt);
++	struct rkce *ce = rkce_dev;
++	struct rkce_job *job = ce->symm.job;
++	u8 tag[16];
++	int ret;
++
++	ret = rkce_map(ce, req->src, req->dst, req->assoclen + length);
++	if (!ret) {
++		memcpy(job->key, ctx->key, ctx->key_size);
++		memcpy(job->iv, req->iv, GCM_AES_IV_SIZE);
++		job->gcm_len[0] = cpu_to_le64(length);
++		job->gcm_len[1] = cpu_to_le64(req->assoclen);
++		/* The context keeps the state between the two. */
++		ret = rkce_step(ce, &ce->symm, ctrl | RKCE_TD_AAD, req->src, NULL,
++				0, req->assoclen, AES_BLOCK_SIZE) ?:
++		      rkce_step(ce, &ce->symm, ctrl, req->src, req->dst,
++				req->assoclen, length, AES_BLOCK_SIZE);
++		rkce_unmap(ce, req->src, req->dst, req->assoclen + length);
++		memcpy(tag, job->tag, sizeof(tag));
++		rkce_forget(job);
++	}
++	if (!ret && rctx->decrypt) {
++		u8 given[16];
++
++		scatterwalk_map_and_copy(given, req->src, req->assoclen + length, tag_size, 0);
++		if (crypto_memneq(given, tag, tag_size))
++			ret = -EBADMSG;
++	} else if (!ret) {
++		scatterwalk_map_and_copy(tag, req->dst, req->assoclen + length, tag_size, 1);
++	}
++	local_bh_disable();
++	crypto_finalize_aead_request(engine, req, ret);
++	local_bh_enable();
++	return 0;
++}
++
++static int rkce_gcm_init(struct crypto_aead *tfm)
++{
++	struct rkce_aes_ctx *ctx = crypto_aead_ctx(tfm);
++
++	ctx->other.aead = crypto_alloc_aead(crypto_tfm_alg_name(&tfm->base), 0,
++					    CRYPTO_ALG_NEED_FALLBACK);
++	if (IS_ERR(ctx->other.aead))
++		return PTR_ERR(ctx->other.aead);
++	crypto_aead_set_reqsize(tfm, sizeof(struct rkce_aes_request) +
++				crypto_aead_reqsize(ctx->other.aead));
++	return 0;
++}
++
++static void rkce_gcm_exit(struct crypto_aead *tfm)
++{
++	struct rkce_aes_ctx *ctx = crypto_aead_ctx(tfm);
++
++	crypto_free_aead(ctx->other.aead);
++}
++
++static struct skcipher_engine_alg rkce_ctr = {
++	.base = {
++		.base.cra_name		= "ctr(aes)",
++		.base.cra_driver_name	= "ctr-aes-rkce",
++		.base.cra_priority	= 50,
++		.base.cra_flags		= CRYPTO_ALG_ASYNC | CRYPTO_ALG_KERN_DRIVER_ONLY |
++					  CRYPTO_ALG_NEED_FALLBACK,
++		.base.cra_blocksize	= 1,
++		.base.cra_ctxsize	= sizeof(struct rkce_aes_ctx),
++		.base.cra_module	= THIS_MODULE,
++		.init			= rkce_ctr_init,
++		.exit			= rkce_ctr_exit,
++		.min_keysize		= AES_MIN_KEY_SIZE,
++		.max_keysize		= AES_MAX_KEY_SIZE,
++		.ivsize			= AES_BLOCK_SIZE,
++		.chunksize		= AES_BLOCK_SIZE,
++		.setkey			= rkce_ctr_setkey,
++		.encrypt		= rkce_ctr_crypt,
++		.decrypt		= rkce_ctr_crypt,
++	},
++	.op.do_one_request = rkce_ctr_do,
++};
++
++static struct aead_engine_alg rkce_gcm = {
++	.base = {
++		.base.cra_name		= "gcm(aes)",
++		.base.cra_driver_name	= "gcm-aes-rkce",
++		.base.cra_priority	= 50,
++		.base.cra_flags		= CRYPTO_ALG_ASYNC | CRYPTO_ALG_KERN_DRIVER_ONLY |
++					  CRYPTO_ALG_NEED_FALLBACK,
++		.base.cra_blocksize	= 1,
++		.base.cra_ctxsize	= sizeof(struct rkce_aes_ctx),
++		.base.cra_module	= THIS_MODULE,
++		.init			= rkce_gcm_init,
++		.exit			= rkce_gcm_exit,
++		.ivsize			= GCM_AES_IV_SIZE,
++		.maxauthsize		= 16,
++		.chunksize		= AES_BLOCK_SIZE,
++		.setkey			= rkce_gcm_setkey,
++		.setauthsize		= rkce_gcm_setauthsize,
++		.encrypt		= rkce_gcm_encrypt,
++		.decrypt		= rkce_gcm_decrypt,
++	},
++	.op.do_one_request = rkce_gcm_do,
++};
++
++/* ---- hashes: the block of both is 64 bytes ---- */
++
++struct rkce_hash_ctx {
++	struct crypto_ahash *other;
++	u8 key[SHA256_BLOCK_SIZE];
++	bool hmac;
++};
++
++static struct ahash_request *rkce_hash_other(struct ahash_request *req)
++{
++	struct rkce_hash_ctx *ctx = crypto_ahash_ctx(crypto_ahash_reqtfm(req));
++	struct ahash_request *other = ahash_request_ctx(req);
++
++	ahash_request_set_tfm(other, ctx->other);
++	ahash_request_set_callback(other, req->base.flags, req->base.complete, req->base.data);
++	ahash_request_set_crypt(other, req->src, req->result, req->nbytes);
++	return other;
++}
++
++static int rkce_hash_start(struct ahash_request *req)
++{
++	return crypto_ahash_init(rkce_hash_other(req));
++}
++
++static int rkce_hash_update(struct ahash_request *req)
++{
++	return crypto_ahash_update(rkce_hash_other(req));
++}
++
++static int rkce_hash_final(struct ahash_request *req)
++{
++	return crypto_ahash_final(rkce_hash_other(req));
++}
++
++static int rkce_hash_finup(struct ahash_request *req)
++{
++	return crypto_ahash_finup(rkce_hash_other(req));
++}
++
++static int rkce_hash_export(struct ahash_request *req, void *out)
++{
++	return crypto_ahash_export(rkce_hash_other(req), out);
++}
++
++static int rkce_hash_import(struct ahash_request *req, const void *in)
++{
++	return crypto_ahash_import(rkce_hash_other(req), in);
++}
++
++static int rkce_hash_digest(struct ahash_request *req)
++{
++	if (rkce_pieces(NULL, req->src, NULL, 0, req->nbytes, SHA256_BLOCK_SIZE))
++		return crypto_transfer_hash_request_to_engine(rkce_dev->hash.engine, req);
++	return crypto_ahash_digest(rkce_hash_other(req));
++}
++
++static int rkce_hash_do(struct crypto_engine *engine, void *areq)
++{
++	struct ahash_request *req = ahash_request_cast(areq);
++	struct crypto_ahash *tfm = crypto_ahash_reqtfm(req);
++	struct rkce_hash_ctx *ctx = crypto_ahash_ctx(tfm);
++	unsigned int size = crypto_ahash_digestsize(tfm);
++	struct rkce *ce = rkce_dev;
++	struct rkce_job *job = ce->hash.job;
++	u32 ctrl = RKCE_TD_HASH | RKCE_TD_PAD | (ctx->hmac ? RKCE_TD_HMAC : 0) |
++		   FIELD_PREP(RKCE_TD_HASH_ALGO,
++			      size == SHA1_DIGEST_SIZE ? RKCE_HASH_SHA1 : RKCE_HASH_SHA256);
++	int ret;
++
++	ret = rkce_map(ce, req->src, NULL, req->nbytes);
++	if (!ret) {
++		memcpy(job->key, ctx->key, sizeof(ctx->key));
++		ret = rkce_step(ce, &ce->hash, ctrl, req->src, NULL, 0, req->nbytes,
++				SHA256_BLOCK_SIZE);
++		rkce_unmap(ce, req->src, NULL, req->nbytes);
++		if (!ret)
++			memcpy(req->result, job->hash, size);
++		rkce_forget(job);
++	}
++	local_bh_disable();
++	crypto_finalize_hash_request(engine, req, ret);
++	local_bh_enable();
++	return 0;
++}
++
++static int rkce_hmac_setkey(struct crypto_ahash *tfm, const u8 *key, unsigned int size)
++{
++	struct rkce_hash_ctx *ctx = crypto_ahash_ctx(tfm);
++
++	memset(ctx->key, 0, sizeof(ctx->key));
++	if (size <= sizeof(ctx->key))
++		memcpy(ctx->key, key, size);
++	else if (crypto_ahash_digestsize(tfm) == SHA1_DIGEST_SIZE)
++		sha1(key, size, ctx->key);
++	else
++		sha256(key, size, ctx->key);
++	ctx->hmac = true;
++	crypto_ahash_clear_flags(ctx->other, CRYPTO_TFM_REQ_MASK);
++	crypto_ahash_set_flags(ctx->other, crypto_ahash_get_flags(tfm) & CRYPTO_TFM_REQ_MASK);
++	return crypto_ahash_setkey(ctx->other, key, size);
++}
++
++static int rkce_hash_init(struct crypto_ahash *tfm)
++{
++	struct rkce_hash_ctx *ctx = crypto_ahash_ctx(tfm);
++
++	ctx->other = crypto_alloc_ahash(crypto_ahash_alg_name(tfm), 0, CRYPTO_ALG_NEED_FALLBACK);
++	if (IS_ERR(ctx->other))
++		return PTR_ERR(ctx->other);
++	crypto_ahash_set_statesize(tfm, crypto_ahash_statesize(ctx->other));
++	crypto_ahash_set_reqsize(tfm, sizeof(struct ahash_request) +
++				 crypto_ahash_reqsize(ctx->other));
++	return 0;
++}
++
++static void rkce_hash_exit(struct crypto_ahash *tfm)
++{
++	struct rkce_hash_ctx *ctx = crypto_ahash_ctx(tfm);
++
++	crypto_free_ahash(ctx->other);
++}
++
++#define RKCE_HASH(name_, driver_, setkey_, size_, state_) {				\
++	.base = {									\
++		.init		= rkce_hash_start,					\
++		.update		= rkce_hash_update,					\
++		.final		= rkce_hash_final,					\
++		.finup		= rkce_hash_finup,					\
++		.digest		= rkce_hash_digest,					\
++		.export		= rkce_hash_export,					\
++		.import		= rkce_hash_import,					\
++		.setkey		= setkey_,						\
++		.init_tfm	= rkce_hash_init,					\
++		.exit_tfm	= rkce_hash_exit,					\
++		.halg = {								\
++			.digestsize	= size_,					\
++			.statesize	= state_,					\
++			.base = {							\
++				.cra_name		= name_,			\
++				.cra_driver_name	= driver_,			\
++				.cra_priority		= 50,				\
++				.cra_flags		= CRYPTO_ALG_ASYNC |		\
++							  CRYPTO_ALG_KERN_DRIVER_ONLY |	\
++							  CRYPTO_ALG_NEED_FALLBACK,	\
++				.cra_blocksize		= SHA256_BLOCK_SIZE,		\
++				.cra_ctxsize		= sizeof(struct rkce_hash_ctx),	\
++				.cra_module		= THIS_MODULE,			\
++			},								\
++		},									\
++	},										\
++	.op.do_one_request = rkce_hash_do,						\
++}
++
++static struct {
++	struct ahash_engine_alg alg;
++	bool hmac;
++	u32 bit;	/* in HASH_VER or HMAC_VER */
++	bool registered;
++} rkce_hashes[] = {
++	{ RKCE_HASH("sha1", "sha1-rkce", NULL, SHA1_DIGEST_SIZE,
++		    sizeof(struct sha1_state)), false, BIT(0) },
++	{ RKCE_HASH("sha256", "sha256-rkce", NULL, SHA256_DIGEST_SIZE,
++		    sizeof(struct sha256_state)), false, BIT(2) },
++	{ RKCE_HASH("hmac(sha1)", "hmac-sha1-rkce", rkce_hmac_setkey, SHA1_DIGEST_SIZE,
++		    sizeof(struct sha1_state)), true, BIT(0) },
++	{ RKCE_HASH("hmac(sha256)", "hmac-sha256-rkce", rkce_hmac_setkey, SHA256_DIGEST_SIZE,
++		    sizeof(struct sha256_state)), true, BIT(1) },
++};
++
++/* ---- the device ---- */
++
++static void rkce_unregister(struct rkce *ce)
++{
++	for (int i = 0; i < ARRAY_SIZE(rkce_hashes); i++) {
++		if (rkce_hashes[i].registered)
++			crypto_engine_unregister_ahash(&rkce_hashes[i].alg);
++		rkce_hashes[i].registered = false;
++	}
++	if (ce->aes & RKCE_AES_VER_GCM)
++		crypto_engine_unregister_aead(&rkce_gcm);
++	if (ce->aes & RKCE_AES_VER_CTR)
++		crypto_engine_unregister_skcipher(&rkce_ctr);
++}
++
++static int rkce_register(struct rkce *ce)
++{
++	u32 aes = ce->aes;
++	int ret;
++
++	/* set again as each is there */
++	ce->aes &= ~(RKCE_AES_VER_CTR | RKCE_AES_VER_GCM);
++	if (aes & RKCE_AES_VER_CTR) {
++		ret = crypto_engine_register_skcipher(&rkce_ctr);
++		if (ret)
++			goto err;
++		ce->aes |= RKCE_AES_VER_CTR;
++	}
++	if (aes & RKCE_AES_VER_GCM) {
++		ret = crypto_engine_register_aead(&rkce_gcm);
++		if (ret)
++			goto err;
++		ce->aes |= RKCE_AES_VER_GCM;
++	}
++	for (int i = 0; i < ARRAY_SIZE(rkce_hashes); i++) {
++		if (!((rkce_hashes[i].hmac ? ce->hmac : ce->sha) & rkce_hashes[i].bit))
++			continue;
++		ret = crypto_engine_register_ahash(&rkce_hashes[i].alg);
++		if (ret)
++			goto err;
++		rkce_hashes[i].registered = true;
++	}
++	return 0;
++
++err:
++	rkce_unregister(ce);
++	return ret;
++}
++
++static void rkce_part_exit(void *data)
++{
++	struct rkce_part *part = data;
++
++	crypto_engine_exit(part->engine);
++}
++
++static int rkce_part_init(struct rkce *ce, struct rkce_part *part, u32 bit, u32 int_en, u32 int_st)
++{
++	int ret;
++
++	part->bit = bit;
++	part->int_en = int_en;
++	part->int_st = int_st;
++	init_completion(&part->done);
++	part->job = dmam_alloc_coherent(ce->dev, sizeof(*part->job), &part->job_dma, GFP_KERNEL);
++	if (!part->job)
++		return -ENOMEM;
++	writel(0, ce->base + int_en);
++	writel(RKCE_INT_ALL, ce->base + int_st);
++	part->engine = crypto_engine_alloc_init(ce->dev, false);
++	if (!part->engine)
++		return -ENOMEM;
++	ret = devm_add_action_or_reset(ce->dev, rkce_part_exit, part);
++	return ret ?: crypto_engine_start(part->engine);
++}
++
++static int rkce_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct reset_control *rst;
++	struct clk_bulk_data *clks;
++	struct rkce *ce;
++	u32 version;
++	int ret;
++
++	if (rkce_dev)
++		return -EBUSY;
++	ce = devm_kzalloc(dev, sizeof(*ce), GFP_KERNEL);
++	if (!ce)
++		return -ENOMEM;
++	ce->dev = dev;
++	mutex_init(&ce->lock);
++	ce->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(ce->base))
++		return PTR_ERR(ce->base);
++	ce->irq = platform_get_irq(pdev, 0);
++	if (ce->irq < 0)
++		return ce->irq;
++	ret = devm_clk_bulk_get_all_enabled(dev, &clks);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "no clocks\n");
++	rst = devm_reset_control_get_optional_exclusive(dev, NULL);
++	if (IS_ERR(rst))
++		return dev_err_probe(dev, PTR_ERR(rst), "no reset\n");
++	reset_control_assert(rst);
++	udelay(10);
++	reset_control_deassert(rst);
++
++	/* The addresses of descriptions have 32 bits. */
++	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
++	if (ret)
++		return ret;
++
++	version = readl(ce->base + RKCE_CE_VER);
++	if (version >> 28 != 1 ||
++	    readl(ce->base + RKCE_SYMM_CONTEXT_SIZE) != RKCE_SYMM_CONTEXT ||
++	    readl(ce->base + RKCE_HASH_CONTEXT_SIZE) != RKCE_HASH_CONTEXT)
++		return dev_err_probe(dev, -ENODEV, "unknown version %#x\n", version);
++	ce->aes = readl(ce->base + RKCE_AES_VER);
++	ce->sha = readl(ce->base + RKCE_HASH_VER);
++	ce->hmac = readl(ce->base + RKCE_HMAC_VER);
++
++	ret = rkce_reset(ce, BIT(0) | BIT(1));
++	if (ret)
++		return dev_err_probe(dev, ret, "the reset does not end\n");
++	ret = rkce_part_init(ce, &ce->symm, BIT(0), RKCE_SYMM_INT_EN, RKCE_SYMM_INT_ST) ?:
++	      rkce_part_init(ce, &ce->hash, BIT(1), RKCE_HASH_INT_EN, RKCE_HASH_INT_ST);
++	if (ret)
++		return ret;
++	ret = devm_request_irq(dev, ce->irq, rkce_irq, 0, dev_name(dev), ce);
++	if (ret)
++		return ret;
++
++	platform_set_drvdata(pdev, ce);
++	rkce_dev = ce;
++	ret = rkce_register(ce);
++	if (ret) {
++		rkce_dev = NULL;
++		return dev_err_probe(dev, ret, "cannot register\n");
++	}
++	dev_info(dev, "version %#x, AES %#x, hashes %#x, HMAC %#x\n", version, ce->aes, ce->sha,
++		 ce->hmac);
++	return 0;
++}
++
++static void rkce_remove(struct platform_device *pdev)
++{
++	rkce_unregister(platform_get_drvdata(pdev));
++	rkce_dev = NULL;
++}
++
++static const struct of_device_id rkce_of_match[] = {
++	{ .compatible = "rockchip,crypto-ce" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, rkce_of_match);
++
++static struct platform_driver rkce_driver = {
++	.probe = rkce_probe,
++	.remove = rkce_remove,
++	.driver = {
++		.name = "rkce",
++		.of_match_table = rkce_of_match,
++		/* It must not go away while somebody uses it, as with the module. */
++		.suppress_bind_attrs = true,
++	},
++};
++module_platform_driver(rkce_driver);
++
++MODULE_DESCRIPTION("Encryption and hashes in the RV1126B");
++MODULE_LICENSE("GPL");
