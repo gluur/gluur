@@ -303,6 +303,7 @@ def main():
             got = until("after a cut", state="off" if "off" in text else "synced")
             seen.append(got["state"])
         ok("the power is cut %d times while the file is written: it is always complete, and counts at the start (%s)" % (cuts, ", ".join(seen)))
+
         def at_start(what):
             """What the clock said when Linux started, on a device that no server answers"""
             nonlocal d
@@ -339,8 +340,9 @@ def main():
             d.run("echo gluur_clock_every=3600 > /var/lib/gluur/gluur.conf; pkill -f '[t]ime watch'; f=/var/lib/gluur/misc/shutdowntime; %s; sync" % what)
             time.sleep(6)
             d.off()
-            if not built <= at_start(what) < built + 20:
-                fail("%s: the clock does not start with the date of the version" % what)
+            began = at_start(what) - built
+            if not -40 < began < 20:  # the clock is set some seconds after Linux started
+                fail("%s: the clock starts %d s after the date of the version" % (what, began))
         ok("the stored time is old, missing or empty: the clock starts with the date of the version")
         log = d.run("logread | grep -c 'gluur.*time: '; cat /run/openrc/rc.log 2> /dev/null | grep -i error || :")
         if re.search("(?i)error", log):
