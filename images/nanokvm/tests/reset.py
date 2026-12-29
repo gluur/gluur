@@ -86,7 +86,7 @@ def main():
         d.run("""cd /var/lib/gluur && for i in $(seq %d); do echo old > state/web/old-$i; echo old > log/old-$i; done
             mkdir -p versions/0.0.1 /data/images && echo old > versions/0.0.1/gluur && echo ended > versions/retired && chmod 600 versions/retired
             echo 'gluur_clock_every=1800' > gluur.conf; echo old > own-file; echo old > /data/images/old.iso; echo old > /data/other
-            mkdir -p -m 700 state/system; (umask 077; echo old-name > state/system/hostname); sync; /usr/lib/gluur/system-changed""" % files)
+            mkdir -p -m 700 state/system; (umask 077; echo old-name > state/system/hostname; echo off > state/system/time-dhcp; echo 15 > state/system/usb-drive-minutes); sync; /usr/lib/gluur/system-changed""" % files)
         return d.run("cat /var/lib/gluur/ssh/ssh_host_ed25519_key.pub")
 
     def for_later():
@@ -104,10 +104,12 @@ def main():
     def is_new(what, images, old_key=None):
         """With SSH, after the import from GLUUR"""
         said = d.run("""cd /var/lib/gluur; ls -a; echo =; ls -a versions; echo =; ls /data/images; echo =; ls /data; echo =
-            cat versions/retired; stat -c '%a %u' versions/retired; echo =; cat /run/gluur-factory-reset; hostname; find state log | grep -c old- || :""")
+            cat versions/retired; stat -c '%a %u' versions/retired; echo =; cat /run/gluur-factory-reset; hostname; echo "idle:$(gluur-card idle)"; ls state/system; find state log | grep -c old- || :""")
         top, versions, inside, data, retired, rest = [set(p.split()) for p in said.split("=\n")]
         if top & {"state.old", "own-file", "gluur.conf"} or "0.0.1" in versions or "old-name" in rest or not said.endswith("\n0\n") or "possible" not in rest:
             fail("%s: something is left: %s" % (what, said))
+        if "idle:" not in rest or rest & {"time-dhcp", "clock", "usb-drive-minutes", "usb-drive-now"}:
+            fail("%s: the time servers or the USB drive: %s" % (what, said))
         if retired != {"ended", "600", "0"} or "other" not in data or ("old.iso" in inside) != images:
             fail("%s: images or ended keys: %s" % (what, said))
         if old_key and d.run("cat /var/lib/gluur/ssh/ssh_host_ed25519_key.pub") == old_key:
@@ -141,7 +143,13 @@ def main():
         ok("a new device offers the reset; another text is deleted and does nothing")
 
         # Nobody helps this one: only the page is there afterwards.
+        # The USB drive is asked for at the same time: the reset wins, and the drive does not open.
+        if d.run("gluur-card idle").strip() != "15":
+            fail("the time of the USB drive is not in the mark")
+        d.run("(umask 077; echo open > /var/lib/gluur/state/system/usb-drive-now); gluur-card drive")
         wish("erase")
+        if d.run("gluur-card mark").split()[1:] != ["a", "no"]:
+            fail("the wish for the USB drive is still in the mark")
         d.starts("the reset", "a", "kept", page=False)
         if "Requesting system reboot" not in d.end:
             fail("the restart was not in order: " + d.end[-2000:])
@@ -165,6 +173,8 @@ def main():
         d.starts("a look inside", "a", "kept")
         if d.run("stat -c '%n %a %u %g' /var/lib/gluur/state /var/lib/gluur/versions /var/lib/gluur/ssh") != folders:
             fail("other folders than on a new card")
+        if d.run("gluur-card idle").strip():
+            fail("the time of the USB drive is still in the mark")
         if d.run("cat /data/images/old.iso /var/lib/gluur/versions/retired; ls /var/lib/gluur/versions | grep -c 0.0.1 || :") != "old\nended\n0\n":
             fail("images or ended keys are gone")
         ok("the wish of the server: a restart, all settings and the key on the first partition are gone, and the first visitor becomes the administrator; images, both systems and the mark stay")
