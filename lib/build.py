@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +61,12 @@ def version(test=False, unlocked=False):
     return "+".join([tag[1:]] + ([".".join(extra)] if extra else []))
 
 
+
+def date():
+    """Of the commit, in seconds since 1970. Every build of a version has the same."""
+    return int(subprocess.run(["git", "-C", define.TOP, "log", "-1", "--format=%ct"], check=True, capture_output=True, text=True).stdout)
+
+
 class Build:
     """What assemble() gets. Everything is read and checked by then; assemble() fills `system` and the parts of the disk."""
 
@@ -67,6 +74,7 @@ class Build:
         self.image, self.slug, self.test = module.IMAGE, slug, test
         self.module = module          # the definition
         self.version = version(test, unlocked)  # 0.1.0-dev.7
+        self.date = date()
         self.unlocked = unlocked
         self.system = System()        # the files of the system
         self.contents = {}            # for the parts of the disk
@@ -248,7 +256,7 @@ class Build:
                 fail("missing in modules/: " + name)
 
     def _describe(self):
-        text = [self.image.title, "for: " + ", ".join(self.image.boards), "version: " + self.version]
+        text = [self.image.title, "for: " + ", ".join(self.image.boards), "version: " + self.version, time.strftime("date: %Y-%m-%d %H:%M:%S UTC", time.gmtime(self.date))]
         text += ["kernel: " + self.release] if self.release else []
         text += ["TEST ONLY: made with stand-ins, does not start a board"] if self.test else []
         text += ["PRIVATE IMAGE: do not release"] if self.private else []

@@ -303,6 +303,45 @@ def main():
             got = until("after a cut", state="off" if "off" in text else "synced")
             seen.append(got["state"])
         ok("the power is cut %d times while the file is written: it is always complete, and counts at the start (%s)" % (cuts, ", ".join(seen)))
+        def at_start(what):
+            """What the clock said when Linux started, on a device that no server answers"""
+            nonlocal d
+            network.answers = False
+            d = start(what)
+            now, up = d.run("date +%s; cat /proc/uptime").split()[:2]
+            return int(now) - float(up)
+
+        def goes_on(what):
+            now = int(d.run("date +%s"))
+            d.off()
+            behind = now - at_start(what)
+            if not -20 < behind < every + 20:
+                fail("%s: the clock starts %d s before the end" % (what, behind))
+
+        every = 20
+        network.answers = True
+        apply("on again", "ntp on\nserver time.example.org\n")
+        until("on again", state="synced")
+        d.run("echo gluur_clock_every=%d > /var/lib/gluur/gluur.conf; sync; pkill -f 'time watch'" % every)
+        time.sleep(every + 10)
+        goes_on("the plug, without a network")
+        until("the plug, without a network", state="waiting")
+        time.sleep(every + 10)
+        goes_on("the plug again, and no server since")
+        d.run("dd if=/dev/zero of=/var/lib/gluur/full bs=1M 2> /dev/null; touch -d @1000000000 /var/lib/gluur/misc/shutdowntime")
+        time.sleep(every + 10)
+        goes_on("nothing fits on the partition any more")
+        d.run("rm /var/lib/gluur/full")
+        ok("the plug is pulled, and no time server answers: the clock starts at most %d s before the end, also when the partition is full" % (every + 20))
+
+        built = int(d.run("cat /usr/share/gluur/date"))
+        for what in "touch -d @1000000000 $f", "rm $f", ": > $f; touch -d @0 $f":
+            d.run("echo gluur_clock_every=3600 > /var/lib/gluur/gluur.conf; pkill -f 'time watch'; f=/var/lib/gluur/misc/shutdowntime; %s; sync" % what)
+            time.sleep(6)
+            d.off()
+            if not built <= at_start(what) < built + 20:
+                fail("%s: the clock does not start with the date of the version" % what)
+        ok("the stored time is old, missing or empty: the clock starts with the date of the version")
         log = d.run("logread | grep -c 'gluur.*time: '; cat /run/openrc/rc.log 2> /dev/null | grep -i error || :")
         if re.search("(?i)error", log):
             fail(log)

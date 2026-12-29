@@ -8,12 +8,14 @@
 Each feature has a check here. All are tried, also after one that is missing. A start needs debugfs from e2fsprogs. That a file is there
 does not prove that the hardware works with it.
 """
+import calendar
 import hashlib
 import json
 import os
 import re
 import stat
 import sys
+import time
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -222,6 +224,9 @@ def srtp(card):
 def set_time(card):
     need({"/usr/lib/gluur/time", "/etc/init.d/gluur-time", "/etc/runlevels/default/gluur-time"} <= set(card.system), "nothing sets the clock")
     need(b"ntpd" in card.file("/bin/busybox"), "there is no ntpd")
+    card.has("/etc/runlevels/boot/gluur-clock")
+    made = calendar.timegm(time.strptime(re.search("^date: (.*) UTC$", card.manifest, re.M).group(1), "%Y-%m-%d %H:%M:%S"))
+    need(int(card.file("/usr/share/gluur/date")) >= made > 1798000000, "the clock can start before the date of this version")
 
 
 @check("screen", live=True)

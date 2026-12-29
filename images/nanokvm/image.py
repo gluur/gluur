@@ -7,6 +7,7 @@ import bootsd
 import mark
 
 SETTINGS = "/etc/conf.d/gluur"
+DATE = "/usr/share/gluur/date"
 
 IMAGE = Image(
     title="Gluur SD card image",
@@ -86,6 +87,9 @@ def assemble(b):
     server(b)
     system.add("/etc/gluur-image", b.id.encode() + b"\n")
     system.add("/etc/gluur-system-version", b.version.encode() + b"\n")  # the server and an update compare it
+    # The clock of the device never starts earlier. The archive has the date of its own repository.
+    other = b.system.text(DATE).strip() if DATE in b.system else "0"
+    system.add(DATE, b"%d\n" % max(b.date, int(other)))
     system.add("/usr/share/gluur/manifest.txt", b.manifest)
     if b.has("licences"):
         for name, data in b.input("licences").items():
