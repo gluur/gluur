@@ -322,7 +322,7 @@ def main():
         network.answers = True
         apply("on again", "ntp on\nserver time.example.org\n")
         until("on again", state="synced")
-        d.run("echo gluur_clock_every=%d > /var/lib/gluur/gluur.conf; sync; pkill -f 'time watch'" % every)
+        d.run("echo gluur_clock_every=%d > /var/lib/gluur/gluur.conf; sync; pkill -f '[t]ime watch'" % every)
         time.sleep(every + 10)
         goes_on("the plug, without a network")
         until("the plug, without a network", state="waiting")
@@ -336,7 +336,7 @@ def main():
 
         built = int(d.run("cat /usr/share/gluur/date"))
         for what in "touch -d @1000000000 $f", "rm $f", ": > $f; touch -d @0 $f":
-            d.run("echo gluur_clock_every=3600 > /var/lib/gluur/gluur.conf; pkill -f 'time watch'; f=/var/lib/gluur/misc/shutdowntime; %s; sync" % what)
+            d.run("echo gluur_clock_every=3600 > /var/lib/gluur/gluur.conf; pkill -f '[t]ime watch'; f=/var/lib/gluur/misc/shutdowntime; %s; sync" % what)
             time.sleep(6)
             d.off()
             if not built <= at_start(what) < built + 20:
