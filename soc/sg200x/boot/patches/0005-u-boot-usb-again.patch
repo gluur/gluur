@@ -1,0 +1,205 @@
+USB drive: go on after a reset of the bus and after the cable was out
+
+The computer found the device again, but no disk. A reset of the bus, or a new plug, sets the
+controller back, and with it the endpoints of the drive. The computer chooses the
+configuration again, and the driver of the drive has to set the endpoints up for it. It
+marked that as an exception, but it was waiting for the next command, and that wait did not
+look for exceptions. So no endpoint worked any more. The driver of Linux, from which this one
+comes, stops each wait for them.
+
+A wrong command ended the drive. Now only Ctrl-C and a drive without use do. Ctrl-C also
+counts if a command waits for the computer.
+
+The computer can ask for a reset of the storage after an error. That got no answer: the length
+of the answer was not set to zero.
+
+A transfer that is given up is stopped in the controller too, in the order of the driver of
+Linux. After a second reset in a row the address is zero again, and endpoint 0 waits for a new
+request.
+
+--- a/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg.c
++++ b/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg.c
+@@ -771,6 +771,55 @@
+ 	kfree(req);
+ }
+ 
++static int wait_bit(u32 *addr, u32 bit)
++{
++	int i;
++
++	for (i = 0; i < 1000; i++) {
++		if (readl(addr) & bit)
++			return 0;
++		udelay(1);
++	}
++	return -ETIMEDOUT;
++}
++
++/*
++ * Stop what the controller does at this endpoint, in the order of the driver of Linux. After a
++ * reset of the bus nothing runs. If it does not stop in time we go on: the next transfer sets
++ * everything again.
++ */
++static void ep_stop(struct dwc2_ep *ep)
++{
++	u32 num = ep_index(ep);
++
++	if (ep_is_in(ep)) {
++		struct dwc2_dev_in_endp *in = &reg->in_endp[num];
++
++		if (!(readl(&in->diepctl) & DEPCTL_EPENA)) {
++			writel(TRANSFER_DONE, &in->diepint);
++			return;
++		}
++		writel(readl(&in->diepctl) | DEPCTL_SNAK, &in->diepctl);
++		wait_bit(&in->diepint, IN_EP_NAK_EFFECT);
++		writel(readl(&in->diepctl) | DEPCTL_EPDIS | DEPCTL_SNAK, &in->diepctl);
++		wait_bit(&in->diepint, EPDISBLD);
++		writel(EPDISBLD | TRANSFER_DONE, &in->diepint);
++	} else {
++		struct dwc2_dev_out_endp *out = &reg->out_endp[num];
++
++		if (!(readl(&out->doepctl) & DEPCTL_EPENA)) {
++			writel(TRANSFER_DONE, &out->doepint);
++			return;
++		}
++		writel(readl(&reg->dctl) | SET_GLOBAL_OUT_NAK, &reg->dctl);
++		wait_bit(&reg->gintsts, INT_GOUTNakEff);
++		writel(readl(&out->doepctl) | DEPCTL_EPDIS | DEPCTL_SNAK, &out->doepctl);
++		wait_bit(&out->doepint, EPDISBLD);
++		writel(EPDISBLD | TRANSFER_DONE, &out->doepint);
++		writel(readl(&reg->dctl) | CLEAR_GLOBAL_OUT_NAK, &reg->dctl);
++	}
++}
++
+ /* dequeue JUST ONE request */
+ static int dwc2_dequeue(struct usb_ep *_ep, struct usb_request *_req)
+ {
+@@ -796,6 +845,7 @@
+ 		return -EINVAL;
+ 	}
+ 
++	ep_stop(ep);
+ 	done(ep, req, -ECONNRESET);
+ 
+ 	spin_unlock_irqrestore(&ep->dev->lock, flags);
+--- a/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg_regs.h
++++ b/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg_regs.h
+@@ -171,6 +171,8 @@
+ /* DWC2_UDC_OTG_DCTL device control register */
+ #define NORMAL_OPERATION		(0x1<<0)
+ #define SOFT_DISCONNECT		(0x1<<1)
++#define SET_GLOBAL_OUT_NAK		(0x1<<9)
++#define CLEAR_GLOBAL_OUT_NAK		(0x1<<10)
+ 
+ /* DWC2_UDC_OTG_DAINT device all endpoint interrupt register */
+ #define DAINT_OUT_BIT			(16)
+@@ -215,6 +217,7 @@
+ #define NON_ISO_IN_EP_TIMEOUT		(0x1<<3)
+ #define CTRL_OUT_EP_SETUP_PHASE_DONE	(0x1<<3)
+ #define AHB_ERROR			(0x1<<2)
++#define IN_EP_NAK_EFFECT		(0x1<<6)
+ #define EPDISBLD			(0x1<<1)
+ #define TRANSFER_DONE			(0x1<<0)
+ 
+--- a/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg_xfer_dma.c
++++ b/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg_xfer_dma.c
+@@ -573,6 +573,7 @@
+ 		debug_cond(DEBUG_ISR,
+ 			"\tReset interrupt - (GOTGCTL):0x%x\n", usb_status);
+ 		writel(INT_RESET, &reg->gintsts);
++		clear_feature_flag = 0;
+ 
+ 		if ((usb_status & 0xc0000) == (0x3 << 18)) {
+ 			if (reset_available) {
+@@ -583,8 +584,16 @@
+ 				dev->ep0state = WAIT_FOR_SETUP;
+ 				reset_available = 0;
+ 				dwc2_udc_pre_setup();
+-			} else
++			} else {
++				/* The second reset in a row: only the address, and
++				 * what the computer did not finish at endpoint 0 */
+ 				reset_available = 1;
++				writel(readl(&reg->dcfg) & ~DEVICE_ADDRESS(0x7f),
++				       &reg->dcfg);
++				dev->ep0state = WAIT_FOR_SETUP;
++				if (!(readl(&reg->out_endp[EP0_CON].doepctl) & DEPCTL_EPENA))
++					dwc2_udc_pre_setup();
++			}
+ 
+ 		} else {
+ 			reset_available = 1;
+@@ -767,7 +776,7 @@
+  */
+ static void udc_set_address(struct dwc2_udc *dev, unsigned char address)
+ {
+-	u32 ctrl = readl(&reg->dcfg);
++	u32 ctrl = readl(&reg->dcfg) & ~DEVICE_ADDRESS(0x7f);
+ 	writel(DEVICE_ADDRESS(address) | ctrl, &reg->dcfg);
+ 
+ 	dwc2_udc_ep0_zlp(dev);
+--- a/u-boot-2021.10/drivers/usb/gadget/f_mass_storage.c
++++ b/u-boot-2021.10/drivers/usb/gadget/f_mass_storage.c
+@@ -327,6 +327,7 @@
+ 	unsigned int		short_packet_received:1;
+ 	unsigned int		bad_lun_okay:1;
+ 	unsigned int		running:1;
++	unsigned int		stop:1;
+ 
+ 	int			thread_wakeup_needed;
+ 	struct completion	thread_notifier;
+@@ -631,6 +632,10 @@
+ 
+ 	/* Wait until a signal arrives or we are woken up */
+ 	for (;;) {
++		/* The computer wants something else, such as a new configuration
++		 * after a reset of the bus. What we wait for never comes then. */
++		if (exception_in_progress(common))
++			return -EINTR;
+ 		if (common->thread_wakeup_needed)
+ 			break;
+ 
+@@ -642,6 +647,8 @@
+ 		if (k == 10) {
+ 			/* Handle CTRL+C */
+ 			if (ctrlc())
++				common->stop = 1;	/* also if a command waits */
++			if (common->stop)
+ 				return -EPIPE;
+ 
+ 			/* Check cable connection */
+@@ -2346,8 +2353,10 @@
+ 				       &common->fsg->atomic_bitflags))
+ 			usb_ep_clear_halt(common->fsg->bulk_in);
+ 
+-		if (common->ep0_req_tag == exception_req_tag)
++		if (common->ep0_req_tag == exception_req_tag) {
++			common->ep0req->length = 0;	/* composite.c set another */
+ 			ep0_queue(common);	/* Complete the status stage */
++		}
+ 
+ 		break;
+ 
+@@ -2386,15 +2395,19 @@
+ 
+ 		if (!common->running) {
+ 			ret = sleep_thread(common);
+-			if (ret)
++			if (ret && ret != -EINTR)
+ 				return ret;
+ 
+ 			continue;
+ 		}
+ 
++		/* Only Ctrl-C and a drive without use end it. A wrong command does
++		 * not, and an exception has its turn in the next call. */
+ 		ret = get_next_command(common);
+-		if (ret)
++		if (ret == -EPIPE || ret == -EIO)
+ 			return ret;
++		if (ret)
++			continue;
+ 
+ 		if (!exception_in_progress(common))
+ 			common->state = FSG_STATE_DATA_PHASE;

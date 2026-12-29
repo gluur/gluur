@@ -24,7 +24,8 @@ folder, qemu, data = sys.argv[1:]
 os.chdir(folder)
 MACHINE = [qemu, "-L", data] + "-M virt -cpu thead-c906 -m 512 -smp 1 -display none -monitor none -no-reboot -kernel uboot/u-boot.bin".split()
 KERNEL = {"a": 0x99000, "b": 0xa1000}
-END = r"gluur: kernel started\n(?:gluur: .*\n)+|gluur: the drive is open\n|gluur: nothing starts\n"
+END = r"gluur: kernel started\n(?:gluur: .*\n)+|gluur: the drive is open.*\n|gluur: nothing starts\n"
+TIMED = r"gluur: test ends.*\n"
 NO_WRITES = "blkdebug,file.inject-error.0.event=none,file.inject-error.0.iotype=write,file.inject-error.0.errno=5,file.image.filename="
 
 
@@ -60,7 +61,7 @@ def make(name, settings, files, copies, screen, systems="ab"):
         f.truncate(512 << 20)
 
 
-def start(name, writes=True):
+def start(name, writes=True, end=END):
     """The text on the serial line up to the first end, without colours"""
     drive = "id=card,if=none,format=raw,file.driver=" + ("file,file.filename=" if writes else NO_WRITES) + name
     with open(name + ".text", "wb") as out:
@@ -68,7 +69,7 @@ def start(name, writes=True):
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
     begin, text = time.time(), ""
     try:
-        while time.time() - begin < 40 and not re.search(END, text):
+        while time.time() - begin < 40 and not re.search(end, text):
             gone = machine.poll() is not None
             time.sleep(0.05)
             with open(name + ".text", errors="replace") as f:
@@ -92,14 +93,24 @@ def said(text):
     return out
 
 
-def state(keep="a", once=False):
-    return [mark.pack(4, keep, False), mark.pack(5, keep, once)]
+def state(keep="a", once=False, idle=None, old=None):
+    return [mark.pack(4, keep, False, old), mark.pack(5, keep, once, idle)]
+
+
+def opens(minutes):
+    if not minutes:
+        return "the drive is open, and does not close by itself"
+    return "the drive is open, and closes after %s without use" % time_of(minutes)
+
+
+def time_of(minutes):
+    return "1 minute" if minutes == 1 else "%d minutes" % minutes
 
 
 CUBE, PCIE, NONE, AUTO = "cube", "pcie", "none", "auto"
 FILE = [("usb-drive", b"")]
 DISPLAY = b"test_display=1\n"
-OPEN = "the drive is open"
+OPEN = opens(5)
 CASES = (
     # name, more settings, files, mark, display of the image, systems, writes, what happens at the first start, and at the second
     ("no-display-named", b"", [], state(), NONE, "ab", True, ["none starting", "a kept"], None),
@@ -108,7 +119,7 @@ CASES = (
     ("display-there", DISPLAY, [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
     ("find-cube", DISPLAY + b"test_found=cube\n", [], state(), AUTO, "ab", True, ["cube starting", "a kept"], None),
     ("find-pcie", b"test_found=pcie\n", [], state("a", True), AUTO, "ab", True, ["pcie starting", "pcie trial", "b trial"], ["pcie starting", "pcie previous", "a kept"]),
-    ("find-none", b"test_button=11000\n", [], state(), AUTO, "ab", True, ["none starting", "a kept"], None),
+    ("find-none", b"test_button=4000\n", [], state(), AUTO, "ab", True, ["none starting", "a kept"], None),
     ("trial", DISPLAY, [], state("a", True), CUBE, "ab", True, ["cube starting", "cube trial", "b trial"], ["cube starting", "cube previous", "a kept"]),
     ("trial-no-kernel", b"", [], state("a", True), CUBE, "a", True, ["cube starting", "cube trial", "b trial", "cube previous", "a kept"], ["cube starting", "cube previous", "a kept"]),
     ("other", b"", [], state(), CUBE, "b", True, ["cube starting", "a kept", "cube other", "b other"], None),
@@ -120,10 +131,30 @@ CASES = (
     ("file-no-system", b"", FILE, state(), CUBE, "", True, ["cube starting", OPEN], ["cube starting", "a kept", "cube other", "b other", "cube nothing", "nothing starts"]),
     ("page", b"", [], state("b", "usb"), CUBE, "ab", True, ["cube starting", OPEN], ["cube starting", "b kept"]),
     ("page-stays", b"", [], state("b", "usb"), CUBE, "ab", False, ["cube starting", "b kept"], ["cube starting", "b kept"]),
-    ("button", b"test_button=11000\n", [], state(), CUBE, "ab", True, ["cube starting", "button", OPEN], None),
-    ("button-short", b"test_button=3000\n", [], state(), CUBE, "ab", True, ["cube starting", "button", "a kept"], None),
-    ("button-no-display", b"test_button=11000\n", [], state(), NONE, "ab", True, ["none starting", "a kept"], None),
+    ("button", b"test_button=4000\n", [], state(), CUBE, "ab", True, ["cube starting", "button", OPEN], None),
+    ("button-short", b"test_button=2000\n", [], state(), CUBE, "ab", True, ["cube starting", "button", "a kept"], None),
+    ("button-no-display", b"test_button=4000\n", [], state(), NONE, "ab", True, ["none starting", "a kept"], None),
+    # The time without use: gluur_idle in uEnv.txt, and gluur_page_idle in the mark, which counts first
+    *(("idle-%d" % m, b"gluur_idle=%d\n" % m, FILE, state(), CUBE, "ab", True, ["cube starting", opens(m)], None) for m in (0, 1, 5, 15, 60)),
+    *(("idle-wrong-%d" % n, b"gluur_idle=" + text + b"\n", FILE, state(), CUBE, "ab", True, ["cube starting", opens(5)], None)
+      for n, text in enumerate((b"", b"7", b"-1", b"01", b"1x", b"off", b"600"))),
+    *(("mark-idle-%d" % m, b"gluur_idle=%d\n" % (1 if m != 1 else 60), FILE, state(idle=str(m)), CUBE, "ab", True, ["cube starting", opens(m)], None) for m in (0, 1, 5, 15, 60)),
+    ("mark-idle-wrong", b"gluur_idle=60\n", FILE, state(idle="9"), CUBE, "ab", True, ["cube starting", opens(5)], None),
+    ("mark-idle-old", b"gluur_idle=60\n", FILE, state(old="1"), CUBE, "ab", True, ["cube starting", opens(60)], None),
+    ("mark-idle-first", b"", FILE, [mark.pack(6, "a", False, "15"), mark.pack(5, "a", False, "1")], CUBE, "ab", True, ["cube starting", opens(15)], None),
+    ("mark-idle-damaged", b"gluur_idle=60\n", FILE, [bytes(512), b"x" + mark.pack(5, "a", False, "1")[1:]], CUBE, "ab", True, ["cube starting", opens(60)], None),
+    ("mark-idle-page", b"gluur_idle=60\n", [], state("b", "usb", "15", "1"), CUBE, "ab", True, ["cube starting", opens(15)], ["cube starting", "b kept"]),
+    ("mark-idle-trial", b"", [], state("a", True, "0"), CUBE, "ab", True, ["cube starting", "cube trial", "b trial"], ["cube starting", "cube previous", "a kept"]),
+    *(("closes-%d" % m, b"test_clock=1000\ngluur_idle=%d\n" % m, FILE, state(), CUBE, "ab", True,
+       ["cube starting", opens(m)] + (["the drive is closed, not used for " + time_of(m)] if m else []), None) for m in (0, 1, 5, 15, 60)),
 )
+
+
+def newest(copies):
+    """gluur_page_idle in the copy of the mark that counts, or None"""
+    number, block = max(((mark.unpack(c) or (0,))[0], c) for c in copies)
+    found = re.search(rb"\0gluur_page_idle=([^\0]*)\0", block) if number else None
+    return found and found.group(1)
 
 
 def changed(name, before):
@@ -138,14 +169,23 @@ def case(name, settings, files, copies, screen, systems, writes, first, second):
     for n, want in enumerate((first, second)):
         if want is None:
             continue
-        text = start(path, writes)
+        timed = b"test_clock" in settings
+        text = start(path, writes, TIMED if timed else END)
         if said(text) != want:
             return "start %d: %s instead of %s\n%s" % (n + 1, said(text), want, text[-1200:])
+        if timed:
+            minutes = int(re.search(rb"gluur_idle=(\d+)", settings).group(1)) or 180
+            seconds = int(re.search(r"test ends after (\d+)", text).group(1))
+            if not minutes * 60 <= seconds < minutes * 60 + 30:
+                return "%d seconds instead of %d minutes" % (seconds, minutes)
+        now = blocks(path)
+        if newest(copies) != newest([now[mark.FIRST], now[mark.SECOND]]):
+            return "start %d: the time in the mark was %s, and is %s" % (n + 1, newest(copies), newest([now[mark.FIRST], now[mark.SECOND]]))
         shown = "gluur.screen=" in text
         if shown != (settings.startswith(DISPLAY) and "gluur: kernel started" in text):
             return "start %d: Linux is told of a display: %s" % (n + 1, shown)
     # Only the mark, and the lists of files in the first partition. FAT16 has two tables of up to 256 sectors and 32 for the names.
-    allowed = {mark.FIRST, mark.SECOND} if copies[1] != mark.pack(5, "a", False) and copies[1] != mark.pack(5, "b", False) else set()
+    allowed = {mark.FIRST, mark.SECOND} if b"\0gluur_once=yes\0" in copies[1] or b"\0gluur_once=usb\0" in copies[1] else set()
     if files:
         allowed |= set(range(1, 1 + 1 + 2 * 256 + 32 + 32))
     wrong = changed(path, before) - (allowed if writes else set())

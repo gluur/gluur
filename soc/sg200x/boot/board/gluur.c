@@ -5,8 +5,11 @@
  *
  *     gluur find                   looks for the display, and puts its name into gluur_screen
  *     gluur show DISPLAY SCREEN    a screen of screen.c
- *     gluur button DISPLAY         true if a person held the button for 10 seconds, and let go
+ *     gluur button DISPLAY         true if a person held the button for 3 seconds, and let go
  *     gluur drive DISPLAY          the whole card as a USB drive. Then the device restarts
+ *
+ * The drive ends when the computer ejects it, or after gluur_idle minutes without reading and
+ * writing: 1, 5, 15 or 60, and 0 for never. With anything else it is 5.
  *
  * DISPLAY is "cube" or "pcie". With anything else, no pin of the board is touched. How it is
  * found, and why that is safe: screen.h.
@@ -20,12 +23,52 @@
 #include <linux/delay.h>
 #include "screen.h"
 
-#define HOLD_MS		10000
+#define HOLD_MS		3000
 #define STUCK_MS	60000
 
 static int known(const char *name)
 {
 	return !strcmp(name, "cube") || !strcmp(name, "pcie");
+}
+
+static unsigned int idle_minutes;
+
+static void read_idle(void)
+{
+	static const struct { const char *text; unsigned int minutes; } times[] = {
+		{ "0", 0 }, { "1", 1 }, { "5", 5 }, { "15", 15 }, { "60", 60 },
+	};
+	const char *text = env_get("gluur_idle");
+	int i;
+
+	idle_minutes = 5;
+	for (i = 0; text && i < ARRAY_SIZE(times); i++)
+		if (!strcmp(text, times[i].text))
+			idle_minutes = times[i].minutes;
+}
+
+/* Is the drive unused for too long, after so many ms? */
+static int idle_over(ulong ms)
+{
+	return idle_minutes && ms >= idle_minutes * 60000UL;
+}
+
+static void say_open(void)
+{
+	if (idle_minutes)
+		printf("gluur: the drive is open, and closes after %u minute%s without use\n",
+		       idle_minutes, idle_minutes == 1 ? "" : "s");
+	else
+		puts("gluur: the drive is open, and does not close by itself\n");
+}
+
+static void say_closed(const char *why)
+{
+	if (why)
+		printf("gluur: the drive is closed, %s\n", why);
+	else
+		printf("gluur: the drive is closed, not used for %u minute%s\n",
+		       idle_minutes, idle_minutes == 1 ? "" : "s");
 }
 
 #ifdef CONFIG_TARGET_QEMU_VIRT
@@ -63,11 +106,23 @@ static int pressed(void)
 	return get_timer(begin) < env_get_ulong("test_button", 10, 0);
 }
 
+/* test_clock: the clock of the drive runs so many times as fast, for three hours at most. */
 static int drive(const char *name)
 {
+	ulong fast = env_get_ulong("test_clock", 10, 0), begin = get_timer(0), ms;
+
 	if (env_get("test_no_usb"))
 		return -1;
-	puts("gluur: the drive is open\n");
+	read_idle();
+	say_open();
+	do {
+		ms = get_timer(begin) * fast;
+		if (idle_over(ms)) {
+			say_closed(NULL);
+			break;
+		}
+	} while (ms < 3 * 3600 * 1000);
+	printf("gluur: test ends after %lu seconds\n", ms / 1000);
 	for (;;)
 		;
 }
@@ -192,8 +247,6 @@ static int pressed(void)
 
 /* ---- The card as a USB drive ---- */
 
-/* It ends when the computer ejects it, or after so long without reading and writing. */
-#define IDLE_MS		(60 * 60 * 1000)
 /* The picture goes to another place. */
 #define MOVE_MS		(5 * 1000)
 
@@ -219,6 +272,7 @@ static void usb_state(void)
 		0x040, 0x048, 0x04c, 0x050,	/* version of the core, and what it has */
 		0x000, 0x008, 0x00c, 0x010, 0x014,	/* session, AHB, USB, reset, events */
 		0x800, 0x804, 0x808, 0xb00,	/* address, connected, speed, endpoint 0 */
+		0x920, 0xb40, 0xb50, 0x81c,	/* endpoints 1 and 2 of the drive, events */
 	};
 	int i;
 
@@ -228,15 +282,27 @@ static void usb_state(void)
 	puts("\n");
 }
 
-/* Says once that the computer gave the drive a number, as it does with every device. */
+/*
+ * Says each time that the computer gave the drive a number, as it does with every device: after
+ * the start, a reset of the port and a new plug. The state follows 2 seconds later, 5 times.
+ */
 static void usb_found(void)
 {
-	static u32 before;
+	static u32 before, states, waiting;
+	static ulong since;
 	u32 now = mmio_read_32(USB + USB_ADDRESS) >> 4 & 0x7f;
 
-	if (now && !before)
+	if (now && now != before) {
 		printf("gluur: the computer found the drive, %s speed\n",
 		       mmio_read_32(USB + 0x808) & 6 ? "full" : "high");
+		since = get_timer(0);
+		waiting = 1;
+	}
+	if (waiting && get_timer(since) > 2000) {
+		waiting = 0;
+		if (states++ < 5)
+			usb_state();
+	}
 	before = now;
 }
 
@@ -262,7 +328,7 @@ int g_dnl_board_usb_cable_connected(void)
 			usb_state();
 		screen_show(display, "drive", ++moves);
 	}
-	return get_timer(last_transfer) < IDLE_MS;
+	return !idle_over(get_timer(last_transfer));
 }
 
 static int drive(const char *name)
@@ -280,6 +346,7 @@ static int drive(const char *name)
 	card.name = "SD card";
 	card.block_dev = *device;
 
+	read_idle();
 	display = name;
 	last_transfer = last_move = get_timer(0);
 	usb_clocks();
@@ -293,24 +360,24 @@ static int drive(const char *name)
 	if (known(name))
 		light(1);
 	screen_show(name, "drive", 0);
-	puts("gluur: the drive is open\n");
+	say_open();
 	usb_clocks();
 	usb_state();
 	while (!fsg_ejected) {
 		usb_gadget_handle_interrupts(0);
 		if (fsg_main_thread(NULL)) {
-			why = get_timer(last_transfer) < IDLE_MS ? "stopped at the serial line" : "not used for an hour";
+			why = idle_over(get_timer(last_transfer)) ? NULL : "stopped at the serial line";
 			break;
 		}
 		if (!g_dnl_board_usb_cable_connected()) {
-			why = "not used for an hour";
+			why = NULL;
 			break;
 		}
 	}
 	/* The computer still gets the answer to its last command. */
 	for (end = get_timer(0); fsg_ejected && get_timer(end) < 500;)
 		usb_gadget_handle_interrupts(0);
-	printf("gluur: the drive is closed, %s\n", why);
+	say_closed(why);
 	g_dnl_unregister();
 	usb_gadget_release(0);
 	mdelay(500);
