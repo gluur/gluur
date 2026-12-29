@@ -2,10 +2,10 @@
 
 [boot-loader]
 version = v0.1.0-rc.6
-commit = 41e3480a963017c2ed1218b34b97d10d59953f90
+commit = 23f4935cc1ec7196fa49d24b549dd8c81cf437cf
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fip.bin
-sha256 = a8c91e346fd7ba01c8bf8a0daa3ac128ab6a70db1a770bf0f1a4531b20a2d695
+sha256 = 2eecaefa45a1a46bf9fddef0a0a37d250c4e9ab973e17e3d20b6f4b0815d7003
 note = built from soc/sg200x/boot there, by soc/build.sh
 
 [kernel]
