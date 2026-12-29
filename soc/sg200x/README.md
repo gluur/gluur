@@ -3,7 +3,7 @@
 Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development. It was tested on a NanoKVM PCIe on 2026-12-28, and the NanoKVM images use it since 0.1.0-rc.4.
+> This is in development. It was tested on a NanoKVM Cube and a NanoKVM PCIe on 2026-12-29, and the NanoKVM images use it since 0.1.0-rc.4.
 
 ## What comes from where
 
