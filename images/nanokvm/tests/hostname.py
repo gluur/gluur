@@ -4,7 +4,8 @@
 
     images/nanokvm/tests/hostname.py UBOOT KERNEL IMAGE KEY WORK
 
-As for clock.py, whose network it uses. This program also is another device there, which has some of the names already.
+As for clock.py, whose network it uses. This program also is another device there, which has some of the names already, and in the end a
+second real one has the same name.
 CUTS=N cuts the power at N moments while the name is written, 4 without it.
 """
 import json
@@ -28,6 +29,7 @@ from trial import fail  # noqa: E402
 
 FILE = "/var/lib/gluur/state/system/hostname"
 RIVAL, GROUP = bytes((10, 0, 2, 60)), bytes((224, 0, 0, 251))
+OTHER = b"\x52\x55\x0a\x00\x02\x10"
 OWN = "gluur"  # the image does not know the number of a chip here
 
 
@@ -36,7 +38,18 @@ class Network(clock.Network):
 
     def __init__(self):
         self.taken, self.announced, self.asked_with, self.addresses = set(), [], [], set()
+        self.other = None
         super().__init__()
+
+    def meet(self, other):
+        """What one device says with mDNS reaches the other. Both have 10.0.2.15 and the same address of Ethernet, so the packets change on the way."""
+        self.other, other.other = other, self
+
+    def pass_on(self, f):
+        data = f[14 + (f[14] & 15) * 4 + 8:]
+        data = data.replace(bytes((10, 0, 2, 15)), bytes((10, 0, 2, 16))).replace(b"\x0215\x012\x010\x0210\x07in-addr", b"\x0216\x012\x010\x0210\x07in-addr")
+        to = b"\x01\0\x5e\0\0\xfb"
+        self.other.device[0].sendto(to + OTHER + b"\x08\0" + clock.ip(bytes((10, 0, 2, 16)), GROUP, 5353, 5353, data), self.other.device[1])
 
     def frame(self, f):
         self.addresses.add(f[6:12])
@@ -46,6 +59,8 @@ class Network(clock.Network):
         if f[12:14] == b"\x08\0" and f[23] == 17:
             at = 14 + (f[14] & 15) * 4
             data = f[at + 8:]
+            if f[at + 2:at + 4] == b"\x14\xe9" and self.other:
+                self.pass_on(f)
             if f[at + 2:at + 4] == b"\x14\xe9" and not data[2] & 0x80:
                 place = 12
                 for _ in range(struct.unpack_from(">H", data, 4)[0]):
@@ -68,15 +83,20 @@ def main():
     version = card.files["/etc/gluur-system-version"][1].decode().strip()
     network = Network()
     last = time.time()
-    cookie, address = "", None
+    cookie, address, other = "", None, None
+
+    def swap():
+        """The other one of two devices"""
+        nonlocal d, network, cookie, address, other
+        (d, network, cookie, address), other = other, (d, network, cookie, address)
 
     def ok(text):
         nonlocal last
         print("ok: %s [%d s]" % (text, time.time() - last), flush=True)
         last = time.time()
 
-    def start(what):
-        device = trial.Device(program, card.disk, key, network.options())
+    def start(what, disk=card.disk):
+        device = trial.Device(program, disk, key, network.options())
         device.starts(what, "a", "kept", version=version)
         return device
 
@@ -221,8 +241,49 @@ def main():
         ok("gluur.toml on the card gives a name, and the page changes it")
         if len(network.addresses) != 1:
             fail("addresses of Ethernet: %s" % [a.hex() for a in network.addresses])
+
+        # The system cannot take the name. "identity" comes from a file that is only there until the next start.
+        d.run("printf '#!/bin/sh\\necho no name >&2\\nexit 1\\n' > /run/no; chmod 755 /run/no; mount --bind /run/no /usr/lib/gluur/identity")
+        begin = time.time()
+        got = ask("POST", "/api/hostname", {"name": "never", "password": page_of.SECRET})
+        said = d.run("hostname; cat /run/gluur-name; logread | grep -c 'no name' || :").split()
+        if got["settled"] or got["used"] != "last-one.local" or said[:2] != ["last-one", "last-one.local"] or said[2] == "0":
+            fail("a name that cannot be set: the page says %s, the system %s" % (got, said))
+        if "never" in network.announced:
+            fail("a name that cannot be set is announced")
+        print("    the page answers after %d s: %s" % (time.time() - begin, json.dumps(got)), flush=True)
+        d.restart()
+        d.starts("a name that could not be set, after a restart", "a", "kept", version=version)
+        is_called("a name that could not be set, after a restart", "never")
+        ok("a name that the system cannot set: the page says that %s is in use; the next start takes the new one" % got["used"])
+
+        log_in()
+        rename("before the second device", "room")
+        first, network = network, Network()
+        other = d, first, cookie, address
+        cookie, address = "", None
+        disks = trial.Card(linux, image, work, "second", "gluur.limit=900")
+        d = start("the second device", disks.disk)
+        network.meet(first)
+        ask("POST", "/api/setup", {"name": "owner", "password": page_of.SECRET})
+        took = rename("the same name in the second device", "room", "room-2")
+        swap()
+        is_called("the first device", "room")
+        swap()
+        rename("the second device, empty", "")
+        rename("the second device again", "room", "room-2")
+        swap()
+        rename("the first device goes away", "room-a")
+        swap()
+        is_called("the second device keeps its name until it starts again", "room", "room-2")
+        d.restart()
+        d.starts("the second device, after a restart", "a", "kept", version=version)
+        is_called("the second device, after a restart", "room")
+        ok("two devices get the same name: the second is room-2.local after %d s, also in its certificate, and room.local after the first one has another name and it started again" % took)
     finally:
         d.off()
+        if other:
+            other[0].off()
 
 
 if __name__ == "__main__":
