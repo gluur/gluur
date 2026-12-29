@@ -57,6 +57,8 @@ boot_build() {
 	cp "$b/cvi_board_memmap.h" "$t/fsbl/build/"
 	cp "$b/cvi_board_memmap.h" "$b/cvipart.h" "$u/include/"
 	cp "$b/cvi_board_init.c" "$u/board/cvitek/"
+	cp "$b/gluur.c" "$b"/screen.[ch] "$common"/boot-screen/*.[ch] "$u/board/cvitek/mars/"
+	echo "obj-y += gluur.o screen.o screens.o picture.o" >> "$u/board/cvitek/mars/Makefile"
 	cp "$b/sg2002_licheervnano_sd.dts" "$u/arch/riscv/dts/"
 	cp "$b/u-boot.config" "$t/out/.config"
 	cp "$b/opensbi.config" "$t/opensbi/platform/generic/configs/gluur_defconfig"

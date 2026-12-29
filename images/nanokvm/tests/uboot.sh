@@ -15,6 +15,11 @@ cd "$source"
 grep -q loadenvcmd include/configs/qemu-riscv.h && { echo "this source was changed already" >&2; exit 1; }
 export ARCH=riscv SOURCE_DATE_EPOCH=1796410910
 
+# Our own command, which finds no display there
+soc=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../soc" && pwd)
+cp "$soc"/sg200x/boot/board/{gluur.c,screen.[ch]} "$soc"/common/boot-screen/*.[ch] board/emulation/qemu-riscv/
+echo "obj-y += gluur.o screen.o screens.o picture.o" >> board/emulation/qemu-riscv/Makefile
+
 # Not for QEMU: USB, fuses and clock records of the board
 sed -i "/cvi_usb/d" drivers/Makefile Makefile
 sed -i "/efuse/d" cmd/Makefile
@@ -72,6 +77,7 @@ CONFIG_DM_MMC=y
 CONFIG_MMC_PCI=y
 CONFIG_MMC_WRITE=y
 CONFIG_CMD_MMC=y
+CONFIG_FAT_WRITE=y
 CONFIG_MMC_SDHCI=y
 CONFIG_MMC_SDHCI_SDMA=y
 C
