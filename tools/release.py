@@ -5,7 +5,7 @@
     tools/release.py list FOLDER VERSION      writes FOLDER/gluur-VERSION.sha256, after a look at every file
     tools/release.py check FOLDER [KEY]       signature and checksums, before publishing and again after a download
 
-FOLDER has the files of the release and nothing else. For each device that is an image and an update, and there is the source of the boot
+FOLDER has the files of the release and nothing else: an image for each device, the updates, and the source of the boot
 loader. The owner of the key signs the list, between the two:
 
     openssl dgst -sha384 -sign KEY -out FOLDER/gluur-VERSION.sha256.sig FOLDER/gluur-VERSION.sha256
@@ -23,7 +23,8 @@ TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(TOP, "lib")]
 import fat16  # noqa: E402
 
-DEVICES = "nanokvm", "nanokvm-lite"
+IMAGES = "nanokvm-cube", "nanokvm-lite", "nanokvm-pcie"
+UPDATES = "nanokvm", "nanokvm-lite"    # the Cube and the PCIe share one
 KEY = os.path.join(TOP, "keys", "release.pub.pem")
 BOOT = 512, (32 << 20) - 512    # the first partition
 NEVER = "TEST ONLY", "PRIVATE IMAGE", "NOT FROM THE LIST"
@@ -42,7 +43,7 @@ def digest(path):
 
 
 def wanted(version):
-    return sorted(["gluur-%s-%s.%s" % (d, version, end) for d in DEVICES for end in ("img", "update")] + ["gluur-boot-sg200x-%s-source.tar.gz" % version])
+    return sorted(["gluur-%s-%s.%s" % (d, version, end) for end, all in (("img", IMAGES), ("update", UPDATES)) for d in all] + ["gluur-boot-sg200x-%s-source.tar.gz" % version])
 
 
 def look(path, version):

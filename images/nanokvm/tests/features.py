@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Does a finished image have everything that images/nanokvm/features promises, or for the NanoKVM Lite images/nanokvm-lite/features?
+"""Does a finished image have everything that images/nanokvm/features promises, or that of the image for one device, such as images/nanokvm-lite/features?
 
     images/nanokvm/tests/features.py IMAGE                 looks at the files in the image
     images/nanokvm/tests/features.py IMAGE KERNEL WORK     also starts it once in QEMU; KERNEL and WORK as for start.py
@@ -58,6 +58,9 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+SLUGS = {"nanokvm": b"none", "nanokvm-cube": b"cube", "nanokvm-pcie": b"pcie", "nanokvm-lite": b"none"}  # and the display for the boot loader
+
+
 def lines(path):
     with open(path, encoding="utf-8") as f:
         return [line.rstrip("\n") for line in f if line.strip() and not line.startswith("#")]
@@ -82,8 +85,12 @@ class Card:
         self.modules = "/lib/modules/%s/" % found.group(1)
         mark = self.file("/etc/gluur-board")
         need(mark in (b"", b"nanokvm-lite\n") and bool(mark) == ("/etc/gluur-board" in self.system), "an unknown board in /etc/gluur-board")
-        self.definition = define.load(mark.decode().strip() or "nanokvm")
-        need("\nfor: %s\n" % ", ".join(self.definition.IMAGE.boards) in self.manifest, "the manifest is for another board than the system")
+        found = [s for s in SLUGS if "\nfor: %s\n" % ", ".join(define.load(s).IMAGE.boards) in self.manifest]
+        need(len(found) == 1 and (found[0] == "nanokvm-lite") == bool(mark), "the manifest is for another board than the system")
+        self.definition = define.load(found[0])
+        # Only the image for one device with a display may name it.
+        screens = [line for line in self.boot.get("uEnv.txt", b"").split(b"\n") if line.startswith(b"gluur_screen=")]
+        need(screens == [b"gluur_screen=" + SLUGS[found[0]]], "the boot loader gets another display: %s" % screens)
 
     def file(self, path):
         return self.system.get(path, (0, b""))[1]
@@ -241,6 +248,13 @@ def screen(card, seen):
         need(status == 200 and json.loads(text)["possible"], "the page has no settings for the display: %d %s" % (status, text))
 
 
+@check("boot-screen")
+def boot_screen(card):
+    text = card.boot.get("uEnv.txt", b"")
+    need(b"gluur show ${gluur_screen} starting" in text, "the boot loader shows nothing")
+    need(sha256(card.boot.get("fip.bin", b"")) == card.sums["fip.bin"], "another boot loader, maybe without screens")
+
+
 @check("no-power")
 def no_power(card):
     need(card.file("/etc/gluur-board") == b"nanokvm-lite\n", "the system does not say that it is for the Lite")
@@ -367,7 +381,7 @@ def versions(card):
 def main():
     if len(sys.argv) not in (2, 4):
         sys.exit(__doc__)
-    known = {name for slug in ("nanokvm", "nanokvm-lite") for name in define.features(define.load(slug))}
+    known = {name for slug in SLUGS for name in define.features(define.load(slug))}
     if known != set(CHECKS):
         sys.exit("FAIL: features and checks are not the same: %s" % sorted(known ^ set(CHECKS)))
     try:

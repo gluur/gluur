@@ -8,7 +8,9 @@ people who want to build an image themselves. The [main page](README.md) says wh
 
 | Image | Boards | What it is |
 |---|---|---|
-| [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube and PCIe | Complete system |
+| [`nanokvm-cube`](images/nanokvm-cube/README.md) | NanoKVM Cube | Complete system |
+| [`nanokvm-pcie`](images/nanokvm-pcie/README.md) | NanoKVM PCIe | Complete system |
+| [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube and PCIe | What these two and the Lite are made from, and the update for both. As an image: the display is dark until Linux runs |
 | [`nanokvm-lite`](images/nanokvm-lite/README.md) | NanoKVM Lite | The same system, without power control and display |
 | [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Card for the first tests |
 
@@ -21,8 +23,8 @@ wrote ourselves comes first. The page of each image says what is ours and what i
 
 `DEVICE` is a name from the first column. `INPUTS` is a folder with the files that are built elsewhere:
 
-    ./build-image.sh --list              # all images
-    ./build-image.sh --inputs nanokvm    # what INPUTS holds for one of them
+    ./build-image.sh --list                   # all images
+    ./build-image.sh --inputs nanokvm-cube    # what INPUTS holds for one of them
 
 This writes `out/gluur-DEVICE-VERSION.img`, and beside it the same name with `.sha256` and `.manifest.txt`.
 

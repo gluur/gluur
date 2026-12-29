@@ -14,21 +14,12 @@ import zlib
 
 SIZE = 512
 FIRST, SECOND = 0x18000, 0x18400  # sectors
-SCREEN = 0x18600  # the name of the display, in the same form. Linux writes it once, U-Boot only reads it
 
 
 def pack(n, keep, once):
     """once is True, False or 'usb'"""
     data = b"gluur_mark=1\0gluur_n=%#x\0gluur_keep=%s\0gluur_once=%s\0" % (n, keep.encode(), b"usb" if once == "usb" else b"yes" if once else b"no")
     data = data.ljust(SIZE - 4, b"\0")
-    return struct.pack("<I", zlib.crc32(data)) + data
-
-
-def pack_screen(name):
-    """The block for SCREEN: cube or pcie. Without it, U-Boot touches no pin of a display."""
-    if name not in ("cube", "pcie"):
-        raise ValueError(name)
-    data = (b"gluur_screen=%s\0" % name.encode()).ljust(SIZE - 4, b"\0")
     return struct.pack("<I", zlib.crc32(data)) + data
 
 

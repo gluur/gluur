@@ -16,6 +16,7 @@ TOP = os.path.join(HERE, "..", "..", "..", "..")
 sys.path[:0] = [os.path.join(TOP, "lib"), os.path.join(TOP, "images", "nanokvm")]
 import disk  # noqa: E402
 import fat16  # noqa: E402
+import image  # noqa: E402
 import mark  # noqa: E402
 from define import Fat  # noqa: E402
 
@@ -25,25 +26,35 @@ MACHINE = [qemu, "-L", data] + "-M virt -cpu thead-c906 -m 512 -smp 1 -display n
 KERNEL = {"a": 0x99000, "b": 0xa1000}
 END = r"gluur: kernel started\n(?:gluur: .*\n)+|gluur: the drive is open\n|gluur: nothing starts\n"
 NO_WRITES = "blkdebug,file.inject-error.0.event=none,file.inject-error.0.iotype=write,file.inject-error.0.errno=5,file.image.filename="
-with open(os.path.join(TOP, "images", "nanokvm", "card", "uEnv.txt"), "rb") as f:
-    SCRIPT = f.read()
+
+
+class CARD:
+    """What image.py needs of the builder for the file with the commands"""
+
+    @staticmethod
+    def own(name):
+        with open(os.path.join(TOP, "images", "nanokvm", name), "rb") as f:
+            return f.read()
+
+
 with open("boot.sd", "rb") as f:
     BOOT = f.read()
 
 
 def blocks(path):
     with open(path, "rb") as f:
-        image = f.read()
-    return [image[at:at + 512] for at in range(0, len(image), 512)]
+        data = f.read()
+    return [data[at:at + 512] for at in range(0, len(data), 512)]
 
 
 def make(name, settings, files, copies, screen, systems="ab"):
+    script = image.boot_commands(CARD, screen)[:-1]
     part = Fat("boot", number=1, start=512, size=65535 * 512, label="boot", kind=0x0c, active=True)
-    content = [("uEnv.txt", SCRIPT + settings + b"\0"), ("keep.txt", b"keep this" * 5000), *files]
+    content = [("uEnv.txt", script + settings + b"\0"), ("keep.txt", b"keep this" * 5000), *files]
     with open(name, "wb") as f:
         f.write(disk.table([part], bytes(20)) + fat16.make(65535, "boot", content)[0])
         places = [(KERNEL[s], BOOT) for s in systems] + list(zip((mark.FIRST, mark.SECOND), copies))
-        for sector, block in places + ([(mark.SCREEN, screen)] if screen else []):
+        for sector, block in places:
             f.seek(sector * 512)
             f.write(block)
         f.truncate(512 << 20)
@@ -85,17 +96,15 @@ def state(keep="a", once=False):
     return [mark.pack(4, keep, False), mark.pack(5, keep, once)]
 
 
-CUBE, NONE = mark.pack_screen("cube"), None
-DAMAGED = CUBE[:40] + b"x" + CUBE[41:]
+CUBE, PCIE, NONE = "cube", "pcie", "none"
 FILE = [("usb-drive", b"")]
 DISPLAY = b"test_display=1\n"
 OPEN = "the drive is open"
 CASES = (
-    # name, more settings, files, mark, display on the card, systems, writes, what happens at the first start, and at the second
+    # name, more settings, files, mark, display of the image, systems, writes, what happens at the first start, and at the second
     ("no-display-named", b"", [], state(), NONE, "ab", True, ["none starting", "a kept"], None),
-    ("display-damaged", b"", [], state(), DAMAGED, "ab", True, ["none starting", "a kept"], None),
     ("display-missing", b"", [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
-    ("display-in-file", b"gluur_screen=pcie\n", [], state(), CUBE, "ab", True, ["pcie starting", "a kept"], None),
+    ("display-pcie", b"", [], state(), PCIE, "ab", True, ["pcie starting", "a kept"], None),
     ("display-there", DISPLAY, [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
     ("trial", DISPLAY, [], state("a", True), CUBE, "ab", True, ["cube starting", "cube trial", "b trial"], ["cube starting", "cube previous", "a kept"]),
     ("trial-no-kernel", b"", [], state("a", True), CUBE, "a", True, ["cube starting", "cube trial", "b trial", "cube previous", "a kept"], ["cube starting", "cube previous", "a kept"]),

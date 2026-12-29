@@ -9,6 +9,10 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 > - **NanoKVM PCIe:** the page is back 32 to 37 seconds after a restart. The clock, the login on UART1, the keyboard, and the virtual drive and CD work.
 > - **NanoKVM Cube:** the page is back after 32 to 33 seconds. The picture has 1920x1080 with 60 pictures a second, or 30 for each of three viewers at once.
 
+> [!NOTE]
+> For a card, take the image of your device: [`nanokvm-cube`](../nanokvm-cube/README.md) or [`nanokvm-pcie`](../nanokvm-pcie/README.md). They are
+> made from this one, and their boot loader knows the display. This page describes what they have in common.
+
     ./build-image.sh INPUTS nanokvm
 
 This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update, see
@@ -146,7 +150,7 @@ those keys in.** The builder prints them. Do not publish such an image.
 |---|---|---|---|
 | 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `uEnv.txt`, `ver`, `manifest.txt`, flags |
 | 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see "Settings on the card" |
-| none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400; the name of the display in 0x18600 |
+| none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400 |
 | 2, squashfs | 49 MB | 256 MB | system a |
 | 4, extended | 305 MB | 1313 MB | the partitions from 5 to 8; its first MB has their tables |
 | 5 | 306 MB | 16 MB | kernel a: `boot.sd` |
@@ -194,9 +198,9 @@ Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
 ### The small display
 
-U-Boot shows what it does on the small display, if it knows which one is there. It never searches: on other boards the same lines go elsewhere. It takes
-`gluur_screen=cube` or `gluur_screen=pcie` from a line in `uEnv.txt`, or else from sector 0x18600, see [`mark.py`](mark.py). Without that it touches no pin,
-and the display stays dark until Linux runs. No program of the system writes that sector yet. Linux gets `gluur.screen=NAME` if there is a picture.
+U-Boot shows what it does on the small display, if it knows which one is there. It never searches: on other boards the same lines go elsewhere. The line
+`gluur_screen=` in `uEnv.txt` says it: `cube` and `pcie` in the images for these devices, and `none` here and in the image for the Lite. With `none` it touches
+no pin, and the display stays dark until Linux runs. Linux gets `gluur.screen=NAME` if there is a picture.
 
 ### The SD card as a USB drive
 
@@ -257,7 +261,7 @@ First [check the image](../../BUILDING.md#checking-a-release): the signature, an
 
     diskutil list external                    # find the card by its size
     diskutil unmountDisk /dev/diskN
-    sudo dd if=gluur-nanokvm-0.1.0.img of=/dev/rdiskN bs=4m
+    sudo dd if=gluur-nanokvm-cube-0.1.0.img of=/dev/rdiskN bs=4m
     sync
     diskutil eject /dev/diskN
 
