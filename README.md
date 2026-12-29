@@ -11,7 +11,7 @@
 Gluur is open source software for a KVM over IP: a small device that you connect to the HDMI and USB ports of a computer. You then use that computer from a browser, also in the BIOS, during an installation, or after a crash. Nothing is installed on the computer.
 
 > [!WARNING]
-> **Gluur is in development.** For a NanoKVM that already runs Gluur, you can [download updates](https://github.com/gluur/gluur/releases). For a first installation, [build the SD card image](BUILDING.md) yourself for now. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases). [What works today](https://gluur.github.io/docs/project/status/) has the details.
+> **Gluur is in development.** For a NanoKVM, there are test versions to [download](https://github.com/gluur/gluur/releases): an image for a new SD card, and an update for a device that already runs Gluur. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases). [What works today](https://gluur.github.io/docs/project/status/) has the details.
 
 ![The Gluur page in a browser, showing the screen of a simulated computer and buttons for keys, power, disk, full screen, and settings](https://gluur.github.io/img/live.png)
 
@@ -21,6 +21,7 @@ Gluur is open source software for a KVM over IP: a small device that you connect
 - Starts the computer from a CD or disk image that you upload
 - Presses the power and reset buttons, if you connect them
 - Gives each user their own login and permissions, with optional passkeys
+- Lets you give each device a name of its own, such as `server-room.local`
 - Uses HTTPS only, and needs no cloud service
 
 Not all of this has been tried on every device.
@@ -29,9 +30,9 @@ Not all of this has been tried on every device.
 
 | Device | Stage | What was tried on it |
 |---|---|---|
-| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, and drive work |
+| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, drive, and display work |
 | [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | The same base hardware as the Cube, so the same should work. It has no display and no power control |
-| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, drive, and updates work |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, drive, display, and updates work |
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | Only the video encoder |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Nothing yet |
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Nothing yet |
@@ -43,15 +44,17 @@ The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not w
 
 ## Installing on a NanoKVM
 
-These steps will work when the first image is published. You need an SD card of 4 GB or more.
+You need an SD card of 4 GB or more.
 
-1. Download the image for your device from [Releases](https://github.com/gluur/gluur/releases).
+1. Download the image for your device from [Releases](https://github.com/gluur/gluur/releases), and [check it](BUILDING.md#checking-a-release).
 2. Write it to the SD card. **This erases the card**, so keep the original one, or a copy of it, to go back.
 3. Put the card in the device, and connect HDMI, USB, and the network.
 4. Open `https://gluur.local` in a browser. The browser warns about the certificate, because the device made it itself.
 5. Choose a name and a password. The first visitor becomes the administrator, so do this right away.
 
 [Setting up a device](https://gluur.github.io/docs/getting-started/setting-up/) explains each step.
+
+Later you can open the card [as a USB drive](images/nanokvm/README.md#the-sd-card-as-a-usb-drive), without taking it out of the device. **Never format it when the computer offers that.**
 
 > [!IMPORTANT]
 > Whoever controls the device controls the computer. Do not make the page reachable from the internet. Use a VPN to reach it from outside.
