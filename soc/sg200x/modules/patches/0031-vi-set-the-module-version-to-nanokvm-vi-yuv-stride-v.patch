@@ -1,0 +1,30 @@
+Subject: [PATCH] vi: set the module version to nanokvm-vi-yuv-stride-v2
+
+The server offers widths that are not a multiple of 32 pixels only if
+/sys/module/soph_vi/version has this text. Without it, 720x400, 720x480,
+720x576, 1360x768, 1400x1050 and 1680x1050 are left out.
+
+The change of the line distance that the text stands for is in this source
+already (module parameter yuv_bypass_aligned_stride): the DMA of a YUV422
+source writes its lines at a multiple of 64 bytes, as VPSS reads them. So only
+the text is missing. It was tried on Linux 5.10, not yet on this kernel.
+
+Licence: GPL-2.0, like the driver.
+---
+ interdrv/vi/common/vi_core.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/interdrv/vi/common/vi_core.c b/interdrv/vi/common/vi_core.c
+index f63077c..37c1fcf 100644
+--- a/interdrv/vi/common/vi_core.c
++++ b/interdrv/vi/common/vi_core.c
+@@ -353,3 +353,9 @@ module_platform_driver(vi_core_driver);
+ MODULE_AUTHOR("CVITEK Inc.");
+ MODULE_DESCRIPTION("Cvitek video input driver");
+ MODULE_LICENSE("GPL");
++/*
++ * /sys/module/soph_vi/version: the lines of a YUV422 source are stored at the
++ * distance that VPSS reads them, so that widths in steps of 8 pixels are not
++ * slanted. The server offers such sizes only if it finds this text.
++ */
++MODULE_VERSION("nanokvm-vi-yuv-stride-v2");
