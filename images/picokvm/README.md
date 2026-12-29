@@ -18,6 +18,7 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`,
 - The web page, over HTTPS with a certificate that the device makes itself
 - The first visitor chooses name and password of the administrator; nobody after that can
 - The name `gluur.local` in the local network
+- The device can be made as new, with one empty file on a card with the name `GLUUR`
 - SSH is off in a new device
 - SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The system is in the storage of the device (eMMC), or on a memory card
@@ -93,6 +94,8 @@ a card. U-Boot refuses it if one bit is wrong, and then starts the other system.
 
 [`gluur.toml.example`](../nanokvm/card/gluur.toml.example) explains the file. The small drive `GLUUR` is inside of the device, where a
 computer cannot reach it. So the device also takes `gluur.toml` from a memory card with FAT that has the name `GLUUR`.
+
+An empty file `factory-reset` on that card makes the device as new, see the [page of the NanoKVM](../nanokvm/README.md#factory-reset).
 
 ## Tests
 

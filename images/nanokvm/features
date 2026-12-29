@@ -5,6 +5,7 @@ first-administrator: The first visitor chooses name and password of the administ
 name: The name `gluur.local` in the local network
 shown-name: The display shows the name that is announced now, such as `gluur-2.local`
 own-name: The name of the device can be chosen in the web page, and counts at once
+factory-reset: The device can be made as new, with one empty file on the card
 ssh-off: SSH is off in a new device
 ssh-login: SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 settings: The volume `GLUUR` for settings, which nobody has to use

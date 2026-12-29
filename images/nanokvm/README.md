@@ -19,6 +19,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The name `gluur.local` in the local network
 - The display shows the name that is announced now, such as `gluur-2.local`
 - The name of the device can be chosen in the web page, and counts at once
+- The device can be made as new, with one empty file on the card
 - SSH is off in a new device
 - SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The volume `GLUUR` for settings, which nobody has to use
@@ -292,6 +293,18 @@ first administrator until the file is corrected or removed** and the device has
 started again. The same happens if the partition `GLUUR` is damaged and cannot be
 mounted; then write the image again.
 
+## Factory reset
+
+Make an empty file with the name `factory-reset` on the volume `GLUUR` or on the first partition of the card, and start the device. It
+erases all settings, users, passwords, keys and certificates, and the installed updates of the server, and then removes the file. The
+system and the images in `/data` stay. After that the device is as new:
+**the first person who opens the page becomes the administrator.** To be sure that this is you, put a `gluur.toml` with
+`[admin]` next to the file: it is read right after the reset, before the network.
+
+If only the password is lost, do not make this file. `gluur.toml` with `[admin]` alone gives you a new password and keeps everything else.
+
+Files are deleted, not overwritten. To give the card away, erase all of it.
+
 ## SSH
 
 SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
@@ -376,6 +389,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/from_release.py UBOOT KERNEL IMAGE PROGRAMS OLD OLDPROGRAM WORK   # the update from an older version, and back
     images/nanokvm/tests/clock.py UBOOT KERNEL IMAGE KEY WORK   # time servers, from the page and the card, with an answer and without
     images/nanokvm/tests/hostname.py UBOOT KERNEL IMAGE KEY WORK   # the name of the device, from the page and the card, also when another device has it
+    images/nanokvm/tests/reset.py UBOOT KERNEL IMAGE KEY WORK   # the factory reset, from the server and from the file on the card, also with power cuts
     images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back

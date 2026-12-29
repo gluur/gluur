@@ -73,6 +73,21 @@ Write [admin] with a name and a new password in gluur.toml. That user becomes an
 administrator with that password. Passkeys and login codes of that user are
 removed, and open sessions end.
 
+Factory reset
+-------------
+
+A file with the name factory-reset next to this one makes the device as new at the
+next start. It can be empty. On Windows, factory-reset.txt works too.
+
+- It erases all settings: users, passwords, SSH keys, network, name, certificates,
+  and installed updates of the server. The images for the virtual drive stay.
+- The device removes the file first. If it cannot, nothing is erased.
+- After that THE FIRST PERSON WHO OPENS THE PAGE BECOMES THE ADMINISTRATOR. To be
+  sure that this is you, put gluur.toml with [admin] next to the file. The reset
+  comes first, then your settings, and only then the network.
+- If only the password is lost, use [admin] alone, as above. It keeps everything
+  else.
+
 SSH
 ---
 
