@@ -17,7 +17,7 @@ MB = 1 << 20
 # Where everything is on a card, in bytes. Written again here, so that a wrong place in the image is found.
 SETTINGS, MARK, SYSTEM, KERNEL, KERNEL_B, SYSTEM_B, STATE, DATA = (n * MB for n in (32, 48, 49, 306, 322, 338, 594, 1618))
 STATE_SIZE = 1024 * MB
-# What the boot loader gives the kernel for system a, as card/uEnv.txt says it
+# What the boot loader gives the kernel for system a, as card/uEnv.txt says it, but for the serial port: QEMU has only one
 COMMAND_LINE = "root=/dev/mmcblk0p2 rootwait ro console=ttyS0,115200 earlycon=sbi loglevel=6 panic=10 gluur.system=a gluur.start=kept"
 
 # What Linux does itself if the ramdisk has no /init. Needed here because the drivers of another kernel have to be loaded first.

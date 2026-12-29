@@ -14,19 +14,20 @@ IMAGE = Image(
     chip="sg2002",
     processor="riscv64",
     inputs=(
-        Input("fip.bin", "first boot loader and U-Boot; `parts.lock` says from where",
-              starts=b"CVBL01\n", kind="a boot loader for this chip", limit=1 * MB, stand_in=True),
         Input("boot.sd", "kernel, device tree and ramdisk, by `tools/kernel.py` from `soc/sg200x`"),
         Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same build", folder=True),
         Input("gluur-alpine-*.tar.gz", "the system, from the `alpine` repository"),
         Input("server/gluur", "the server", program=True),
         Input("licences", "the licences of the parts of the server, kernel and firmware, for `/usr/share/licenses/gluur`", required=False, folder=True),
         Input("nk_srtp.ko", "driver for encrypted video, if it is not in `modules/`", required=False),
+        Input("fip.bin", "another boot loader than that in `firmware/`", required=False,
+              starts=b"CVBL01\n", kind="a boot loader for this chip", limit=1 * MB),
         Input("coda980.bin", "other H.264 firmware than that in `firmware/`", required=False),
         Input("fw_vcodec", "more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/`", required=False, folder=True),
         Input("firmware", "more files for `/lib/firmware`; the same name wins over `firmware/` of this repository", required=False, folder=True),
     ),
     firmware=(
+        Firmware("fip.bin", inputs=("fip.bin",)),
         Firmware("fw_vcodec", to="/usr/share/fw_vcodec", inputs=("fw_vcodec", "coda980.bin")),
         Firmware("lib-firmware", to="/lib/firmware", inputs=("firmware",)),
     ),
@@ -92,8 +93,10 @@ def assemble(b):
     else:
         b.warnings.append("no licences/: the licence texts of the server must go along with the image")
 
+    system.add("/usr/share/licenses/gluur/boot-loader.txt", b.licence("LICENSE.fip.bin"))
+
     # The closed boot ROM has to find fip.bin, so that is first and in one piece.
-    b.file("boot", "fip.bin", b.input("fip.bin"))
+    b.file("boot", "fip.bin", b.firmware("fip.bin"))
     b.put("kernel", b.input("boot.sd"))
     b.put("mark", (mark.pack(1, "a", False).ljust((mark.SECOND - mark.FIRST) * SECTOR, b"\0") + mark.pack(2, "a", False)))
     # U-Boot takes the file up to a zero byte, or what is behind it in memory.

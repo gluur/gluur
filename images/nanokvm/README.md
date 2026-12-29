@@ -40,6 +40,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - A new system whose server does not start is given up, and a system that hangs restarts
 - The clock is set over the network, from time servers of your choice
 - The part of the server that looks for updates reaches only DNS and HTTPS
+- The messages of the start on the serial port UART1, and then a login for root with its password
 - The manifest on the card names the version of each part
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
@@ -53,7 +54,7 @@ real board; the note at the top says what does.
 | H.264 encoder firmware, `coda980.bin` | **Ours**, in place of the original |
 | Driver for encrypted video, `nk_srtp` | **Ours** |
 | Kernel, other drivers, Alpine | Open source, with our fixes |
-| Boot loader, `fip.bin` | The original file of the stock system. [`soc/sg200x/boot`](../../soc/sg200x/boot/README.md) builds an open one, which has started a NanoKVM PCIe. The images do not use it yet |
+| Boot loader, `fip.bin` | Open source by Sophgo and others, with our fixes, and built by us in [`soc/sg200x/boot`](../../soc/sg200x/boot/README.md) |
 | H.265 encoder firmware, Wi-Fi and Bluetooth firmware | Closed, from the makers |
 
 ## Using an image
@@ -96,12 +97,12 @@ tested, whoever builds it.
 
 | File | Contents |
 |---|---|
-| `fip.bin` | first boot loader and U-Boot, from the first partition of Sipeed's image `20260610_NanoKVM_Rev1_4_3.img` |
 | `boot.sd` | kernel, device tree and ramdisk, built from [`soc/sg200x`](../../soc/sg200x/README.md) of this repository |
 | `modules/RELEASE/` | modules of that kernel, as in `/lib/modules`, from the same build |
 | `gluur-alpine-*.tar.gz` | the system, from the `gluur/alpine` repository; exactly one |
 | `server/gluur` | the server, from the `gluur/server` repository, for riscv64 |
 | `licences/` | the licence texts of what is inside the server, by `tools/licences.py` of `gluur/server`, and those of the kernel, by `tools/kernel.py`; they go to `/usr/share/licenses/gluur` |
+| `fip.bin` | optional: another boot loader than that in `firmware/` |
 | `coda980.bin` | optional: other firmware for the video encoder than that in `firmware/` |
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
@@ -125,7 +126,6 @@ The builder refuses an image that cannot start: a different kernel release in
 checksum, a kernel too large for its place in memory, a ramdisk with an `/init`, which
 would mount always the same system, or an Alpine archive that is made for another server or for a system that is not read-only. It also
 refuses private keys and accounts with a password.
-`--test` accepts a stand-in for `fip.bin` and marks the image as a test.
 
 **The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
 for private tests. The builder refuses it, and the others up to `1209:0010`, without
@@ -174,8 +174,7 @@ start in the same time, about 15 seconds; nobody has measured it on a device yet
 
 Use 4 GB or more; for installation images rather 16 GB.
 
-`fip.bin` comes first and in one piece. The stock partition has 16 MB. The boot ROM of the NanoKVM PCIe accepts
-ours, with 32 MB.
+`fip.bin` comes first and in one piece.
 
 ## Which system starts
 
@@ -283,6 +282,24 @@ SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
 As long as nobody has used the switch, a key also switches SSH on: one in `authorized_keys` on the partition `boot`, from the inputs or
 from you, or on the volume `GLUUR`. Off stays off, with keys too.
 
+## Serial port
+
+The start writes its messages to UART1 of the board, and then the system asks for a login there. On a NanoKVM Cube the port is at the pins `U1`. It
+needs an adapter from USB to serial with **3.3 V**:
+
+| Adapter | Board |
+|---|---|
+| RXD | `TX` of U1 |
+| TXD | `RX` of U1 |
+| GND | `G` or `GND` |
+
+Leave the supply pin of the adapter free. The speed is 115200 baud, for example `screen /dev/ttyUSB0 115200`, or `/dev/tty.usbserial-…` on a Mac.
+
+- Log in as `root`, with the password of the first administrator. Before there is one, nobody gets in. This does not depend on the switch for SSH.
+- When the password changes, an open login ends. After a wrong one the port waits 3 seconds, and there is no lock.
+- Linux itself writes warnings and its main messages there. For all of them put `loglevel=8` in place of `loglevel=6` in `uEnv.txt` on partition 1.
+- A card that was written with 0.1.0-rc.5 or older and got the updates has the login on UART1 too, but writes its messages to UART0.
+
 ## The server
 
 The server shows the web page, defines the USB device and manages the network; the
@@ -306,7 +323,7 @@ Only for finding a fault: put the card in a computer with Linux and read the sta
     sudo debugfs -R 'cat /log/start-0001.txt' /dev/sdX8
 
 No partition 8 there means that the start stopped
-before the system ran: `fip.bin`, the kernel or the system. A kernel crash is not in the log. If
+before the system ran: `fip.bin`, the kernel or the system. The serial port shows how far it came, see above. A kernel crash is not in the log. If
 the device kept its power, the start after it has the last messages of the kernel: over SSH, `mount -t pstore pstore /sys/fs/pstore` and look there.
 
 ## Tests
@@ -328,6 +345,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back
+    images/nanokvm/tests/console.py UBOOT KERNEL IMAGE WORK     # the messages of the start and the login on UART1
     images/nanokvm/tests/keys.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]  # keys for SSH added and removed in the web page, a damaged list, one in /boot, and an update from OLD and back
 
 KERNEL is made by `images/nanokvm/tests/kernel.sh`, from the source and the options of the kernel for the board. Only the machine of QEMU is

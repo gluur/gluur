@@ -1,11 +1,12 @@
 # The parts of the NanoKVM image. lib/parts.py explains the words, and tools/parts.py shows, changes and fetches the parts.
 
 [boot-loader]
-version = 20260610_NanoKVM_Rev1_4_3
-repository = https://github.com/sipeed/NanoKVM
-file = fip.bin
-sha256 = f3e2a0f00b911c6996cabe43d7521fbf1114a01c6f7895cc154d18da3fd60e7a
-note = the original file, from the first partition of 20260610_NanoKVM_Rev1_4_3.img in Sipeed's release v1.4.3
+version = v0.1.0-rc.6
+commit = e63d09cbd8adb7be38818358d46373eba62f2bed
+repository = https://github.com/gluur/gluur
+file = firmware/sg2002/fip.bin
+sha256 = f8ea7068cfb4e524207256f1e47fbef14514787d4ceaf17c2b1d382bfca2f71c
+note = built from soc/sg200x/boot there, by soc/build.sh
 
 [kernel]
 version = v7.3.11-gluur

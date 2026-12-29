@@ -185,9 +185,9 @@ class Card:
         self.kernel = for_qemu(linux, image, work)
         for at in common.KERNEL, common.KERNEL_B:
             self.place(at, self.kernel)
-        # The first partition again, with more for the kernel to say
+        # The first partition again: Linux writes to the serial port that these tests read, and gets more words
         boot = start.fat_files(self.disk)
-        boot["uEnv.txt"] = boot["uEnv.txt"].rstrip(b"\0") + b"othbootargs=earlycon=sbi loglevel=6 %s\n\0" % words.encode()
+        boot["uEnv.txt"] = boot["uEnv.txt"].rstrip(b"\0") + b"consoledev=ttyS0\nothbootargs=earlycon=sbi loglevel=6 %s\n\0" % words.encode()
         boot["fip.bin"] = b"not needed here"
         self.place(512, fat16.make(65535, "boot", list(boot.items()))[0])
 

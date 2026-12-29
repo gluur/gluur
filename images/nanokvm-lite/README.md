@@ -4,7 +4,7 @@ The complete system of the [image for the Cube and PCIe](../nanokvm/README.md), 
 hardware of the Cube but not these two parts, and no program can tell the boards apart. So the image says it, in the file `/etc/gluur-board`.
 
 > [!WARNING]
-> The same system was tested on a NanoKVM PCIe. A test on a NanoKVM Lite is still to come. Keep the card that works now as the way back.
+> This is a test version. The boot loader and the system were tested on a NanoKVM Cube and a NanoKVM PCIe. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm-lite
 
@@ -18,6 +18,16 @@ same as for the other image; its page describes them.
 - Not: The small display, with address and state
 
 All others are [those of the other image](../nanokvm/README.md#features).
+
+## Serial port
+
+As on [the other image](../nanokvm/README.md#serial-port), at these pins of the header:
+
+| Adapter, 3.3 V | NanoKVM Lite |
+|---|---|
+| RXD | `A19`, which is UART1 TX |
+| TXD | `A18`, which is UART1 RX |
+| GND | `GND`, beside them |
 
 ## The wrong card
 

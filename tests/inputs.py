@@ -100,8 +100,9 @@ def list_cases(module, folder):
         file = part["file"]
         if file.startswith("firmware/"):
             other = os.path.basename(file)
-            if other in {i.name for i in module.IMAGE.inputs}:
-                yield other + " is not in the list", lambda d, other=other: put(d, other, b"another version")
+            for i in module.IMAGE.inputs:
+                if i.name == other:
+                    yield other + " is not in the list", lambda d, i=i: put(d, i.name, i.starts + b"another version")
         elif file.endswith("/"):
             def one_more(d, file=file):
                 inside = [n + "/" for n in os.listdir(d + "/" + file) if os.path.isdir(d + "/" + file + n)]

@@ -339,6 +339,14 @@ def look(card, seen):
     need(not seen or "It is not limited" not in seen["console"], "the limit did not work")
 
 
+@check("serial")
+def serial(card):
+    lines = card.boot.get("uEnv.txt", b"").split(b"\n")
+    need(b"consoledev=ttyS1" in lines, "the messages of the start go to another port")
+    need("::respawn:/usr/lib/gluur/console" in card.file("/etc/inittab").decode().splitlines(), "nothing asks for a login")
+    card.has("/usr/lib/gluur/console")
+
+
 @check("versions")
 def versions(card):
     for name, part in parts.load(os.path.join(HERE, "..", parts.NAME)).items():

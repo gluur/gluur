@@ -34,6 +34,7 @@ QEMU = os.environ.get("QEMU", "qemu-system-riscv64").split() + "-M virt -cpu the
 KERNEL = {"a": 0x99000, "b": 0xa1000}
 ROOT = {"a": 2, "b": 7}
 BAD = bytes(range(256)) * 2
+LEVEL = 6  # of the messages of Linux on the serial port
 with open(os.path.join(HERE, "..", "card", "uEnv.txt"), "rb") as f:
     SCRIPT = f.read()
 
@@ -114,7 +115,7 @@ def started(text):
     names = re.findall(r"Description:  system ([ab])", text)
     if not names or names[-1] != system or values.get("root") != "/dev/mmcblk0p%d" % ROOT.get(system, 0):
         return "kernel of %s with %s" % (names, line.group(1))
-    if values.get("panic") != "10" or "ro" not in words or "rootwait" not in words or "rw" in words or values.get("console") != "ttyS0,115200":
+    if values.get("panic") != "10" or "ro" not in words or "rootwait" not in words or "rw" in words or values.get("console") != "ttyS1,115200":
         return "wrong command line: " + line.group(1)
     return system, how
 
@@ -197,10 +198,10 @@ def main():
         os.remove(path)
 
     def silent():
-        """With the command line of the card, without messages of the kernel"""
+        """With the command line of the card and nothing added"""
         path = quiet.make("card%d" % next(counter), mark.pack(1, "a", False), mark.pack(1, "a", False), "ab")
-        text = run(uboot, path, "Starting kernel[^\n]*\n")
-        if "gluur: a kept" not in text or "Starting kernel" not in text:
+        text = run(uboot, path, stop)
+        if "gluur: a kept" not in text or started(text) != ("a", "kept") or " loglevel=%s " % LEVEL not in text:
             return "with the usual command line: " + text[-1500:]
         os.remove(path)
 
