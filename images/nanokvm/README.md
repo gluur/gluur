@@ -200,15 +200,15 @@ Linux gets `gluur.screen=NAME` if there is a picture.
 U-Boot can give the whole card to the computer on the USB port. It erases nothing, and starts only in three ways:
 
 - The file `usb-drive` on partition 1. U-Boot removes it first, and looks whether it is gone, so it counts once.
-- `gluur_once=usb` in the mark. It is also taken out first. The web page has no button for this.
+- `gluur_once=usb` in the mark. It is also taken out first. The button in the web page (**Settings**, **Device**) does this.
 - The button, held for 3 seconds from the start. Only with a known display, because only then it is known that there is a button.
 
 If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 5 minutes in
 which the computer neither reads nor writes. Then the device restarts.
 
 The line `gluur_idle=` in `uEnv.txt` changes that time: `1`, `5`, `15` or `60` minutes, or `0` for never. Any other value means 5 minutes. Change it with `sed -i 's/^gluur_idle=.*/gluur_idle=15/' /boot/uEnv.txt` on the device, not with a text editor: the file ends with a zero byte that U-Boot needs.
-`gluur_page_idle=` in the mark, with the same values, counts before it. U-Boot keeps that line when it writes the mark. The web page has no
-setting for it.
+`gluur_page_idle=` in the mark, with the same values, counts before it. U-Boot keeps that line when it writes the mark. The web page
+writes it.
 
 > [!WARNING]
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
