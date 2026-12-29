@@ -15,14 +15,15 @@
 /dts-v1/;
 
 #include <dt-bindings/input/input.h>
-#include "rv1126bp.dtsi"
+#include <dt-bindings/media/video-interfaces.h>
+#include "rv1126b.dtsi"
 
 / {
 	model = "GL.iNet Comet PoE";
 	compatible = "glinet,rm1-poe", "rockchip,rv1126bp", "rockchip,rv1126b";
 
 	chosen {
-		bootargs = "earlycon=uart8250,mmio32,0x20810000 console=ttyFIQ0";
+		bootargs = "earlycon=uart8250,mmio32,0x20810000 console=ttyS0,1500000";
 	};
 
 	keys {
@@ -55,7 +56,8 @@
 	};
 
 	hdmiin_dummy: dummy-codec {
-		compatible = "rockchip,dummy-codec";
+		/* It only says that something on the board sends samples. */
+		compatible = "linux,spdif-dir";
 		#sound-dai-cells = <0>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&sai2m1_mclk_pins>;
@@ -117,13 +119,11 @@
 	};
 
 	/*
-	 * Power of the HDMI chip. Rockchip's driver for it does not switch these, so they stay on. GL.iNet gives no order;
-	 * here the core comes first.
+	 * Power of the HDMI chip. GL.iNet gives no order; both start at the same time.
 	 */
 	vcc1v2_hdmi: vcc1v2-hdmi {
 		compatible = "regulator-fixed";
 		regulator-name = "vcc1v2_hdmi";
-		regulator-always-on;
 		regulator-min-microvolt = <1200000>;
 		regulator-max-microvolt = <1200000>;
 		enable-active-high;
@@ -134,13 +134,11 @@
 	vcc3v3_hdmi: vcc3v3-hdmi {
 		compatible = "regulator-fixed";
 		regulator-name = "vcc3v3_hdmi";
-		regulator-always-on;
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
 		enable-active-high;
 		gpio = <&gpio7 RK_PA6 GPIO_ACTIVE_HIGH>;
 		startup-delay-us = <10000>;
-		vin-supply = <&vcc1v2_hdmi>;
 	};
 
 	/* For devices at the USB socket, such as the power extension. */
@@ -184,98 +182,39 @@
 		interrupts = <RK_PA3 IRQ_TYPE_EDGE_RISING>;
 		reset-gpios = <&gpio4 RK_PA2 GPIO_ACTIVE_LOW>;
 		plugin-det-gpios = <&gpio4 RK_PA6 GPIO_ACTIVE_HIGH>;
-		rockchip,camera-module-index = <0>;
-		rockchip,camera-module-facing = "back";
-		rockchip,camera-module-name = "HDMI-IN";
-		rockchip,camera-module-lens-name = "none";
+		vdd12-supply = <&vcc1v2_hdmi>;
+		vdd33-supply = <&vcc3v3_hdmi>;
 
 		port {
 			hdmi_in_out: endpoint {
-				remote-endpoint = <&dphy0_in>;
+				remote-endpoint = <&csi0_input>;
 				data-lanes = <1 2 3 4>;
 			};
 		};
 	};
 };
 
-&csi2_dphy0 {
+&csi_dphy0 {
 	status = "okay";
+};
 
-	ports {
-		#address-cells = <1>;
-		#size-cells = <0>;
+&csi0 {
+	status = "okay";
+};
 
-		port@0 {
-			reg = <0>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			dphy0_in: endpoint@1 {
-				reg = <1>;
-				remote-endpoint = <&hdmi_in_out>;
-				data-lanes = <1 2 3 4>;
-			};
-		};
-
-		port@1 {
-			reg = <1>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			dphy0_out: endpoint@0 {
-				reg = <0>;
-				remote-endpoint = <&csi0_in>;
-			};
-		};
+&csi0_in {
+	csi0_input: endpoint {
+		remote-endpoint = <&hdmi_in_out>;
+		bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+		data-lanes = <1 2 3 4>;
 	};
 };
 
-&mipi0_csi2 {
-	status = "okay";
-
-	ports {
-		#address-cells = <1>;
-		#size-cells = <0>;
-
-		port@0 {
-			reg = <0>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			csi0_in: endpoint@1 {
-				reg = <1>;
-				remote-endpoint = <&dphy0_out>;
-			};
-		};
-
-		port@1 {
-			reg = <1>;
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			csi0_out: endpoint@0 {
-				reg = <0>;
-				remote-endpoint = <&cif_in>;
-			};
-		};
-	};
-};
-
-&rkcif {
+&vicap {
 	status = "okay";
 };
 
-&rkcif_mipi_lvds {
-	status = "okay";
-
-	port {
-		cif_in: endpoint {
-			remote-endpoint = <&csi0_out>;
-		};
-	};
-};
-
-&rkcif_mmu {
+&vicap_mmu {
 	status = "okay";
 };
 
@@ -283,12 +222,7 @@
 	status = "okay";
 };
 
-&rkdvbm {
-	status = "okay";
-};
-
 &rkvenc {
-	venc-supply = <&vdd_logic>;
 	status = "okay";
 };
 
@@ -310,6 +244,8 @@
 	bus-width = <8>;
 	cap-mmc-highspeed;
 	mmc-hs200-1_8v;
+	pinctrl-names = "default";
+	pinctrl-0 = <&emmc_pins>;
 	rockchip,default-sample-phase = <90>;
 	non-removable;
 	no-sdio;
@@ -363,7 +299,7 @@
 };
 
 &usb_drd_dwc3 {
-	extcon = <&usb2phy>;
+	dr_mode = "peripheral";
 	status = "okay";
 };
 
@@ -378,7 +314,7 @@
 /* ---- The rest ---- */
 
 /* The serial console, 1500000 baud, 3.3 V. */
-&fiq_debugger {
+&uart0 {
 	status = "okay";
 };
 
@@ -387,6 +323,10 @@
 };
 
 &pwm0_8ch_1 {
+	status = "okay";
+};
+
+&crypto {
 	status = "okay";
 };
 

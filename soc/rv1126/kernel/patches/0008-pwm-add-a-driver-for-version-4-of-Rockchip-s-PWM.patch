@@ -1,0 +1,306 @@
+Subject: [PATCH] pwm: add a driver for version 4 of Rockchip's PWM
+
+It has other registers than the versions before it. On the boards with
+an RV1126B it makes the voltages of the processor and of the logic, so
+the driver leaves an output alone that already runs. Only the normal
+output is there: no capture, no counter, no infrared. The registers are
+from the driver in Rockchip's Linux 6.1.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/pwm/Kconfig b/drivers/pwm/Kconfig
+--- a/drivers/pwm/Kconfig
++++ b/drivers/pwm/Kconfig
+@@ -637,6 +637,14 @@ config PWM_ROCKCHIP
+ 	  Generic PWM framework driver for the PWM controller found on
+ 	  Rockchip SoCs.
+ 
++config PWM_ROCKCHIP_V4
++	bool "Rockchip PWM version 4"
++	depends on ARCH_ROCKCHIP
++	depends on HAS_IOMEM
++	help
++	  Driver for the PWM controller of newer Rockchip chips, such as the
++	  RV1126B, for the normal continuous output.
++
+ config PWM_SAMSUNG
+ 	tristate "Samsung PWM support"
+ 	depends on PLAT_SAMSUNG || ARCH_S5PV210 || ARCH_EXYNOS || COMPILE_TEST
+diff --git a/drivers/pwm/Makefile b/drivers/pwm/Makefile
+--- a/drivers/pwm/Makefile
++++ b/drivers/pwm/Makefile
+@@ -57,6 +57,7 @@ obj-$(CONFIG_PWM_RENESAS_RZG2L_GPT)	+= pwm-rzg2l-gpt.o
+ obj-$(CONFIG_PWM_RENESAS_RZ_MTU3)	+= pwm-rz-mtu3.o
+ obj-$(CONFIG_PWM_RENESAS_TPU)	+= pwm-renesas-tpu.o
+ obj-$(CONFIG_PWM_ROCKCHIP)	+= pwm-rockchip.o
++obj-$(CONFIG_PWM_ROCKCHIP_V4)	+= pwm-rockchip-v4.o
+ obj-$(CONFIG_PWM_SAMSUNG)	+= pwm-samsung.o
+ obj-$(CONFIG_PWM_SIFIVE)	+= pwm-sifive.o
+ obj-$(CONFIG_PWM_SL28CPLD)	+= pwm-sl28cpld.o
+diff --git a/drivers/pwm/pwm-rockchip-v4.c b/drivers/pwm/pwm-rockchip-v4.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/pwm/pwm-rockchip-v4.c
+@@ -0,0 +1,260 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * PWM of version 4 in newer Rockchip chips, for the normal continuous output
++ *
++ * Every channel is a device of its own. The registers are from the driver in
++ * Rockchip's Linux 6.1:
++ * Copyright (C) 2014 ROCKCHIP, Inc.
++ * Copyright (C) 2026 The Gluur authors
++ *
++ * A change of the period, the duty cycle and the polarity becomes valid at the
++ * end of the running period, all at once. An output that already runs when the
++ * driver starts is left alone: it may be the voltage of the processor.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/hw_bitfield.h>
++#include <linux/io.h>
++#include <linux/math64.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/pinctrl/consumer.h>
++#include <linux/platform_device.h>
++#include <linux/pwm.h>
++#include <linux/time.h>
++
++#define ROCKCHIP_PWM_ENABLE		0x04
++#define   PWM_CLK_EN			BIT(0)
++#define   PWM_EN			BIT(1)
++#define   PWM_CTRL_UPDATE_EN		BIT(2)
++#define ROCKCHIP_PWM_CLK_CTRL		0x08
++#define   PWM_CLK_PRESCALE		GENMASK(2, 0)
++#define   PWM_CLK_SCALE			GENMASK(12, 4)
++#define   PWM_CLK_SRC_SEL		GENMASK(14, 13)
++#define ROCKCHIP_PWM_CTRL		0x0c
++#define   PWM_MODE			GENMASK(1, 0)
++#define   PWM_MODE_CONTINUOUS		1
++#define   PWM_DUTY_POSITIVE		BIT(2)
++#define   PWM_INACTIVE_POSITIVE		BIT(3)
++#define   PWM_ALIGNED_INVALID		BIT(5)
++#define ROCKCHIP_PWM_PERIOD		0x10
++#define ROCKCHIP_PWM_DUTY		0x14
++#define ROCKCHIP_PWM_OFFSET		0x18
++#define ROCKCHIP_PWM_RPT		0x1c
++
++struct rockchip_pwm_v4 {
++	struct clk *clk;
++	struct clk *pclk;
++	void __iomem *base;
++	unsigned long rate;
++	/* The pin becomes an output only once there is a signal for it. */
++	struct pinctrl *pinctrl;
++	struct pinctrl_state *active;
++};
++
++static struct rockchip_pwm_v4 *to_rockchip_pwm_v4(struct pwm_chip *chip)
++{
++	return pwmchip_get_drvdata(chip);
++}
++
++/* Nanoseconds to steps of the clock and back. The registers have 32 bits. */
++static u32 rockchip_pwm_v4_steps(struct rockchip_pwm_v4 *pc, u64 ns)
++{
++	u64 steps = mul_u64_u64_div_u64(ns, pc->rate, NSEC_PER_SEC);
++
++	return min_t(u64, steps, U32_MAX);
++}
++
++static u64 rockchip_pwm_v4_ns(struct rockchip_pwm_v4 *pc, u32 steps, u32 div)
++{
++	return DIV64_U64_ROUND_UP((u64)steps * div * NSEC_PER_SEC, pc->rate);
++}
++
++static int rockchip_pwm_v4_get_state(struct pwm_chip *chip,
++				     struct pwm_device *pwm,
++				     struct pwm_state *state)
++{
++	struct rockchip_pwm_v4 *pc = to_rockchip_pwm_v4(chip);
++	u32 enable, ctrl, clk, div;
++	int ret;
++
++	ret = clk_enable(pc->pclk);
++	if (ret)
++		return ret;
++
++	enable = readl(pc->base + ROCKCHIP_PWM_ENABLE);
++	ctrl = readl(pc->base + ROCKCHIP_PWM_CTRL);
++	clk = readl(pc->base + ROCKCHIP_PWM_CLK_CTRL);
++	div = BIT(FIELD_GET(PWM_CLK_PRESCALE, clk));
++	if (FIELD_GET(PWM_CLK_SCALE, clk))
++		div *= 2 * FIELD_GET(PWM_CLK_SCALE, clk);
++
++	state->enabled = (enable & (PWM_CLK_EN | PWM_EN)) ==
++			 (PWM_CLK_EN | PWM_EN);
++	state->polarity = ctrl & PWM_DUTY_POSITIVE ? PWM_POLARITY_NORMAL :
++						     PWM_POLARITY_INVERSED;
++	state->period = rockchip_pwm_v4_ns(pc,
++				readl(pc->base + ROCKCHIP_PWM_PERIOD), div);
++	state->duty_cycle = min(state->period, rockchip_pwm_v4_ns(pc,
++				readl(pc->base + ROCKCHIP_PWM_DUTY), div));
++
++	clk_disable(pc->pclk);
++
++	return 0;
++}
++
++static int rockchip_pwm_v4_apply(struct pwm_chip *chip, struct pwm_device *pwm,
++				 const struct pwm_state *state)
++{
++	struct rockchip_pwm_v4 *pc = to_rockchip_pwm_v4(chip);
++	bool was_enabled = pwm->state.enabled;
++	u32 period, duty;
++	int ret;
++
++	period = rockchip_pwm_v4_steps(pc, state->period);
++	duty = rockchip_pwm_v4_steps(pc, state->duty_cycle);
++	if (!period)
++		return -EINVAL;
++
++	ret = clk_enable(pc->pclk);
++	if (ret)
++		return ret;
++
++	if (!state->enabled) {
++		if (was_enabled) {
++			writel(FIELD_PREP_WM16(PWM_CLK_EN | PWM_EN, 0),
++			       pc->base + ROCKCHIP_PWM_ENABLE);
++			/* The output stops at the end of the period. */
++			fsleep(DIV_ROUND_UP_ULL(pwm->state.period,
++						NSEC_PER_USEC));
++			clk_disable(pc->clk);
++		}
++		goto out;
++	}
++
++	if (!was_enabled) {
++		ret = clk_enable(pc->clk);
++		if (ret)
++			goto out;
++	}
++
++	/* the clock as it is: the upper half says which bits to write */
++	writel((PWM_CLK_PRESCALE | PWM_CLK_SCALE | PWM_CLK_SRC_SEL) << 16,
++	       pc->base + ROCKCHIP_PWM_CLK_CTRL);
++	writel(period, pc->base + ROCKCHIP_PWM_PERIOD);
++	writel(duty, pc->base + ROCKCHIP_PWM_DUTY);
++	writel(0, pc->base + ROCKCHIP_PWM_OFFSET);
++	writel(0, pc->base + ROCKCHIP_PWM_RPT);
++	writel(FIELD_PREP_WM16(PWM_MODE, PWM_MODE_CONTINUOUS) |
++	       FIELD_PREP_WM16(PWM_DUTY_POSITIVE,
++			       state->polarity == PWM_POLARITY_NORMAL) |
++	       FIELD_PREP_WM16(PWM_INACTIVE_POSITIVE,
++			       state->polarity == PWM_POLARITY_INVERSED) |
++	       FIELD_PREP_WM16(PWM_ALIGNED_INVALID, 0),
++	       pc->base + ROCKCHIP_PWM_CTRL);
++	writel(FIELD_PREP_WM16(PWM_CTRL_UPDATE_EN, 1),
++	       pc->base + ROCKCHIP_PWM_ENABLE);
++	if (!was_enabled)
++		writel(FIELD_PREP_WM16(PWM_CLK_EN, 1) |
++		       FIELD_PREP_WM16(PWM_EN, 1),
++		       pc->base + ROCKCHIP_PWM_ENABLE);
++
++	if (pc->active)
++		ret = pinctrl_select_state(pc->pinctrl, pc->active);
++out:
++	clk_disable(pc->pclk);
++
++	return ret;
++}
++
++static const struct pwm_ops rockchip_pwm_v4_ops = {
++	.get_state = rockchip_pwm_v4_get_state,
++	.apply = rockchip_pwm_v4_apply,
++};
++
++static int rockchip_pwm_v4_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct rockchip_pwm_v4 *pc;
++	struct pwm_chip *chip;
++	bool running;
++	int ret;
++
++	chip = devm_pwmchip_alloc(dev, 1, sizeof(*pc));
++	if (IS_ERR(chip))
++		return PTR_ERR(chip);
++	pc = to_rockchip_pwm_v4(chip);
++
++	pc->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(pc->base))
++		return PTR_ERR(pc->base);
++
++	pc->pinctrl = devm_pinctrl_get(dev);
++	if (!IS_ERR(pc->pinctrl)) {
++		pc->active = pinctrl_lookup_state(pc->pinctrl, "active");
++		if (IS_ERR(pc->active))
++			pc->active = NULL;
++	} else if (PTR_ERR(pc->pinctrl) != -ENODEV) {
++		return PTR_ERR(pc->pinctrl);
++	}
++
++	pc->clk = devm_clk_get_prepared(dev, "pwm");
++	if (IS_ERR(pc->clk))
++		return dev_err_probe(dev, PTR_ERR(pc->clk), "no pwm clock\n");
++
++	pc->pclk = devm_clk_get_prepared(dev, "pclk");
++	if (IS_ERR(pc->pclk))
++		return dev_err_probe(dev, PTR_ERR(pc->pclk), "no pclk clock\n");
++
++	ret = devm_clk_rate_exclusive_get(dev, pc->clk);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot hold the rate\n");
++
++	pc->rate = clk_get_rate(pc->clk);
++	if (!pc->rate)
++		return dev_err_probe(dev, -EINVAL, "clock without a rate\n");
++
++	/* For an output that runs already, its clock has to stay on. */
++	ret = clk_enable(pc->pclk);
++	if (ret)
++		return ret;
++	running = readl(pc->base + ROCKCHIP_PWM_ENABLE) & PWM_EN;
++	clk_disable(pc->pclk);
++	if (running) {
++		ret = clk_enable(pc->clk);
++		if (ret)
++			return ret;
++	}
++
++	chip->ops = &rockchip_pwm_v4_ops;
++	ret = devm_pwmchip_add(dev, chip);
++	if (ret) {
++		if (running)
++			clk_disable(pc->clk);
++		return dev_err_probe(dev, ret, "cannot add the PWM\n");
++	}
++
++	return 0;
++}
++
++static const struct of_device_id rockchip_pwm_v4_dt_ids[] = {
++	{ .compatible = "rockchip,rv1126b-pwm" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, rockchip_pwm_v4_dt_ids);
++
++static struct platform_driver rockchip_pwm_v4_driver = {
++	.driver = {
++		.name = "rockchip-pwm-v4",
++		.of_match_table = rockchip_pwm_v4_dt_ids,
++		/* The outputs are voltages: nothing may take the driver away. */
++		.suppress_bind_attrs = true,
++	},
++	.probe = rockchip_pwm_v4_probe,
++};
++builtin_platform_driver(rockchip_pwm_v4_driver);
++
++MODULE_DESCRIPTION("Rockchip PWM version 4");
++MODULE_LICENSE("GPL");

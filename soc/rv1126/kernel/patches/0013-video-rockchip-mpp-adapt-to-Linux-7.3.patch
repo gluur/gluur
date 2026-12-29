@@ -1,0 +1,972 @@
+Subject: [PATCH] video: rockchip: mpp: adapt to Linux 7.3
+
+This is the interface to the video encoder from Rockchip's Linux 6.1,
+with the parts for the encoder of the RV1126B only. What is gone:
+
+- changing the clock and the voltage with the load, because that needs
+  Rockchip's own drivers for both,
+- RAM in the chip for a part of the picture, which needs to reach into
+  the IOMMU's own data. No device tree for the RV1126B uses it.
+
+A program could give any open file as another session, and the driver
+used what is behind that file as one. It now takes only its own.
+
+Two more faults: a job that never ended was reported with the state of the
+job before it, so as done; and one more buffer than there is room for was
+accepted.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/video/Kconfig b/drivers/video/Kconfig
+--- a/drivers/video/Kconfig
++++ b/drivers/video/Kconfig
+@@ -35,6 +35,8 @@ config HAVE_FB_ATMEL
+ 
+ source "drivers/char/agp/Kconfig"
+ 
++source "drivers/video/rockchip/mpp/Kconfig"
++
+ source "drivers/gpu/vga/Kconfig"
+ 
+ source "drivers/gpu/Kconfig"
+diff --git a/drivers/video/Makefile b/drivers/video/Makefile
+--- a/drivers/video/Makefile
++++ b/drivers/video/Makefile
+@@ -21,3 +21,4 @@ obj-$(CONFIG_VIDEOMODE_HELPERS) += display_timing.o videomode.o
+ ifeq ($(CONFIG_OF),y)
+ obj-$(CONFIG_VIDEOMODE_HELPERS) += of_display_timing.o of_videomode.o
+ endif
++obj-$(CONFIG_ROCKCHIP_MPP_SERVICE)  += rockchip/mpp/
+diff --git a/drivers/video/rockchip/mpp/Kconfig b/drivers/video/rockchip/mpp/Kconfig
+new file mode 100644
+--- /dev/null
++++ b/drivers/video/rockchip/mpp/Kconfig
+@@ -0,0 +1,23 @@
++# SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++
++config ROCKCHIP_MPP_SERVICE
++	bool "Rockchip video encoder (mpp)"
++	depends on ARCH_ROCKCHIP
++	depends on ROCKCHIP_IOMMU
++	select DMA_SHARED_BUFFER
++	help
++	  Rockchip's own interface to the video encoder, /dev/mpp_service,
++	  as in its Linux 6.1. Linux has no driver for this encoder yet.
++
++if ROCKCHIP_MPP_SERVICE
++
++config ROCKCHIP_MPP_PROC_FS
++	bool "State of the encoder in /proc/mpp_service"
++	depends on PROC_FS
++	default y
++
++config ROCKCHIP_MPP_RKVENC2
++	bool "Encoder of the RV1126B, for H.264, H.265 and JPEG"
++	default y
++
++endif
+diff --git a/drivers/video/rockchip/mpp/Makefile b/drivers/video/rockchip/mpp/Makefile
+new file mode 100644
+--- /dev/null
++++ b/drivers/video/rockchip/mpp/Makefile
+@@ -0,0 +1,6 @@
++# SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++
++rk_vcodec-y := mpp_service.o mpp_common.o mpp_iommu.o
++rk_vcodec-$(CONFIG_ROCKCHIP_MPP_RKVENC2) += mpp_rkvenc2.o
++
++obj-$(CONFIG_ROCKCHIP_MPP_SERVICE) += rk_vcodec.o
+diff --git a/drivers/video/rockchip/mpp/mpp_common.c b/drivers/video/rockchip/mpp/mpp_common.c
+--- a/drivers/video/rockchip/mpp/mpp_common.c
++++ b/drivers/video/rockchip/mpp/mpp_common.c
+@@ -30,8 +30,6 @@
+ #include <linux/uaccess.h>
+ #include <linux/nospec.h>
+ 
+-#include <soc/rockchip/pm_domains.h>
+-
+ #include "mpp_debug.h"
+ #include "mpp_common.h"
+ #include "mpp_iommu.h"
+@@ -1555,9 +1553,12 @@ static int mpp_collect_msgs(struct list_head *head, struct mpp_session *session,
+ 			goto session_switch_done;
+ 
+ 		f = fdget(bat_msg.fd);
+-		if (!f.file) {
++		/* Rockchip takes any file here, with whatever is behind it. */
++		if (fd_empty(f) || fd_file(f)->f_op != &rockchip_mpp_fops) {
+ 			int ret = -EBADF;
+ 
++			fdput(f);
++
+ 			mpp_err("fd %d get session failed\n", bat_msg.fd);
+ 
+ 			if (copy_to_user(&usr_cmd->ret, &ret, sizeof(usr_cmd->ret)))
+@@ -1576,10 +1577,10 @@ static int mpp_collect_msgs(struct list_head *head, struct mpp_session *session,
+ 		}
+ 
+ 		/* switch session */
+-		session = f.file->private_data;
++		session = fd_file(f)->private_data;
+ 		msgs = get_task_msgs(session);
+ 
+-		if (f.file->private_data == session)
++		if (fd_file(f)->private_data == session)
+ 			msgs->ext_fd = bat_msg.fd;
+ 
+ 		msgs->f = f;
+@@ -1816,7 +1817,7 @@ mpp_task_attach_fd(struct mpp_task *task, int fd)
+ 	if (fd <= 0 || !dma || !mpp)
+ 		return ERR_PTR(-EINVAL);
+ 
+-	if (task->mem_count > mem_num) {
++	if (task->mem_count >= mem_num) {
+ 		mpp_err("mem_count %d must less than %d\n", task->mem_count, mem_num);
+ 		return ERR_PTR(-ENOMEM);
+ 	}
+diff --git a/drivers/video/rockchip/mpp/mpp_common.h b/drivers/video/rockchip/mpp/mpp_common.h
+--- a/drivers/video/rockchip/mpp/mpp_common.h
++++ b/drivers/video/rockchip/mpp/mpp_common.h
+@@ -23,7 +23,6 @@
+ #include <linux/irqreturn.h>
+ #include <linux/poll.h>
+ #include <linux/platform_device.h>
+-#include <soc/rockchip/pm_domains.h>
+ #include <uapi/linux/rk-mpp.h>
+ 
+ #define MHZ				(1000 * 1000)
+@@ -825,7 +824,8 @@ static inline int mpp_pmu_idle_request(struct mpp_dev *mpp, bool idle)
+ 	if (mpp->skip_idle)
+ 		return 0;
+ 
+-	return rockchip_pmu_idle_request(mpp->dev, idle);
++	/* Linux has no way to ask for this. The RV1126B does not need it. */
++	return 0;
+ }
+ 
+ static inline struct mpp_dev *
+diff --git a/drivers/video/rockchip/mpp/mpp_iommu.c b/drivers/video/rockchip/mpp/mpp_iommu.c
+--- a/drivers/video/rockchip/mpp/mpp_iommu.c
++++ b/drivers/video/rockchip/mpp/mpp_iommu.c
+@@ -9,7 +9,7 @@
+  *
+  */
+ #include <linux/delay.h>
+-#include <linux/dma-buf-cache.h>
++#include <linux/dma-buf.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/iommu.h>
+ #include <linux/of.h>
+@@ -19,9 +19,6 @@
+ #include <linux/pm_runtime.h>
+ #include <linux/platform_device.h>
+ 
+-#ifdef CONFIG_ARM_DMA_USE_IOMMU
+-#include <asm/dma-iommu.h>
+-#endif
+ #include <soc/rockchip/rockchip_iommu.h>
+ 
+ #include "mpp_debug.h"
+@@ -84,7 +81,7 @@ static void mpp_dma_release_buffer(struct kref *ref)
+ 	buffer->dma->buffer_count--;
+ 	list_move_tail(&buffer->link, &buffer->dma->unused_list);
+ 
+-	dma_buf_unmap_attachment(buffer->attach, buffer->sgt, buffer->dir);
++	dma_buf_unmap_attachment_unlocked(buffer->attach, buffer->sgt, buffer->dir);
+ 	dma_buf_detach(buffer->dmabuf, buffer->attach);
+ 	dma_buf_put(buffer->dmabuf);
+ 	buffer->dma = NULL;
+@@ -247,7 +244,7 @@ struct mpp_dma_buffer *mpp_dma_import_fd(struct mpp_iommu_info *iommu_info,
+ 		goto fail_attach;
+ 	}
+ 
+-	sgt = dma_buf_map_attachment(attach, buffer->dir);
++	sgt = dma_buf_map_attachment_unlocked(attach, buffer->dir);
+ 	if (IS_ERR(sgt)) {
+ 		ret = PTR_ERR(sgt);
+ 		mpp_err("dma_buf_map_attachment fd %d failed(%d)\n", fd, ret);
+@@ -296,7 +293,7 @@ int mpp_dma_unmap_kernel(struct mpp_dma_session *dma,
+ 	    IS_ERR_OR_NULL(dmabuf))
+ 		return -EINVAL;
+ 
+-	dma_buf_vunmap(dmabuf, &map);
++	dma_buf_vunmap_unlocked(dmabuf, &map);
+ 	buffer->vaddr = NULL;
+ 
+ 	dma_buf_end_cpu_access(dmabuf, DMA_FROM_DEVICE);
+@@ -320,7 +317,7 @@ int mpp_dma_map_kernel(struct mpp_dma_session *dma,
+ 		goto failed_access;
+ 	}
+ 
+-	ret = dma_buf_vmap(dmabuf, &map);
++	ret = dma_buf_vmap_unlocked(dmabuf, &map);
+ 	if (ret) {
+ 		dev_dbg(dma->dev, "can't vmap the dma buffer\n");
+ 		goto failed_vmap;
+@@ -478,13 +475,6 @@ static int mpp_iommu_handle(struct iommu_domain *iommu,
+ {
+ 	struct mpp_dev *mpp = (struct mpp_dev *)arg;
+ 
+-	/*
+-	 * Mask iommu irq, in order for iommu not repeatedly trigger pagefault.
+-	 * Until the pagefault task finish by hw timeout.
+-	 */
+-	if (mpp)
+-		rockchip_iommu_mask_irq(mpp->dev);
+-
+ 	dev_err(iommu_dev, "fault addr 0x%08lx status %x arg %p\n",
+ 		iova, status, arg);
+ 
+@@ -504,6 +494,23 @@ static int mpp_iommu_handle(struct iommu_domain *iommu,
+ 	return 0;
+ }
+ 
++/* One report is enough: the device goes on until its time is over. */
++static bool mpp_iommu_fault(struct device *dev, dma_addr_t iova, int flags,
++			    void *arg)
++{
++	struct mpp_dev *mpp = arg;
++	struct mpp_iommu_info *info = mpp->iommu_info;
++
++	if (mpp->fault_handler)
++		mpp->fault_handler(info->domain, &info->pdev->dev, iova, flags,
++				   mpp);
++	else
++		mpp_iommu_handle(info->domain, &info->pdev->dev, iova, flags,
++				 mpp);
++
++	return true;
++}
++
+ struct mpp_iommu_info *
+ mpp_iommu_probe(struct device *dev)
+ {
+@@ -513,9 +520,6 @@ mpp_iommu_probe(struct device *dev)
+ 	struct mpp_iommu_info *info = NULL;
+ 	struct iommu_domain *domain = NULL;
+ 	struct iommu_group *group = NULL;
+-#ifdef CONFIG_ARM_DMA_USE_IOMMU
+-	struct dma_iommu_mapping *mapping;
+-#endif
+ 	np = of_parse_phandle(dev->of_node, "iommus", 0);
+ 	if (!np || !of_device_is_available(np)) {
+ 		mpp_err("failed to get device node\n");
+@@ -535,18 +539,6 @@ mpp_iommu_probe(struct device *dev)
+ 		goto err_put_pdev;
+ 	}
+ 
+-	/*
+-	 * On arm32-arch, group->default_domain should be NULL,
+-	 * domain store in mapping created by arm32-arch.
+-	 * we re-attach domain here
+-	 */
+-#ifdef CONFIG_ARM_DMA_USE_IOMMU
+-	if (!iommu_group_default_domain(group)) {
+-		mapping = to_dma_iommu_mapping(dev);
+-		WARN_ON(!mapping);
+-		domain = mapping->domain;
+-	}
+-#endif
+ 	if (!domain) {
+ 		domain = iommu_get_domain_for_dev(dev);
+ 		if (!domain) {
+@@ -610,17 +602,10 @@ int mpp_iommu_remove(struct mpp_iommu_info *info)
+ 
+ int mpp_iommu_refresh(struct mpp_iommu_info *info, struct device *dev)
+ {
+-	int ret;
+-
+ 	if (!info)
+ 		return 0;
+ 
+-	/* disable iommu */
+-	ret = rockchip_iommu_disable(dev);
+-	if (ret)
+-		return ret;
+-	/* re-enable iommu */
+-	return rockchip_iommu_enable(dev);
++	return rockchip_iommu_restart(dev);
+ }
+ 
+ int mpp_iommu_flush_tlb(struct mpp_iommu_info *info)
+@@ -652,8 +637,7 @@ int mpp_iommu_dev_activate(struct mpp_iommu_info *info, struct mpp_dev *dev)
+ 	} else {
+ 		info->dev_active = dev;
+ 		/* switch domain pagefault handler and arg depending on device */
+-		iommu_set_fault_handler(info->domain, dev->fault_handler ?
+-					dev->fault_handler : mpp_iommu_handle, dev);
++		rockchip_iommu_set_fault(dev->dev, mpp_iommu_fault, dev);
+ 
+ 		dev_dbg(info->dev, "activate -> %p %s\n", dev, dev_name(dev->dev));
+ 	}
+@@ -679,35 +663,8 @@ int mpp_iommu_dev_deactivate(struct mpp_iommu_info *info, struct mpp_dev *dev)
+ 
+ 	dev_dbg(info->dev, "deactivate %p\n", info->dev_active);
+ 	info->dev_active = NULL;
++	rockchip_iommu_set_fault(dev->dev, NULL, NULL);
+ 	spin_unlock_irqrestore(&info->dev_lock, flags);
+ 
+ 	return 0;
+ }
+-
+-int mpp_iommu_reserve_iova(struct mpp_iommu_info *info, dma_addr_t iova, size_t size)
+-{
+-
+-	struct iommu_domain *domain;
+-	struct mpp_iommu_dma_cookie *cookie;
+-	struct iova_domain *iovad;
+-	unsigned long pfn_lo, pfn_hi;
+-
+-	if (!info)
+-		return 0;
+-
+-	domain = info->domain;
+-	if (!domain || !domain->iova_cookie)
+-		return -EINVAL;
+-
+-	cookie = (struct mpp_iommu_dma_cookie *)domain->iova_cookie;
+-	iovad = &cookie->iovad;
+-
+-	/* iova will be freed automatically by put_iova_domain() */
+-	pfn_lo = iova_pfn(iovad, iova);
+-	pfn_hi = iova_pfn(iovad, iova + size - 1);
+-	if (!reserve_iova(iovad, pfn_lo, pfn_hi))
+-		return -EINVAL;
+-
+-	return 0;
+-
+-}
+diff --git a/drivers/video/rockchip/mpp/mpp_iommu.h b/drivers/video/rockchip/mpp/mpp_iommu.h
+--- a/drivers/video/rockchip/mpp/mpp_iommu.h
++++ b/drivers/video/rockchip/mpp/mpp_iommu.h
+@@ -14,19 +14,6 @@
+ #include <linux/iommu.h>
+ #include <linux/dma-mapping.h>
+ #include <linux/interrupt.h>
+-#include <linux/iova.h>
+-
+-enum iommu_dma_cookie_type {
+-	IOMMU_DMA_IOVA_COOKIE,
+-	IOMMU_DMA_MSI_COOKIE,
+-};
+-
+-/* Keep in mind: member order must keep align with struct iommu_dma_cookie */
+-struct mpp_iommu_dma_cookie {
+-	enum iommu_dma_cookie_type type;
+-	/* Full allocator for IOMMU_DMA_IOVA_COOKIE */
+-	struct iova_domain iovad;
+-};
+ 
+ struct mpp_dma_buffer {
+ 	/* link to dma session buffer list */
+@@ -144,7 +131,6 @@ int mpp_av1_iommu_enable(struct device *dev);
+ 
+ int mpp_iommu_dev_activate(struct mpp_iommu_info *info, struct mpp_dev *dev);
+ int mpp_iommu_dev_deactivate(struct mpp_iommu_info *info, struct mpp_dev *dev);
+-int mpp_iommu_reserve_iova(struct mpp_iommu_info *info, dma_addr_t iova, size_t size);
+ 
+ static inline int mpp_iommu_down_read(struct mpp_iommu_info *info)
+ {
+diff --git a/drivers/video/rockchip/mpp/mpp_rkvenc2.c b/drivers/video/rockchip/mpp/mpp_rkvenc2.c
+--- a/drivers/video/rockchip/mpp/mpp_rkvenc2.c
++++ b/drivers/video/rockchip/mpp/mpp_rkvenc2.c
+@@ -9,8 +9,6 @@
+ 
+ #include <asm/cacheflush.h>
+ #include <linux/delay.h>
+-#include <linux/devfreq.h>
+-#include <linux/devfreq_cooling.h>
+ #include <linux/iopoll.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
+@@ -27,15 +25,7 @@
+ #include <linux/pm_runtime.h>
+ #include <linux/nospec.h>
+ #include <linux/workqueue.h>
+-#include <soc/rockchip/pm_domains.h>
+-#include <soc/rockchip/rockchip_ipa.h>
+-#include <soc/rockchip/rockchip_opp_select.h>
+-#include <soc/rockchip/rockchip_system_monitor.h>
+-#include <soc/rockchip/rockchip_iommu.h>
+-
+-#ifdef CONFIG_PM_DEVFREQ
+-#include "../../../devfreq/governor.h"
+-#endif
++
+ 
+ #include "mpp_debug.h"
+ #include "mpp_iommu.h"
+@@ -57,10 +47,6 @@
+ #define to_rkvenc_dev(dev)		\
+ 		container_of(dev, struct rkvenc_dev, mpp)
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-static DEFINE_MUTEX(venc_governor_mutex);
+-static int venc_governor_count;
+-#endif
+ 
+ enum RKVENC_FORMAT_TYPE {
+ 	RKVENC_FMT_BASE		= 0x0000,
+@@ -335,13 +321,6 @@ struct rkvenc_dev {
+ 
+ 	u32 bs_overflow;
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-	struct devfreq *devfreq;
+-	unsigned long core_rate_hz;
+-	unsigned long core_current_rate_hz;
+-	struct rockchip_opp_info opp_info;
+-	struct monitor_dev_info *mdev_info;
+-#endif
+ 	/* for wdg timeout hw issue */
+ 	u32 next_wdg_off;
+ };
+@@ -1502,6 +1481,9 @@ static int rkvenc_run(struct mpp_dev *mpp, struct mpp_task *mpp_task)
+ 		mpp_write(mpp, hw->enc_clr_base, 0x0);
+ 	}
+ 
++	/* nothing is known about this task yet */
++	mpp->irq_status = 0;
++
+ 	/* clear hardware counter */
+ 	mpp_write_relaxed(mpp, 0x5300, 0x2);
+ 
+@@ -2152,223 +2134,6 @@ static inline int rkvenc_procfs_ccu_init(struct mpp_dev *mpp)
+ }
+ #endif
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-static int rkvenc_devfreq_target(struct device *dev,
+-				 unsigned long *freq, u32 flags)
+-{
+-	struct mpp_dev *mpp = dev_get_drvdata(dev);
+-	struct rkvenc_dev *enc = to_rkvenc_dev(mpp);
+-	struct devfreq *devfreq = enc->devfreq;
+-	struct rockchip_opp_info *opp_info = &enc->opp_info;
+-	struct dev_pm_opp *opp;
+-	int ret = 0;
+-
+-	if (!opp_info->is_rate_volt_checked)
+-		return -EINVAL;
+-
+-	opp = devfreq_recommended_opp(dev, freq, flags);
+-	if (IS_ERR(opp))
+-		return PTR_ERR(opp);
+-	dev_pm_opp_put(opp);
+-
+-	if (*freq == enc->core_current_rate_hz)
+-		return 0;
+-
+-	rockchip_opp_dvfs_lock(opp_info);
+-	if (pm_runtime_active(dev))
+-		opp_info->is_runtime_active = true;
+-	else
+-		opp_info->is_runtime_active = false;
+-	ret = dev_pm_opp_set_rate(dev, *freq);
+-	if (!ret) {
+-		enc->core_current_rate_hz = *freq;
+-		devfreq->last_status.current_frequency = *freq;
+-	}
+-	rockchip_opp_dvfs_unlock(opp_info);
+-
+-	return ret;
+-}
+-
+-static int rkvenc_devfreq_get_dev_status(struct device *dev,
+-					 struct devfreq_dev_status *stat)
+-{
+-	return 0;
+-}
+-
+-static int rkvenc_devfreq_get_cur_freq(struct device *dev,
+-				       unsigned long *freq)
+-{
+-	struct mpp_dev *mpp = dev_get_drvdata(dev);
+-	struct rkvenc_dev *enc = to_rkvenc_dev(mpp);
+-
+-	*freq = enc->core_current_rate_hz;
+-
+-	return 0;
+-}
+-
+-static struct devfreq_dev_profile rkvenc_devfreq_profile = {
+-	.target	= rkvenc_devfreq_target,
+-	.get_dev_status	= rkvenc_devfreq_get_dev_status,
+-	.get_cur_freq = rkvenc_devfreq_get_cur_freq,
+-	.is_cooling_device = true,
+-};
+-
+-static int devfreq_venc_ondemand_func(struct devfreq *df, unsigned long *freq)
+-{
+-	struct rkvenc_dev *enc = df->data;
+-
+-	if (enc)
+-		*freq = enc->core_rate_hz;
+-	else
+-		*freq = df->previous_freq;
+-
+-	return 0;
+-}
+-
+-static int devfreq_venc_ondemand_handler(struct devfreq *devfreq,
+-					 unsigned int event, void *data)
+-{
+-	return 0;
+-}
+-
+-static struct devfreq_governor devfreq_venc_ondemand = {
+-	.name = "venc_ondemand",
+-	.get_target_freq = devfreq_venc_ondemand_func,
+-	.event_handler = devfreq_venc_ondemand_handler,
+-};
+-
+-static int rk3588_venc_set_read_margin(struct device *dev,
+-				       struct rockchip_opp_info *opp_info,
+-				       u32 rm)
+-{
+-	if (!opp_info->grf || !opp_info->volt_rm_tbl)
+-		return 0;
+-
+-	if (rm == opp_info->current_rm || rm == UINT_MAX)
+-		return 0;
+-
+-	dev_dbg(dev, "set rm to %d\n", rm);
+-
+-	regmap_write(opp_info->grf, 0x214, 0x001c0000 | (rm << 2));
+-	regmap_write(opp_info->grf, 0x218, 0x001c0000 | (rm << 2));
+-	regmap_write(opp_info->grf, 0x220, 0x003c0000 | (rm << 2));
+-	regmap_write(opp_info->grf, 0x224, 0x003c0000 | (rm << 2));
+-
+-	opp_info->current_rm = rm;
+-
+-	return 0;
+-}
+-
+-static const struct rockchip_opp_data rk3588_venc_opp_data = {
+-	.set_read_margin = rk3588_venc_set_read_margin,
+-};
+-
+-static const struct of_device_id rockchip_rkvenc_of_match[] = {
+-	{
+-		.compatible = "rockchip,rk3588",
+-		.data = (void *)&rk3588_venc_opp_data,
+-	},
+-	{},
+-};
+-
+-static struct monitor_dev_profile venc_mdevp = {
+-	.type = MONITOR_TYPE_DEV,
+-	.check_rate_volt = rockchip_monitor_check_rate_volt,
+-	.low_temp_adjust = rockchip_monitor_dev_low_temp_adjust,
+-	.high_temp_adjust = rockchip_monitor_dev_high_temp_adjust,
+-};
+-
+-static int rkvenc_devfreq_init(struct mpp_dev *mpp)
+-{
+-	struct rkvenc_dev *enc = to_rkvenc_dev(mpp);
+-	struct clk *clk_core = enc->core_clk_info.clk;
+-	struct device *dev = mpp->dev;
+-	struct rockchip_opp_info *opp_info = &enc->opp_info;
+-	int ret = 0;
+-
+-	if (!clk_core)
+-		return 0;
+-
+-	rockchip_get_opp_data(rockchip_rkvenc_of_match, opp_info);
+-	ret = rockchip_init_opp_table(dev, opp_info, "clk_core", "venc");
+-	if (ret) {
+-		dev_err(dev, "failed to init_opp_table\n");
+-		return ret;
+-	}
+-
+-	mutex_lock(&venc_governor_mutex);
+-	if (!venc_governor_count) {
+-		ret = devfreq_add_governor(&devfreq_venc_ondemand);
+-		if (ret) {
+-			dev_err(dev, "failed to add venc_ondemand governor\n");
+-			mutex_unlock(&venc_governor_mutex);
+-			goto governor_err;
+-		}
+-	}
+-	venc_governor_count++;
+-	mutex_unlock(&venc_governor_mutex);
+-
+-	rkvenc_devfreq_profile.initial_freq = clk_get_rate(clk_core);
+-	enc->core_rate_hz = rkvenc_devfreq_profile.initial_freq;
+-	enc->devfreq = devm_devfreq_add_device(dev,
+-					       &rkvenc_devfreq_profile,
+-					       "venc_ondemand", (void *)enc);
+-	if (IS_ERR(enc->devfreq)) {
+-		ret = PTR_ERR(enc->devfreq);
+-		enc->devfreq = NULL;
+-		goto devfreq_err;
+-	}
+-
+-	devfreq_register_opp_notifier(dev, enc->devfreq);
+-
+-	venc_mdevp.data = enc->devfreq;
+-	venc_mdevp.opp_info = opp_info;
+-	enc->mdev_info = rockchip_system_monitor_register(dev, &venc_mdevp);
+-	if (IS_ERR(enc->mdev_info)) {
+-		dev_dbg(dev, "without system monitor\n");
+-		enc->mdev_info = NULL;
+-	}
+-
+-	enc->core_current_rate_hz = clk_get_rate(clk_core);
+-	enc->core_rate_hz = enc->core_current_rate_hz;
+-	if (enc->devfreq->suspend_freq)
+-		enc->devfreq->resume_freq = enc->core_current_rate_hz;
+-	enc->devfreq->last_status.current_frequency = enc->core_current_rate_hz;
+-	enc->devfreq->last_status.total_time = 1;
+-	enc->devfreq->last_status.busy_time = 1;
+-
+-	return 0;
+-
+-devfreq_err:
+-	mutex_lock(&venc_governor_mutex);
+-	if (--venc_governor_count == 0)
+-		devfreq_remove_governor(&devfreq_venc_ondemand);
+-	mutex_unlock(&venc_governor_mutex);
+-governor_err:
+-	dev_pm_opp_of_remove_table(dev);
+-
+-	return ret;
+-}
+-
+-static int rkvenc_devfreq_remove(struct mpp_dev *mpp)
+-{
+-	struct rkvenc_dev *enc = to_rkvenc_dev(mpp);
+-
+-	if (enc->mdev_info) {
+-		rockchip_system_monitor_unregister(enc->mdev_info);
+-		enc->mdev_info = NULL;
+-	}
+-	if (enc->devfreq)
+-		devfreq_unregister_opp_notifier(mpp->dev, enc->devfreq);
+-	mutex_lock(&venc_governor_mutex);
+-	if (--venc_governor_count == 0)
+-		devfreq_remove_governor(&devfreq_venc_ondemand);
+-	mutex_unlock(&venc_governor_mutex);
+-	rockchip_uninit_opp_table(mpp->dev, &enc->opp_info);
+-
+-	return 0;
+-}
+-#endif
+ 
+ static int rkvenc_init(struct mpp_dev *mpp)
+ {
+@@ -2406,20 +2171,12 @@ static int rkvenc_init(struct mpp_dev *mpp)
+ 	if (!enc->rst_core)
+ 		mpp_err("No core reset resource define\n");
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-	ret = rkvenc_devfreq_init(mpp);
+-	if (ret)
+-		mpp_err("failed to add venc devfreq\n");
+-#endif
+ 
+ 	return 0;
+ }
+ 
+ static int rkvenc_exit(struct mpp_dev *mpp)
+ {
+-#ifdef CONFIG_PM_DEVFREQ
+-	rkvenc_devfreq_remove(mpp);
+-#endif
+ 
+ 	return 0;
+ }
+@@ -2460,10 +2217,6 @@ static int rkvenc_reset(struct mpp_dev *mpp)
+ 
+ 	mpp_debug_enter();
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-	if (enc->devfreq)
+-		mutex_lock(&enc->devfreq->lock);
+-#endif
+ 	/* safe reset first*/
+ 	ret = rkvenc_soft_reset(mpp);
+ 
+@@ -2492,10 +2245,6 @@ static int rkvenc_reset(struct mpp_dev *mpp)
+ 
+ 	mpp_dbg_core("core %d reset idle %lx\n", mpp->core_id, queue->core_idle);
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-	if (enc->devfreq)
+-		mutex_unlock(&enc->devfreq->lock);
+-#endif
+ 
+ 	mpp_debug_leave();
+ 
+@@ -2531,26 +2280,6 @@ static int rkvenc_set_freq(struct mpp_dev *mpp, struct mpp_task *mpp_task)
+ 
+ 	mpp_clk_set_rate(&enc->aclk_info, task->clk_mode);
+ 
+-#ifdef CONFIG_PM_DEVFREQ
+-	if (enc->devfreq) {
+-		unsigned long core_rate_hz;
+-
+-		mutex_lock(&enc->devfreq->lock);
+-		core_rate_hz = mpp_get_clk_info_rate_hz(&enc->core_clk_info, task->clk_mode);
+-		if (enc->core_rate_hz != core_rate_hz) {
+-			enc->core_rate_hz = core_rate_hz;
+-			update_devfreq(enc->devfreq);
+-		} else {
+-			/*
+-			 * Restore frequency when frequency is changed by
+-			 * rkvenc_reduce_freq()
+-			 */
+-			clk_set_rate(enc->core_clk_info.clk, enc->core_current_rate_hz);
+-		}
+-		mutex_unlock(&enc->devfreq->lock);
+-		return 0;
+-	}
+-#endif
+ 	mpp_clk_set_rate(&enc->core_clk_info, task->clk_mode);
+ 
+ 	return 0;
+@@ -2845,12 +2574,10 @@ static const struct of_device_id mpp_rkvenc_dt_match[] = {
+ 		.data = &rkvenc_510_data,
+ 	},
+ #endif
+-#ifdef CONFIG_CPU_RV1126B
+ 	{
+ 		.compatible = "rockchip,rkv-encoder-rv1126b",
+ 		.data = &rkvenc_511_data,
+ 	},
+-#endif
+ #ifdef CONFIG_CPU_RK3528
+ 	{
+ 		.compatible = "rockchip,rkv-encoder-rk3528",
+@@ -2952,104 +2679,6 @@ static int rkvenc_attach_ccu(struct device *dev, struct rkvenc_dev *enc)
+ 	return 0;
+ }
+ 
+-static int rkvenc2_alloc_rcbbuf(struct platform_device *pdev, struct rkvenc_dev *enc)
+-{
+-	int ret;
+-	u32 vals[2];
+-	dma_addr_t iova;
+-	u32 sram_used, sram_size;
+-	struct device_node *sram_np;
+-	struct resource sram_res;
+-	resource_size_t sram_start, sram_end;
+-	struct iommu_domain *domain;
+-	struct device *dev = &pdev->dev;
+-
+-	/* get rcb iova start and size */
+-	ret = device_property_read_u32_array(dev, "rockchip,rcb-iova", vals, 2);
+-	if (ret)
+-		return ret;
+-
+-	iova = PAGE_ALIGN(vals[0]);
+-	sram_used = PAGE_ALIGN(vals[1]);
+-	if (!sram_used) {
+-		dev_err(dev, "sram rcb invalid.\n");
+-		return -EINVAL;
+-	}
+-	/* alloc reserve iova for rcb */
+-	ret = mpp_iommu_reserve_iova(enc->mpp.iommu_info, iova, sram_used);
+-	if (ret) {
+-		dev_err(dev, "alloc rcb iova error.\n");
+-		return ret;
+-	}
+-	/* get sram device node */
+-	sram_np = of_parse_phandle(dev->of_node, "rockchip,sram", 0);
+-	if (!sram_np) {
+-		dev_err(dev, "could not find phandle sram\n");
+-		return -ENODEV;
+-	}
+-	/* get sram start and size */
+-	ret = of_address_to_resource(sram_np, 0, &sram_res);
+-	of_node_put(sram_np);
+-	if (ret) {
+-		dev_err(dev, "find sram res error\n");
+-		return ret;
+-	}
+-	/* check sram start and size is PAGE_SIZE align */
+-	sram_start = round_up(sram_res.start, PAGE_SIZE);
+-	sram_end = round_down(sram_res.start + resource_size(&sram_res), PAGE_SIZE);
+-	if (sram_end <= sram_start) {
+-		dev_err(dev, "no available sram, phy_start %pa, phy_end %pa\n",
+-			&sram_start, &sram_end);
+-		return -ENOMEM;
+-	}
+-	sram_size = sram_end - sram_start;
+-	sram_size = sram_used < sram_size ? sram_used : sram_size;
+-	/* iova map to sram */
+-	domain = enc->mpp.iommu_info->domain;
+-	ret = iommu_map(domain, iova, sram_start, sram_size, IOMMU_READ | IOMMU_WRITE);
+-	if (ret) {
+-		dev_err(dev, "sram iommu_map error.\n");
+-		return ret;
+-	}
+-	/* alloc dma for the remaining buffer, sram + dma */
+-	if (sram_size < sram_used) {
+-		struct page *page;
+-		size_t page_size = PAGE_ALIGN(sram_used - sram_size);
+-
+-		page = alloc_pages(GFP_KERNEL | __GFP_ZERO, get_order(page_size));
+-		if (!page) {
+-			dev_err(dev, "unable to allocate pages\n");
+-			ret = -ENOMEM;
+-			goto err_sram_map;
+-		}
+-		/* iova map to dma */
+-		ret = iommu_map(domain, iova + sram_size, page_to_phys(page),
+-				page_size, IOMMU_READ | IOMMU_WRITE);
+-		if (ret) {
+-			dev_err(dev, "page iommu_map error.\n");
+-			__free_pages(page, get_order(page_size));
+-			goto err_sram_map;
+-		}
+-		enc->rcb_page = page;
+-	}
+-
+-	enc->sram_size = sram_size;
+-	enc->sram_used = sram_used;
+-	enc->sram_iova = iova;
+-	enc->sram_enabled = -1;
+-	dev_info(dev, "sram_start %pa\n", &sram_start);
+-	dev_info(dev, "sram_iova %pad\n", &enc->sram_iova);
+-	dev_info(dev, "sram_size %u\n", enc->sram_size);
+-	dev_info(dev, "sram_used %u\n", enc->sram_used);
+-
+-	return 0;
+-
+-err_sram_map:
+-	iommu_unmap(domain, iova, sram_size);
+-
+-	return ret;
+-}
+-
+ static int rkvenc2_iommu_fault_handle(struct iommu_domain *iommu,
+ 				      struct device *iommu_dev,
+ 				      unsigned long iova, int status, void *arg)
+@@ -3071,12 +2700,6 @@ static int rkvenc2_iommu_fault_handle(struct iommu_domain *iommu,
+ 		}
+ 	}
+ 
+-	/*
+-	 * Mask iommu irq, in order for iommu not repeatedly trigger pagefault.
+-	 * Until the pagefault task finish by hw timeout.
+-	 */
+-	rockchip_iommu_mask_irq(mpp->dev);
+-
+ 	mpp_task = mpp->cur_task;
+ 	dev_info(mpp->dev, "core %d page fault found dchs %08x\n",
+ 		 mpp->core_id, mpp_read_relaxed(&enc->mpp, DCHS_REG_OFFSET));
+@@ -3122,7 +2745,6 @@ static int rkvenc_core_probe(struct platform_device *pdev)
+ 		dev_err(dev, "attach ccu failed\n");
+ 		return ret;
+ 	}
+-	rkvenc2_alloc_rcbbuf(pdev, enc);
+ 
+ 	ret = devm_request_threaded_irq(dev, mpp->irq,
+ 					mpp_dev_irq,
+@@ -3171,7 +2793,6 @@ static int rkvenc_probe_default(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
+-	rkvenc2_alloc_rcbbuf(pdev, enc);
+ 
+ 	ret = devm_request_threaded_irq(dev, mpp->irq,
+ 					mpp_dev_irq,
+@@ -3215,25 +2836,7 @@ static int rkvenc_probe(struct platform_device *pdev)
+ 	return ret;
+ }
+ 
+-static int rkvenc2_free_rcbbuf(struct platform_device *pdev, struct rkvenc_dev *enc)
+-{
+-	struct iommu_domain *domain;
+-
+-	if (enc->rcb_page) {
+-		size_t page_size = PAGE_ALIGN(enc->sram_used - enc->sram_size);
+-		int order = min(get_order(page_size), MAX_ORDER);
+-
+-		__free_pages(enc->rcb_page, order);
+-	}
+-	if (enc->sram_iova) {
+-		domain = enc->mpp.iommu_info->domain;
+-		iommu_unmap(domain, enc->sram_iova, enc->sram_used);
+-	}
+-
+-	return 0;
+-}
+-
+-static int rkvenc_remove(struct platform_device *pdev)
++static void rkvenc_remove(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+ 	struct device_node *np = dev->of_node;
+@@ -3251,20 +2854,15 @@ static int rkvenc_remove(struct platform_device *pdev)
+ 			enc->ccu->core_num--;
+ 			mutex_unlock(&enc->ccu->lock);
+ 		}
+-		rkvenc2_free_rcbbuf(pdev, enc);
+ 		mpp_dev_remove(&enc->mpp);
+ 		rkvenc_procfs_remove(&enc->mpp);
+ 	} else {
+ 		struct mpp_dev *mpp = dev_get_drvdata(dev);
+-		struct rkvenc_dev *enc = to_rkvenc_dev(mpp);
+ 
+ 		dev_info(dev, "remove device\n");
+-		rkvenc2_free_rcbbuf(pdev, enc);
+ 		mpp_dev_remove(mpp);
+ 		rkvenc_procfs_remove(mpp);
+ 	}
+-
+-	return 0;
+ }
+ 
+ static void rkvenc_shutdown(struct platform_device *pdev)
+diff --git a/drivers/video/rockchip/mpp/mpp_service.c b/drivers/video/rockchip/mpp/mpp_service.c
+--- a/drivers/video/rockchip/mpp/mpp_service.c
++++ b/drivers/video/rockchip/mpp/mpp_service.c
+@@ -24,6 +24,8 @@
+ #include "mpp_common.h"
+ #include "mpp_iommu.h"
+ 
++#define MPP_VERSION "77168c8d5ab8, Rockchip Linux 6.1"
++
+ #define MPP_CLASS_NAME		"mpp_class"
+ #define MPP_SERVICE_NAME	"mpp_service"
+ 
+@@ -413,7 +415,7 @@ static int mpp_service_probe(struct platform_device *pdev)
+ 	atomic_set(&srv->shutdown_request, 0);
+ 	platform_set_drvdata(pdev, srv);
+ 
+-	srv->cls = class_create(THIS_MODULE, MPP_CLASS_NAME);
++	srv->cls = class_create(MPP_CLASS_NAME);
+ 	if (PTR_ERR_OR_ZERO(srv->cls))
+ 		return PTR_ERR(srv->cls);
+ 
+@@ -496,7 +498,7 @@ static int mpp_service_probe(struct platform_device *pdev)
+ 	return ret;
+ }
+ 
+-static int mpp_service_remove(struct platform_device *pdev)
++static void mpp_service_remove(struct platform_device *pdev)
+ {
+ 	struct mpp_taskqueue *queue;
+ 	struct device *dev = &pdev->dev;
+@@ -521,8 +523,6 @@ static int mpp_service_remove(struct platform_device *pdev)
+ 	mpp_remove_service(srv);
+ 	class_destroy(srv->cls);
+ 	mpp_procfs_remove(srv);
+-
+-	return 0;
+ }
+ 
+ static const struct of_device_id mpp_dt_ids[] = {
+@@ -543,7 +543,7 @@ static struct platform_driver mpp_service_driver = {
+ 
+ module_platform_driver(mpp_service_driver);
+ 
+-MODULE_IMPORT_NS(DMA_BUF);
++MODULE_IMPORT_NS("DMA_BUF");
+ MODULE_LICENSE("Dual MIT/GPL");
+ MODULE_VERSION(MPP_VERSION);
+ MODULE_AUTHOR("Ding Wei leo.ding@rock-chips.com");

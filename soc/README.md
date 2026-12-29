@@ -1,7 +1,7 @@
 # Kernels and boot loaders
 
-Linux with the drivers and device trees for each chip. All chips use the same build and the same tests, and all but the RV1126B the same version of
-Linux.
+Linux with the drivers and device trees for each chip. All chips use the same build, the same tests and the same version of Linux.
+`rv1126-6.1` is a second kernel for one chip, with its maker's older Linux.
 
 > [!WARNING]
 > This is in development. The NanoKVM images use Linux 7.3 from here since 0.1.0-rc.4.
@@ -10,7 +10,8 @@ Linux.
 |---|---|---|
 | [`sg200x`](sg200x/README.md) | NanoKVM Cube, Lite and PCIe | Tested on a NanoKVM Cube and a NanoKVM PCIe on 2026-12-29, and in a virtual machine |
 | [`rv1106`](rv1106/README.md) | JetKVM, Luckfox PicoKVM | Tests pass in a virtual machine |
-| [`rv1126`](rv1126/README.md) | GL.iNet Comet PoE, with Rockchip's Linux 6.1 | Tests pass in a virtual machine |
+| [`rv1126`](rv1126/README.md) | GL.iNet Comet PoE | Tests pass in a virtual machine |
+| [`rv1126-6.1`](rv1126-6.1/README.md) | The same, with Rockchip's Linux 6.1 | Tests pass in a virtual machine |
 
 A chip can also have its [boot loader](#boot-loaders) here.
 
@@ -78,7 +79,7 @@ None of them says that something works on a board.
 |---|---|---|
 | [`sg200x`](sg200x/boot/README.md) | `fip.bin`: first stage, OpenSBI, U-Boot | One file for the NanoKVM Cube, Lite and PCIe |
 | [`rv1106`](rv1106/boot/README.md) | First stage and U-Boot | Its files have the right form. A test on a device comes next |
-| `rv1126` | None: the Comet keeps that of its maker | - |
+| `rv1126`, `rv1126-6.1` | None: the Comet keeps that of its maker | - |
 
     soc/build.sh CHIP boot              # the result is in out/CHIP/boot/pkg
     soc/test.sh CHIP boot               # all tests of the boot loader that take minutes
