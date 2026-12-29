@@ -156,6 +156,8 @@ def heard(dump):
     while at + 16 <= len(dump):
         size = struct.unpack_from("<I", dump, at + 8)[0]
         frame, at = dump[at + 16:at + 16 + size], at + 16 + size
+        if at > len(dump):
+            break  # QEMU is still writing this one
         if len(frame) < 42 or frame[12:14] != b"\x08\0" or frame[23] != 17:
             continue
         udp = 14 + (frame[14] & 15) * 4
