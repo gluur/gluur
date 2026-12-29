@@ -188,6 +188,10 @@ def start(image, kernel, work):
         with open(console, errors="replace") as f:
             return f.read()
 
+    def announced():
+        with open(pcap, "rb") as f:
+            return sorted(common.heard(f.read())[0])
+
     def late(text):
         if time.time() - begin > LIMIT or machine.poll() is not None:
             fail(text + ": " + text_of_console()[-3000:])
@@ -207,6 +211,10 @@ def start(image, kernel, work):
             time.sleep(5)
             seen["log"] = "".join(common.start_logs(disk))
         seen["ssh"] = ssh_answers(ssh)
+        # avahi first asks the network whether the name is free, and gives no answer before it has announced it. That can be after the end of the start.
+        end = time.time() + 30
+        while "gluur" not in announced() and time.time() < end:
+            time.sleep(0.2)
         seen["look_up"] = look_up(mdns, "gluur.local", pcap)
         owner = {"name": "owner", "password": SECRET}
         seen["first"] = ask(port, "POST", "/api/setup", owner)[0]
@@ -214,9 +222,8 @@ def start(image, kernel, work):
         seen["login"], _, cookie = ask(port, "POST", "/api/login", owner)
         seen["state"] = ask(port, "GET", "/api/state", cookie=cookie)[1]
         seen["ask"] = {path: ask(port, "GET", path, cookie=cookie)[:2] for path in ("/api/screen", "/api/network", "/api/images")}
-        with open(pcap, "rb") as f:
-            seen["parts"] = common.state(disk, "show_super_stats -h").decode(errors="replace")
-            seen["names"] = sorted(common.heard(f.read())[0])
+        seen["parts"] = common.state(disk, "show_super_stats -h").decode(errors="replace")
+        seen["names"] = announced()
     finally:
         machine.kill()
         machine.wait()
