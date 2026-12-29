@@ -1,51 +1,188 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Starts the kernel, system and server of an image in QEMU.
+"""Starts a complete image in QEMU, from an eMMC with and without a card, and from a card.
 
-    images/picokvm/tests/start.py IMAGE
+    images/picokvm/tests/start.py IMAGE WORK [GROUP]...
 
-QEMU=COMMAND names another program than qemu-system-arm, with its options. This says nothing about the memory file, the first stage, U-Boot
-or the hardware: the virtual machine starts the kernel itself and is another board.
+GROUP: emmc, settings, card. Without one, all run side by side. IMAGE has the kernel for tests: see machine.py, also for what this does not
+show. QEMU=COMMAND names another program than qemu-system-arm, with its options. Needs e2fsprogs.
 """
-import gzip
+import concurrent.futures
 import os
 import subprocess
 import sys
-import tempfile
+import time
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib"))
-import cpio  # noqa: E402
-import define  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from machine import Machine, common, fail  # noqa: E402
 import fat16  # noqa: E402
 
-card, = (p for p in define.load("picokvm").IMAGE.disk if isinstance(p, define.Fat))
-with open(sys.argv[1], "rb") as f:
-    f.seek(card.start)
-    partition = f.read(card.size)
-files = fat16.read(partition)
-init = cpio.read(gzip.decompress(files["initrd.gz"]))["init"]
-# At the end, show a report instead of waiting.
-last = b"\nsleep 300; save 4\n"
-if init.count(last) != 1:
-    sys.exit("FAIL: the init changed; correct this test")
-init = init.replace(last, b'\nmount -r $card /card; cat /card/report-3.txt; echo "== end"; reboot -f\n')
-# The kernel takes several archives one after another. This one brings the card, because the virtual machine has no such reader.
-more = gzip.compress(cpio.write({"init": (0o100755, init), "test-disk": (0o100644, partition)}), 1)
-with tempfile.TemporaryDirectory() as work:
-    for name, data in ("zimage", files["zimage"]), ("initrd", files["initrd.gz"] + more):
-        with open(os.path.join(work, name), "wb") as f:
-            f.write(data)
+GB = 1 << 30
+
+
+def ok(text):
+    print("ok    " + text, flush=True)
+
+
+def disk(work, name, size, image=None):
+    path = os.path.join(work, name)
+    if image:
+        common.copy(image, path)
+    else:
+        open(path, "wb").close()
+    os.truncate(path, size)
+    return path
+
+
+def fat_card(work, name, label, files):
+    """A card as a camera makes it: one partition with FAT16"""
+    path = disk(work, name, 1 * GB)
+    data, _ = fat16.make(65535, label, list(files.items()))
+    table = bytearray(512)
+    table[446:462] = bytes((0, 0, 0, 0, 6, 0, 0, 0)) + (2048).to_bytes(4, "little") + (len(data) // 512).to_bytes(4, "little")
+    table[510:] = b"\x55\xaa"
+    with open(path, "r+b") as f:
+        f.write(table)
+        f.seek(1 << 20)
+        f.write(data)
+    return path
+
+
+def content(path):
+    return subprocess.run(["sha256sum", path], check=True, stdout=subprocess.PIPE).stdout.split()[0]
+
+
+def is_state(what, got, **want):
+    wrong = {k: got.get(k) for k, v in want.items() if got.get(k) != v}
+    if wrong:
+        fail("%s: %s, not %s" % (what, wrong, want))
+
+
+def emmc(image, work):
+    """The life of a device with an eMMC, and a card that comes and goes"""
+    m = Machine(work, "emmc", disk(work, "emmc.disk", 8 * GB, image))
     try:
-        log = subprocess.run(
-            os.environ.get("QEMU", "qemu-system-arm").split() +
-            ["-machine", "virt", "-cpu", "cortex-a7", "-m", "512", "-smp", "1", "-nographic", "-no-reboot", "-nic", "none", "-kernel", work + "/zimage",
-             "-initrd", work + "/initrd", "-append", "console=ttyAMA0 panic=-1"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=float(os.environ.get("LIMIT", "180"))).stdout
-    except subprocess.TimeoutExpired as e:
-        log = e.stdout or b""
-log = log.decode(errors="replace").replace("\r", "")
-for words in "== the card is /dev/loop0", "== report 3 written", "web: listening on https", "the first visitor of the page makes the administrator", "\n== end":
-    if words not in log:
-        sys.exit("FAIL: not seen: %s\n%s" % (words.strip(), log[-3000:]))
-    print("ok    " + words.strip())
+        m.start()
+        took = m.page()
+        m.login(first=True)
+        is_state("no card", m.card_is("none"), possible=True, on="device")
+        m.put_in("inner.img", b"inner" * 1000)
+        ok("eMMC: the page is there after %d s (emulated), images are in the eMMC" % took)
+
+        m.card = fat_card(work, "camera", "HOLIDAY", {"PICTURE.JPG": b"picture"})
+        before = content(m.card)
+        m.tell("system_powerdown")
+        time.sleep(3)
+        m.off()
+        m.start()
+        m.page()
+        m.login()
+        other = m.card_is("other")
+        is_state("a card of a camera", other, on="device", contents="vfat HOLIDAY")
+        if m.images() != ["inner.img"] or content(m.card) != before:
+            fail("the card of a camera was changed, or is in use: %s" % m.images())
+        ok("a card with other files is not used and not changed")
+
+        for wrong in "0" * 32, "":
+            if m.ask("POST", "/api/card", {"erase": wrong})[0] != 409:
+                fail("erased a card with another id")
+        if content(m.card) != before:
+            fail("the card was changed")
+        m.good("POST", "/api/card", {"erase": other["id"]})
+        m.restarts()
+        m.login()
+        used = m.card_is("used")
+        is_state("after erasing", used, on="card", unseen=1)
+        if m.images():
+            fail("images on a new card: %s" % m.images())
+        m.put_in("outer.img", b"outer" * 1000)
+        ok("after a yes the card is erased, the device restarts, and images are on the card; the one in the eMMC is counted")
+
+        m.tell("eject -f disk1")
+        is_state("taken out", m.card_is("gone"), id=None)
+        m.good("GET", "/api/state")
+        m.good("GET", "/api/network")
+        status, answer = m.ask("GET", "/api/images")
+        ok("the card taken out: the page still works; images: %s %s" % (status, answer))
+
+        m.tell("change disk1 %s raw" % m.card)
+        time.sleep(8)
+        m.good("POST", "/api/card", {})
+        m.restarts()
+        m.login()
+        m.card_is("used")
+        if m.images() != ["outer.img"]:
+            fail("the card is back, images: %s" % m.images())
+        ok("the card put back, and a restart from the page: its images are there again")
+
+        m.off()
+        with open(m.card, "r+b") as f:
+            f.seek((1 << 20) + 1024)
+            f.write(bytes(1024))  # its superblock
+        m.start()
+        m.page()
+        m.login()
+        # Without a superblock it is just a card with something on it.
+        is_state("damaged", m.card_is("other"), on="device")
+        m.card = None
+        m.off()
+        m.start()
+        m.page()
+        m.login()
+        m.card_is("none")
+        if m.images() != ["inner.img"]:
+            fail("without the card: %s" % m.images())
+        ok("a damaged card is not used, and without a card the images of the eMMC are there again")
+    finally:
+        m.off()
+
+
+def settings(image, work):
+    """gluur.toml on a card, for a device whose own small drive nobody can reach"""
+    toml = b'[admin]\nname = "chief"\npassword = "Another-word-2"\n'
+    m = Machine(work, "settings", disk(work, "settings.disk", 8 * GB, image), fat_card(work, "gluur", "GLUUR", {"gluur.toml": toml}))
+    try:
+        m.start()
+        m.page()
+        if m.ask("POST", "/api/setup", {"name": "stranger", "password": "Another-word-3"})[0] < 400:
+            fail("a stranger became administrator")
+        m.good("POST", "/api/login", {"name": "chief", "password": "Another-word-2"})
+        m.off()
+        with open(m.card, "rb") as f:
+            f.seek(1 << 20)
+            files = fat16.read(f.read(65535 * 512))
+        if any(n.lower() == "gluur.toml" for n in files) or not any("result" in n.lower() for n in files):
+            fail("on the card afterwards: %s" % sorted(files))
+        ok("settings from a card with the name GLUUR: the administrator is there, and the file with the password is gone")
+    finally:
+        m.off()
+
+
+def card(image, work):
+    """The same image on a card. The kernel of a board does not see the eMMC then."""
+    m = Machine(work, "card", None, disk(work, "card.disk", 8 * GB, image))
+    try:
+        m.start()
+        took = m.page()
+        m.login(first=True)
+        is_state("a system on a card", m.good("GET", "/api/card"), possible=False)
+        m.put_in("one.img", b"1" * 1000)
+        ok("from a card: the page is there after %d s, and says nothing about cards" % took)
+    finally:
+        m.off()
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    image, work = map(os.path.abspath, sys.argv[1:3])
+    os.makedirs(work, exist_ok=True)
+    groups = [globals()[n] for n in sys.argv[3:] or ("emmc", "settings", "card")]
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        for running in [pool.submit(g, image, work) for g in groups]:
+            running.result()
+
+
+if __name__ == "__main__":
+    main()

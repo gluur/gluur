@@ -53,8 +53,8 @@
 };
 
 /*
- * Off for the first starts from a card, so that nothing can write to the
- * original system. Set it to "okay" after the backup.
+ * Off when Gluur starts from a card, so that nothing can write to the original
+ * system. rv1106g3-luckfox-picokvm-emmc.dts switches it on.
  */
 &emmc {
 	bus-width = <8>;

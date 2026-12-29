@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Kernel and device trees, as the two systems have them. U-Boot asks for BOARD-mmc0 when it started from the eMMC, and for BOARD-mmc1
+ * when it started from a card. The kernel unpacks itself to 0x8000, below all this. There is no ramdisk: Linux mounts root= itself. */
+/dts-v1/;
+
+/ {
+	description = "Gluur: Linux for the RV1106";
+	#address-cells = <1>;
+
+	images {
+		kernel {
+			description = "Linux @RELEASE@";
+			data = /incbin/("zImage");
+			type = "kernel"; arch = "arm"; os = "linux"; compression = "none";
+			load = <0x01000000>;
+			entry = <0x01000000>;
+			hash { algo = "sha256"; };
+		};
+		picokvm-emmc {
+			data = /incbin/("rv1106g3-luckfox-picokvm-emmc.dtb");
+			type = "flat_dt"; arch = "arm"; compression = "none";
+			hash { algo = "sha256"; };
+		};
+		picokvm-card {
+			data = /incbin/("rv1106g3-luckfox-picokvm.dtb");
+			type = "flat_dt"; arch = "arm"; compression = "none";
+			hash { algo = "sha256"; };
+		};
+		jetkvm-emmc {
+			data = /incbin/("rv1106g3-jetkvm-v2.dtb");
+			type = "flat_dt"; arch = "arm"; compression = "none";
+			hash { algo = "sha256"; };
+		};
+		jetkvm-card {
+			data = /incbin/("rv1106g3-jetkvm-v2-sdmmc.dtb");
+			type = "flat_dt"; arch = "arm"; compression = "none";
+			hash { algo = "sha256"; };
+		};
+	};
+
+	configurations {
+		picokvm-mmc0 { kernel = "kernel"; fdt = "picokvm-emmc"; };
+		picokvm-mmc1 { kernel = "kernel"; fdt = "picokvm-card"; };
+		jetkvm-mmc0 { kernel = "kernel"; fdt = "jetkvm-emmc"; };
+		jetkvm-mmc1 { kernel = "kernel"; fdt = "jetkvm-card"; };
+	};
+};

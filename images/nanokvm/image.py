@@ -8,6 +8,8 @@ import mark
 
 SETTINGS = "/etc/conf.d/gluur"
 DATE = "/usr/share/gluur/date"
+# Both copies: system a starts.
+FIRST_MARK = mark.pack(1, "a", False).ljust((mark.SECOND - mark.FIRST) * SECTOR, b"\0") + mark.pack(2, "a", False)
 
 IMAGE = Image(
     title="Gluur SD card image",
@@ -85,24 +87,13 @@ def assemble(b):
     if "/usr/lib/firmware" not in system and system.is_folder("/usr/lib"):
         system.link("/usr/lib/firmware", "/lib/firmware")
     server(b)
-    system.add("/etc/gluur-image", b.id.encode() + b"\n")
-    system.add("/etc/gluur-system-version", b.version.encode() + b"\n")  # the server and an update compare it
-    # The clock of the device never starts earlier. The archive has the date of its own repository.
-    other = b.system.text(DATE).strip() if DATE in b.system else "0"
-    system.add(DATE, b"%d\n" % max(b.date, int(other)))
-    system.add("/usr/share/gluur/manifest.txt", b.manifest)
-    if b.has("licences"):
-        for name, data in b.input("licences").items():
-            system.add("/usr/share/licenses/gluur/" + name, data)
-    else:
-        b.warnings.append("no licences/: the licence texts of the server must go along with the image")
-
+    describe(b)
     system.add("/usr/share/licenses/gluur/boot-loader.txt", b.licence("LICENSE.fip.bin"))
 
     # The closed boot ROM has to find fip.bin, so that is first and in one piece.
     b.file("boot", "fip.bin", b.firmware("fip.bin"))
     b.put("kernel", b.input("boot.sd"))
-    b.put("mark", (mark.pack(1, "a", False).ljust((mark.SECOND - mark.FIRST) * SECTOR, b"\0") + mark.pack(2, "a", False)))
+    b.put("mark", FIRST_MARK)
     # U-Boot takes the file up to a zero byte, or what is behind it in memory.
     b.file("boot", "uEnv.txt", b.own("card/uEnv.txt") + b"\0")
     b.file("boot", "ver", b.id.encode() + b"\n")
@@ -116,6 +107,22 @@ def assemble(b):
         b.file("settings", name, b.own("card/" + name).replace(b"\n", b"\r\n"))
     if not b.keys:
         b.said.append("SSH is off until somebody switches it on")
+
+
+def describe(b):
+    """What the system says about itself, and the licences. Other images use it too."""
+    system = b.system
+    system.add("/etc/gluur-image", b.id.encode() + b"\n")
+    system.add("/etc/gluur-system-version", b.version.encode() + b"\n")  # the server and an update compare it
+    # The clock of the device never starts earlier. The archive has the date of its own repository.
+    other = b.system.text(DATE).strip() if DATE in b.system else "0"
+    system.add(DATE, b"%d\n" % max(b.date, int(other)))
+    system.add("/usr/share/gluur/manifest.txt", b.manifest)
+    if b.has("licences"):
+        for name, data in b.input("licences").items():
+            system.add("/usr/share/licenses/gluur/" + name, data)
+    else:
+        b.warnings.append("no licences/: the licence texts of the server must go along with the image")
 
 
 def video_encryption(b):

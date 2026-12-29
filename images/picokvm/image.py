@@ -1,68 +1,82 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Test card for the Luckfox PicoKVM. See README.md."""
-import gzip
-
-import cpio
+"""Complete system for the Luckfox PicoKVM, for its eMMC or a card. See README.md. The image for the JetKVM is made from this one."""
+import define
+import fit
 import rockchip
-from define import KB, MB, SECTOR, Fat, Firmware, Image, Input, Raw
+from define import KB, MB, Fat, Firmware, Image, Input, Raw
 
+import bootfit
+
+# From 32 MB on, the disk is the same as that of a NanoKVM: the places are in the server and in the `alpine` repository.
+NANOKVM = define.load("nanokvm")
 MEMORY = "rv1106_ddr_924MHz_v1.16.bin"
-TREE = b"\xd0\x0d\xfe\xed"
+# The name of a board in boot.fit, in card/uenv.txt and in the system
+BOARDS = {("Luckfox PicoKVM",): "picokvm", ("JetKVM",): "jetkvm"}
 
 IMAGE = Image(
-    title="Gluur test card",
+    title="Gluur image",
     boards=("Luckfox PicoKVM",),
     chip="rv1106",
     processor="armv7",
     inputs=(
-        Input("spl.bin", "first stage of U-Boot (`spl/u-boot-spl.bin`)", limit=160 * KB),
-        Input("u-boot.itb", "U-Boot with its device tree. It starts `zimage`, `board.dtb` and `initrd.gz` from the first partition",
-              starts=TREE, kind="a U-Boot image"),
-        Input("zimage", "the kernel", starts=b"\x18\x28\x6f\x01", at=36, kind="a kernel for 32-bit ARM"),
-        Input("board.dtb", "device tree of the PicoKVM", starts=TREE, kind="a device tree"),
-        Input("gluur,st7789v.bin", "commands that start the display, made by `soc/rv1106/firmware/make-st7789v.py`", limit=4 * KB,
+        Input("spl.bin", "first stage of U-Boot, from `soc/build.sh rv1106 boot`", limit=160 * KB),
+        Input("u-boot.itb", "U-Boot, from the same build", starts=rockchip.TREE, kind="a U-Boot image"),
+        Input("boot.fit", "kernel and device trees, from `soc/build.sh rv1106 all`"),
+        Input("gluur,st7789v.bin", "commands that start the display, from the same build", limit=4 * KB,
               starts=b"MIPI DBI", kind="a list of commands for a display"),
-        Input("modules", "`modules/RELEASE/`: modules of that kernel", folder=True),
-        Input("busybox", "BusyBox, linked statically", program=True, static=True),
-        Input("server/gluur", "the Gluur server, linked statically", program=True, static=True),
+        Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same build", folder=True),
+        Input("gluur-alpine-*-armv7.tar.gz", "the system, from the `alpine` repository"),
+        Input("server/gluur", "the server", program=True),
+        Input("licences", "the licences of the parts of the server and the kernel, for `/usr/share/licenses/gluur`", required=False, folder=True),
     ),
     firmware=(Firmware(MEMORY),),
-    options=("usb-id",),
+    options=("usb-id", "authorized_keys"),
+    modules=("tc358743.ko", "phy-rockchip-inno-csidphy.ko", "dw-mipi-csi2rx.ko", "rockchip-cif.ko", "rockchip-vepu540c.ko", "rockchip-rga.ko",
+             "rk3_crypto.ko", "panel-mipi-dbi.ko"),
     disk=(
         Raw("first stage", start=rockchip.START, size=8 * MB - rockchip.START),
         # The first stage looks here if there is no partition with the name "uboot".
         Raw("U-Boot", start=8 * MB, size=8 * MB),
-        Fat("card", number=1, start=16 * MB, size=65528 * SECTOR, label="GLUUR"),
-    ),
-    notes=("After the start there are files report-1.txt to report-4.txt here.", "They contain the network address of the device."),
-    warning="only for tests; this image has never started on a real board",
+        Fat("boot", number=1, start=16 * MB, size=16 * MB, label="boot", kind=0x0c, active=True),
+    ) + tuple(part for part in NANOKVM.IMAGE.disk if part.name != "boot"),
+    update=("kernel", "system"),
+    warning="this image has never started on a real board",
 )
 
 
-def assemble(b):
-    if b"luckfox,picokvm" not in b.input("board.dtb"):
-        b.fail("board.dtb is not the device tree of the PicoKVM")
-    b.put("first stage", rockchip.first_stage(b.firmware(MEMORY), b.input("spl.bin")))
-    b.put("U-Boot", b.input("u-boot.itb"))
+def prepare(b):
+    try:
+        release = bootfit.check(b.input("boot.fit"), BOARDS[b.image.boards])
+    except fit.Error as e:
+        b.fail("boot.fit: %s" % e)
+    if release != b.release:
+        b.fail("boot.fit has kernel %s, modules/ has %s" % (release, b.release))
+    b.system.unpack("gluur-alpine-*-armv7.tar.gz", b.input("gluur-alpine-*-armv7.tar.gz"))
+    if "/usr/lib/gluur/rv1106" not in b.system:
+        b.fail("the Alpine archive is too old, it does not know this board; make a new one with the alpine repository")
 
-    # The whole system is in memory.
-    system = b.system
-    for folder in "dev", "proc", "sys", "etc", "tmp", "bin":
-        system.folder("/" + folder)
-    system.add("/bin/busybox", b.input("busybox"), 0o755)
-    system.add("/gluur", b.input("server/gluur"), 0o755)
-    system.add("/init", b.own("init"), 0o755)
-    system.add("/etc/udhcpc", b.own("udhcpc"), 0o755)
-    system.add("/etc/passwd", b"root:x:0:0::/:/bin/sh\n")
-    system.add("/version", b.version.encode() + b"\n")
-    system.add("/usb-id", b.usb_id.encode())
+
+def assemble(b):
+    system, board = b.system, BOARDS[b.image.boards]
     b.add_modules()
     system.add("/lib/firmware/gluur,st7789v.bin", b.input("gluur,st7789v.bin"))
+    system.add("/etc/gluur-board", board.encode() + b"\n")
+    NANOKVM.server(b)
+    NANOKVM.describe(b)
+    system.add("/usr/share/licenses/gluur/rockchip.txt", b.licence("LICENSE.rockchip"))
 
-    b.file("card", "zimage", b.input("zimage"))
-    b.file("card", "board.dtb", b.input("board.dtb"))
-    b.file("card", "initrd.gz", gzip.compress(cpio.write(system), 9, mtime=0))
-    # The system writes only to a partition with this file.
-    b.file("card", "gluur-test-card", b.version.encode() + b"\n")
-    b.file("card", "manifest.txt", b.manifest)
-    b.file("card", "rockchip-licence.txt", b.licence("LICENSE.rockchip"))
+    b.put("first stage", rockchip.first_stage(b.firmware(MEMORY), b.input("spl.bin")))
+    b.put("U-Boot", b.input("u-boot.itb"))
+    b.put("kernel", b.input("boot.fit"))
+    b.put("mark", NANOKVM.FIRST_MARK)
+    b.file("boot", "uenv.txt", b.own("card/uenv.txt").replace(b"@BOARD@", board.encode()))
+    b.file("boot", "ver", b.id.encode() + b"\n")
+    b.file("boot", "manifest.txt", b.manifest)
+    if b.keys:
+        b.file("boot", "authorized_keys", b.keys)
+    with open(define.own(NANOKVM, "card/gluur.toml.example"), "rb") as f:
+        example = f.read()
+    for name, data in ("README.txt", b.own("card/README.txt")), ("gluur.toml.example", example):
+        b.file("settings", name, data.replace(b"\n", b"\r\n"))
+    if not b.keys:
+        b.said.append("SSH is off until somebody switches it on")

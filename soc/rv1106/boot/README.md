@@ -15,7 +15,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM. The JetKVM
 |---|---|---|
 | 32 KiB | Header, Rockchip's memory file, first stage | `spl.bin` from here. [`lib/rockchip.py`](../../../lib/rockchip.py) puts them together |
 | 8 MiB | U-Boot | `u-boot.itb` from here |
-| 16 MiB | FAT16 partition with kernel, device tree and a small system | [`images/picokvm`](../../../images/picokvm/README.md) |
+| 16 MiB | FAT16 partition with `uenv.txt`, or with the whole test system | [`images/picokvm`](../../../images/picokvm/README.md), [`images/picokvm-test`](../../../images/picokvm-test/README.md) |
 
 Rockchip's memory file is closed. It is in [`firmware/rv1106`](../../../firmware/README.md).
 
@@ -34,7 +34,10 @@ What we change:
 - No A/B systems, and a normal partition table
 - It stays with the storage that the chip started from, the eMMC of the board or a card. The first stage of Luckfox always looks for U-Boot on the
   card first, so a card with data could stop a system on the eMMC from starting. If there is no U-Boot where the chip started, it still looks on the others
-- A fixed start command, which loads `zimage`, `board.dtb` and `initrd.gz` from the first partition of that storage. `uenv.txt` there can change settings
+- A fixed start command, which reads `uenv.txt` from the first partition of that storage. If the file has a command `gluur_go`, that runs: it chooses
+  one of two systems. Without it, `zimage`, `board.dtb` and `initrd.gz` from that partition start, which is the test card
+- `env import`, `env export` and `test` work as in later versions of U-Boot, because the commands that choose the system need that
+- A damaged kernel is refused. This version only said that the checksum was wrong, and started it anyway
 - No path of the build folder in the files, so that every build gives the same bytes
 
 After a start from a card, the start command does not use the eMMC, and Linux gets it switched off. So the original system there is safe from our Linux.
@@ -51,7 +54,8 @@ Where the chip itself looks first, the card or the eMMC, is not documented, and 
 | `boot-format` | The first stage fits into the memory of the chip. The form and the checksums of `u-boot.itb` are right, and it all stays with the storage that the chip started from |
 | `boot-fuses` | No code that writes fuses |
 
-There is no start in QEMU: this version of U-Boot has no ARM machine of QEMU, and the program for the board needs the chip.
+The program for the board needs the chip, so it cannot start in QEMU. [`images/picokvm/tests/uboot.sh`](../../../images/picokvm/tests/uboot.sh) builds the same
+source with the same commands for a machine that QEMU has, and `uboot.py` beside it tries every state of the mark with it.
 
 The build of Luckfox's source gives warnings, 43 at the moment. They are in `out/rv1106/boot/build.log`. None stops the build.
 

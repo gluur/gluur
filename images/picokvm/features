@@ -1,0 +1,20 @@
+# What the image for the PicoKVM promises: a name and the line for the README. tests/library.py compares the README with this list.
+page: The web page, over HTTPS with a certificate that the device makes itself
+first-administrator: The first visitor chooses name and password of the administrator; nobody after that can
+name: The name `gluur.local` in the local network
+ssh-off: SSH is off in a new device
+ssh-login: SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
+storage: The system is in the storage of the device (eMMC), or on a memory card
+data: A memory card is optional. With one, the images for the virtual drive are on it
+card-safe: A card with other files is not used and not changed, until an administrator agrees in the web page to erase it
+settings-card: Settings from a card with the name `GLUUR`, which nobody has to use
+accounts: Each part of the server has a locked account of its own
+video: Drivers for the HDMI input and the video encoder, all open
+screen: The touch screen, with address and state
+one-server: Our server only
+two-systems: Room for two complete systems, so that an update can go back; the first one is in the image
+read-only: The system is read-only; settings, keys and logs have a partition of their own
+guard: A new system whose server does not start is given up, and a system that hangs restarts
+time: The clock is set over the network, from time servers of your choice
+look: The part of the server that looks for updates reaches only DNS and HTTPS
+versions: The manifest names the version of each part

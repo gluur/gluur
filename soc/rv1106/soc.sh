@@ -6,8 +6,8 @@ IMAGE=zImage
 CROSS_COMPILE=arm-linux-gnueabihf-
 DTS=arch/arm/boot/dts/rockchip
 DTB_PREFIX=rockchip
-BOARDS="rv1106g3-jetkvm-v2 rv1106g3-jetkvm-v2-sdmmc rv1106g3-luckfox-picokvm"
-CHIP_STAGES=
+BOARDS="rv1106g3-jetkvm-v2 rv1106g3-jetkvm-v2-sdmmc rv1106g3-luckfox-picokvm rv1106g3-luckfox-picokvm-emmc"
+CHIP_STAGES=bootfit
 VM_CFLAGS="-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
 # The test starts these, with the modules that they need.
 VM_MODULES="tc358743 phy-rockchip-inno-csidphy dw-mipi-csi2rx rockchip-cif
@@ -27,7 +27,18 @@ chip_linux() {
 	apply "$W/linux" "$W/nanokvm-os/soc/rv1106/kernel"
 }
 
+# Kernel and device trees for a system with updates.
+stage_bootfit() {
+	local b
+	fresh bootfit
+	cp "$W/out/arch/$ARCH/boot/$IMAGE" "$W/bootfit/"
+	sed "s/@RELEASE@/$(release)/" "$here/kernel/boot.its" > "$W/bootfit/boot.its"
+	for b in $BOARDS; do cp "$W/out/$DTS/$b.dtb" "$W/bootfit/"; done
+	(cd "$W/bootfit" && mkimage -f boot.its boot.fit > "$W/bootfit.log")
+}
+
 # The commands that start the display: they belong into /lib/firmware.
 chip_package() {
+	cp "$W/bootfit/boot.fit" "$1/"
 	python3 -B "$here/firmware/make-st7789v.py" "$1/gluur,st7789v.bin"
 }

@@ -4,13 +4,13 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 The chip starts from the eMMC of the board (mmc 0) or from a card (mmc 1), and leaves in its memory which one it was. The first stage now takes
 U-Boot from there first, and tells it to U-Boot in "devnum". So a card with data does not stop a system on the eMMC from starting. Nothing is
-written. `uenv.txt` can change the settings, for tests.
+written here. `uenv.txt` can change the settings, and has the commands of a system with two versions, in `gluur_go`.
 
 The device tree has the eMMC off. Only a system that started from it gets it.
 
 --- a/include/configs/evb_rv1106.h
 +++ b/include/configs/evb_rv1106.h
-@@ -33,7 +33,22 @@
+@@ -33,7 +33,23 @@
  #ifdef CONFIG_SPL_KERNEL_BOOT
  #define CONFIG_BOOTCOMMAND "reset"
  #else
@@ -24,6 +24,7 @@ The device tree has the eMMC off. Only a system that started from it gets it.
 +	"setenv bootargs console=ttyS2,115200 panic=10 gluur.storage=${devnum}; " \
 +	"if fatload mmc ${devnum}:1 0x01c00000 uenv.txt; then " \
 +		"env import -t 0x01c00000 ${filesize}; fi; " \
++	"if test -n \"${gluur_go}\"; then run gluur_go; fi; " \
 +	"if fatload mmc ${devnum}:1 0x02008000 zimage && " \
 +		"fatload mmc ${devnum}:1 0x01e00000 board.dtb; then " \
 +		"if test ${devnum} = 0; then " \

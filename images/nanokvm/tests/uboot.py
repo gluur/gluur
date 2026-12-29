@@ -35,7 +35,12 @@ KERNEL = {"a": 0x99000, "b": 0xa1000}
 ROOT = {"a": 2, "b": 7}
 BAD = bytes(range(256)) * 2
 LEVEL = 6  # of the messages of Linux on the serial port
-with open(os.path.join(HERE, "..", "card", "uEnv.txt"), "rb") as f:
+CONSOLE = "ttyS1,115200"
+LOUD = b"othbootargs=earlycon=sbi riscv.fwsz=0x80000 release loglevel=8\n"
+FILE = "uEnv.txt"
+IN_KERNEL = 5 << 20  # a byte of Linux itself, in its file
+DRIVE = ("-device", "sdhci-pci", "-device", "sd-card,drive=card", "-drive", "id=card,if=none,format=raw,file.driver=")
+with open(os.path.join(HERE, "..", "card", FILE), "rb") as f:
     SCRIPT = f.read()
 
 
@@ -61,7 +66,7 @@ class Card:
     def __init__(self, work, kernels, more=b""):
         self.work, self.kernels = work, kernels
         p1 = Fat("boot", number=1, start=512, size=65535 * 512, label="boot", kind=0x0c, active=True)
-        self.head = disk.table([p1], bytes(20)) + fat16.make(65535, "boot", [("uEnv.txt", SCRIPT + more + b"\0")])[0]
+        self.head = disk.table([p1], bytes(20)) + fat16.make(65535, "boot", [(FILE, SCRIPT + more + b"\0")])[0]
 
     def make(self, name, first, second, good):
         path = os.path.join(self.work, name)
@@ -86,8 +91,8 @@ def blocks(path):
 def run(uboot, path, stop, fault=""):
     """Starts the card until the console has `stop`, and pulls the plug at once. Returns the console."""
     console = path + ".console"
-    machine = subprocess.Popen(QEMU + ["-serial", "file:" + console, "-kernel", uboot, "-device", "sdhci-pci", "-device", "sd-card,drive=card",
-                                       "-drive", "id=card,if=none,format=raw,file.driver=%s%s" % (fault or "file,file.filename=", path)],
+    open(console, "w").close()
+    machine = subprocess.Popen(QEMU + ["-serial", "file:" + console, "-kernel", uboot, *DRIVE[:-1], DRIVE[-1] + (fault or "file,file.filename=") + path],
                                stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     begin, text = time.time(), ""
     try:
@@ -115,7 +120,7 @@ def started(text):
     names = re.findall(r"Description:  system ([ab])", text)
     if not names or names[-1] != system or values.get("root") != "/dev/mmcblk0p%d" % ROOT.get(system, 0):
         return "kernel of %s with %s" % (names, line.group(1))
-    if values.get("panic") != "10" or "ro" not in words or "rootwait" not in words or "rw" in words or values.get("console") != "ttyS1,115200":
+    if values.get("panic") != "10" or "ro" not in words or "rootwait" not in words or "rw" in words or values.get("console") != CONSOLE:
         return "wrong command line: " + line.group(1)
     return system, how
 
@@ -151,7 +156,12 @@ def main():
         tree["/images/kernel-1"]["description"] = b"system %s\0" % name.encode()
         kernels[name] = common.write_fit(tree)
         assert len(kernels[name]) <= 16 << 20
-    loud, quiet = Card(work, kernels, b"othbootargs=earlycon=sbi riscv.fwsz=0x80000 release loglevel=8\n"), Card(work, kernels)
+    check(uboot, work, kernels)
+
+
+def check(uboot, work, kernels):
+    """All cases, with these two kernels. The tests of other images use it too."""
+    loud, quiet = Card(work, kernels, LOUD), Card(work, kernels)
     stop = r"Kernel command line: .*\n|gluur: nothing starts"
     counter = itertools.count()
 
@@ -224,8 +234,8 @@ def main():
         odd = struct.pack("<I", common.crc32(data)) + data
         todo += [(case, "%r first" % text, odd, mark.pack(3, "a", True)), (case, "%r second" % text, mark.pack(3, "a", False), odd)]
     broken = bytearray(kernels["b"])
-    broken[5 << 20] ^= 1
-    damaged = Card(work, {"a": kernels["a"], "b": bytes(broken)}, b"othbootargs=earlycon=sbi release loglevel=8\n")
+    broken[IN_KERNEL] ^= 1
+    damaged = Card(work, {"a": kernels["a"], "b": bytes(broken)}, LOUD)
 
     def bit():
         """One wrong bit in the kernel on trial: the kept one starts at once."""

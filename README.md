@@ -35,7 +35,7 @@ Not all of this has been tried on every device.
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | Only the video encoder |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Nothing yet |
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Nothing yet |
-| Luckfox PicoKVM | In development | Nothing yet. It is our test board for the JetKVM, with a [test card](images/picokvm/README.md) |
+| Luckfox PicoKVM | In development | Nothing yet. It is our test board for the JetKVM, with a [test card](images/picokvm-test/README.md) |
 
 The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. For the JetKVM and PicoKVM, there is nothing to install yet.
 
@@ -66,9 +66,10 @@ Both devices have the same chip, the Rockchip RV1106. The original JetKVM system
 | Power and reset buttons, through the ATX board of JetKVM | Tested against a simulated board |
 | Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md) | Starts in a virtual machine. The encoder has not run on a real chip |
 | Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md) | Its files have the right form. A test on a device comes next |
-| [Test card for the PicoKVM](images/picokvm/README.md) | Kernel, system, and server start in a virtual machine |
+| [Test card for the PicoKVM](images/picokvm-test/README.md) | Kernel, system, and server start in a virtual machine |
+| [Complete system](images/picokvm/README.md), for the built-in storage or a card | Starts in a virtual machine, with and without a memory card |
 | Reading the HDMI input | Tested against a simulated device |
-| Touch screen | Not started |
+| Touch screen | Works with a simulated display and touch panel |
 
 The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552). The first test on a real board will be on a PicoKVM.
 

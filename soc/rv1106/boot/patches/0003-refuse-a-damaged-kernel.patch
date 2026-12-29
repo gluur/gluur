@@ -1,0 +1,23 @@
+Never start a kernel or device tree with a wrong checksum.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+The version of Rockchip goes on then, with what is at a fixed place in memory. With two systems, the other one has to start.
+
+--- a/common/image-fit.c
++++ b/common/image-fit.c
+@@ -2141,13 +2141,7 @@
+ 	ret = fit_image_select(fit, noffset, images->verify);
+ 	if (ret) {
+ 		bootstage_error(bootstage_id + BOOTSTAGE_SUB_HASH);
+-		/* Use the memory fdt directly */
+-		printf("   Use the memory fdt directly\n");
+-		*datap = FDT_DEFAULT_LOAD_ADDR;
+-		fit_image_get_data_size(fit, noffset, (int *)&size);
+-		*lenp = (ulong)size;
+-		return noffset;
+-		//return ret;
++		return ret;
+ 	}
+ 
+ 	bootstage_mark(bootstage_id + BOOTSTAGE_SUB_CHECK_ARCH);

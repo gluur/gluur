@@ -1,0 +1,13 @@
+# Image for the JetKVM
+
+The complete system of the [image for the Luckfox PicoKVM](../picokvm/README.md), which has the same chip. Only the device tree and the
+name of the board are others.
+
+> [!WARNING]
+> **This has never started on a real board**. The PicoKVM is
+> our test board: wait until its image works there.
+
+    ./build-image.sh out/rv1106/inputs jetkvm
+
+This writes `out/gluur-jetkvm-VERSION.img`. The [inputs](../picokvm/README.md#inputs), the storage, the layout and the tests are the same
+as for the other image; its page describes them. So are the [features](../picokvm/README.md#features).

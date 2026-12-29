@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* The PicoKVM when Gluur is on its eMMC. The card is for data then. */
+
+#include "rv1106g3-luckfox-picokvm.dts"
+
+&emmc {
+	status = "okay";
+};

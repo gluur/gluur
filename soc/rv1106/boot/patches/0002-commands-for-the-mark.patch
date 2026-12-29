@@ -1,0 +1,92 @@
+The commands that read and write the mark of the two systems.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+Later versions of U-Boot have all three:
+- `env export -c -s SIZE` makes the checksum over SIZE bytes, and not over the size of the environment of the board.
+- `env import` takes the names of the variables that it may change.
+- `test` reads numbers with 0x as hexadecimal ones.
+
+--- a/cmd/nvedit.c
++++ b/cmd/nvedit.c
+@@ -1344,14 +1344,16 @@
+ 
+ 	len = hexport_r(&env_htab, '\0',
+ 			H_MATCH_KEY | H_MATCH_IDENT,
+-			&res, ENV_SIZE, argc, argv);
++			&res, size ? size - offsetof(env_t, data) : ENV_SIZE,
++			argc, argv);
+ 	if (len < 0) {
+ 		pr_err("Cannot export environment: errno = %d\n", errno);
+ 		return 1;
+ 	}
+ 
+ 	if (chk) {
+-		envp->crc = crc32(0, envp->data, ENV_SIZE);
++		envp->crc = crc32(0, envp->data,
++				  size ? size - offsetof(env_t, data) : ENV_SIZE);
+ #ifdef CONFIG_ENV_ADDR_REDUND
+ 		envp->flags = ACTIVE_FLAG;
+ #endif
+@@ -1441,7 +1443,7 @@
+ 	addr = simple_strtoul(argv[0], NULL, 16);
+ 	ptr = map_sysmem(addr, 0);
+ 
+-	if (argc == 2) {
++	if (argc >= 2) {
+ 		size = simple_strtoul(argv[1], NULL, 16);
+ 	} else if (argc == 1 && chk) {
+ 		puts("## Error: external checksum format must pass size\n");
+@@ -1480,7 +1482,8 @@
+ 	}
+ 
+ 	if (himport_r(&env_htab, ptr, size, sep, del ? 0 : H_NOCLEAR,
+-			crlf_is_lf, 0, NULL) == 0) {
++			crlf_is_lf, argc > 2 ? argc - 2 : 0,
++			argc > 2 ? argv + 2 : NULL) == 0) {
+ 		pr_err("Environment import failed: errno = %d\n", errno);
+ 		return 1;
+ 	}
+--- a/cmd/test.c
++++ b/cmd/test.c
+@@ -114,28 +114,28 @@
+ 			expr = strcmp(ap[0], ap[2]) > 0;
+ 			break;
+ 		case OP_INT_EQ:
+-			expr = simple_strtol(ap[0], NULL, 10) ==
+-					simple_strtol(ap[2], NULL, 10);
++			expr = simple_strtol(ap[0], NULL, 0) ==
++					simple_strtol(ap[2], NULL, 0);
+ 			break;
+ 		case OP_INT_NEQ:
+-			expr = simple_strtol(ap[0], NULL, 10) !=
+-					simple_strtol(ap[2], NULL, 10);
++			expr = simple_strtol(ap[0], NULL, 0) !=
++					simple_strtol(ap[2], NULL, 0);
+ 			break;
+ 		case OP_INT_LT:
+-			expr = simple_strtol(ap[0], NULL, 10) <
+-					simple_strtol(ap[2], NULL, 10);
++			expr = simple_strtol(ap[0], NULL, 0) <
++					simple_strtol(ap[2], NULL, 0);
+ 			break;
+ 		case OP_INT_LE:
+-			expr = simple_strtol(ap[0], NULL, 10) <=
+-					simple_strtol(ap[2], NULL, 10);
++			expr = simple_strtol(ap[0], NULL, 0) <=
++					simple_strtol(ap[2], NULL, 0);
+ 			break;
+ 		case OP_INT_GT:
+-			expr = simple_strtol(ap[0], NULL, 10) >
+-					simple_strtol(ap[2], NULL, 10);
++			expr = simple_strtol(ap[0], NULL, 0) >
++					simple_strtol(ap[2], NULL, 0);
+ 			break;
+ 		case OP_INT_GE:
+-			expr = simple_strtol(ap[0], NULL, 10) >=
+-					simple_strtol(ap[2], NULL, 10);
++			expr = simple_strtol(ap[0], NULL, 0) >=
++					simple_strtol(ap[2], NULL, 0);
+ 			break;
+ 		case OP_FILE_EXISTS:
+ 			expr = file_exists(ap[1], ap[2], ap[3], FS_TYPE_ANY);

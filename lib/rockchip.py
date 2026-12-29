@@ -5,6 +5,7 @@ import hashlib
 import struct
 
 START = 32768  # place of the header on the card, in bytes
+TREE = b"\xd0\x0d\xfe\xed"  # how a U-Boot image and a device tree begin
 
 SECTOR = 512
 BLOCK = 2048  # the header and each padded program fill whole blocks
