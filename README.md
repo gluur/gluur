@@ -30,9 +30,9 @@ The table below says what works on which device.
 
 | Device | Stage | What works |
 |---|---|---|
-| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, drive, and display. The power and reset buttons and updates in the page were not tried yet |
-| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | Video, keyboard, mouse, and drive. Updates in the page were not tried yet. It has no display and no power control |
-| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, drive, display, and updates. The power and reset buttons were not tried yet |
+| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, drive, display, and updates. The power and reset buttons were not tried yet |
+| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | Video, keyboard, mouse, drive, and updates. It has no display and no power control |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, mouse, drive, display, and updates. The power and reset buttons were not tried yet |
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | The video encoder and the page. The rest was not tried yet |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Not tried yet |
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Not tried yet |
@@ -65,18 +65,16 @@ Later you can open the card [as a USB drive](images/nanokvm/README.md#the-sd-car
 
 Both devices have the same chip, the Rockchip RV1106. The original JetKVM system uses a closed driver for the video encoder. We are building a system for this chip without it.
 
-None of this was tried on a device yet:
+These parts are built, but were not tried on a device yet:
 
-| Part | State |
-|---|---|
-| Server for 32-bit ARM, in `gluur/server` | Ready |
-| Power and reset buttons, through the ATX board of JetKVM | Ready |
-| Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md) | Ready |
-| Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md) | Ready |
-| [Test card for the PicoKVM](images/picokvm-test/README.md) | Ready |
-| [Complete system](images/picokvm/README.md), for the built-in storage or a card, for the PicoKVM and the [JetKVM](images/jetkvm/README.md) | Ready |
-| Reading the HDMI input | Ready |
-| Touch screen | Ready |
+- Server for 32-bit ARM, in `gluur/server`
+- Power and reset buttons, through the ATX board of JetKVM
+- Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md)
+- Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md)
+- [Test card for the PicoKVM](images/picokvm-test/README.md)
+- [Complete system](images/picokvm/README.md), for the built-in storage or a card, for the PicoKVM and the [JetKVM](images/jetkvm/README.md)
+- Reading the HDMI input
+- Touch screen
 
 The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552). The first test will be on a PicoKVM.
 
