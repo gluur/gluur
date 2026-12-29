@@ -1,0 +1,13 @@
+The source of fip.bin, the boot loader of Gluur for the chip SG2002
+
+    soc/build.sh sg200x boot        the result is out/sg200x/boot/pkg/fip.bin
+    soc/test.sh sg200x boot         its tests
+
+This needs x86-64 Linux and gets the compiler and a few tools from the addresses in soc/common/tools.lock and
+soc/sg200x/boot/downloads.lock. Every build gives the same file.
+
+sources/    first stage by Sophgo, OpenSBI and U-Boot, as in the commits that soc/sg200x/boot/sources.conf names. Some files that the build
+            does not read are left out: BOOT_LEFT_OUT in soc/sg200x/boot/boot.sh lists them
+soc/        our patches, files and scripts, the same as in https://github.com/gluur/gluur
+
+The licences are in LICENSE.fip.bin; soc/LICENSE.GPL-2.0 is the text of the GPL. soc/sg200x/boot/README.md explains the rest.

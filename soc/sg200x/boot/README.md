@@ -5,11 +5,14 @@ This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One
     soc/build.sh sg200x boot              # the result is out/sg200x/boot/pkg/fip.bin
     soc/test.sh sg200x boot               # its tests
     soc/test.sh sg200x boot-reproducible  # builds it again, and compares
+    soc/build.sh sg200x boot-source       # an archive with its complete source
+    soc/test.sh sg200x boot-source        # builds it from that archive, and compares
 
 > [!IMPORTANT]
 > Try a new `fip.bin` only with another card beside you: a wrong one can leave the board without any sign of life. Changing the card brings it back.
 
-A newer kernel does not need it: the U-Boot in the original file starts our `boot.sd` too.
+The finished file is in [`firmware/sg2002`](../../../firmware/README.md), and the SD card images take it from there. An update of a device never
+changes it. Our kernels also start with the U-Boot of the original cards.
 
 ## The stages
 
@@ -63,7 +66,7 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 | `FSBL`, and it stops | Memory. The lines before it name the kind of memory that was found |
 | The first stage, but no U-Boot | OpenSBI or U-Boot was not loaded |
 | U-Boot says `Bad Data Hash`, or finds no configuration | `boot.sd` |
-| `Starting kernel`, and then nothing | Put `othbootargs=earlycon=sbi riscv.fwsz=0x80000 release loglevel=8` in `uEnv.txt` to see messages |
+| `Starting kernel`, and then nothing | `uEnv.txt` needs the lines `consoledev=ttyS1` and `othbootargs=earlycon=sbi riscv.fwsz=0x80000 release loglevel=6`; with 8 in place of 6 Linux shows every message |
 
 ## Tests
 
@@ -95,7 +98,8 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 | `patches/no-fuses/0001-fsbl-never-write-fuses.patch` | GPL-2.0-or-later, like the first stage |
 
 No source and no finished `fip.bin` of others is in this repository. A finished `fip.bin` contains programs under the GPL: who gives it to others also
-gives them the complete source, with our patches and these scripts. The first stage also has parts with other terms:
+gives them the complete source, with our patches and these scripts. `soc/build.sh sg200x boot-source` makes the archive for that, which goes
+beside every release. The first stage also has parts with other terms:
 
 | Files | Licence |
 |---|---|

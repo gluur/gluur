@@ -6,7 +6,7 @@
 #   Without a TEST: all for the kernel in common/tests and CHIP/tests at the same time,
 #   but not "reproducible", which builds everything a second time.
 #   boot: all for the boot loader, which are the tests boot-*, but not
-#   "boot-reproducible".
+#   "boot-reproducible" and "boot-source".
 # The environment is that of build.sh.
 [ $# -gt 0 ] || { sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 chip=$1
@@ -24,7 +24,7 @@ esac
 [ $# -gt 0 ] || for t in "$common"/tests/*.sh "$here"/tests/*.sh; do
 	t=${t##*/} t=${t%.sh} kind=kernel
 	case $t in
-	reproducible | boot-reproducible) continue ;;
+	reproducible | boot-reproducible | boot-source) continue ;;
 	boot-*) kind=boot ;;
 	esac
 	[ $kind != "$want" ] || set -- "$@" "$t"

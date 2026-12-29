@@ -7,6 +7,7 @@
 #   STAGE   download tools linux config kernel, the stages of the chip, drivers
 #           package; "all" does them in this order
 #           boot: the boot loader, on its own. It needs nothing of the kernel
+#           boot-source: an archive with the complete source of the boot loader
 # Environment:
 #   WORK       build directory, about 4 GB (default: out/CHIP)
 #   DOWNLOADS  directory of the downloaded files (default: WORK/downloads)
@@ -117,6 +118,13 @@ stage_boot() (
 	# shellcheck source=common/boot.sh
 	. "$common/boot.sh"
 	boot_all
+)
+
+stage_boot-source() (
+	# shellcheck source=common/boot.sh
+	. "$common/boot.sh"
+	mkdir -p "$B/pkg"
+	boot_sources "$B/gluur-boot-$chip-source.tar.gz"
 )
 
 # shellcheck disable=SC2086

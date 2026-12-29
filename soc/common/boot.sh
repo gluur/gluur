@@ -4,6 +4,8 @@
 # by the tests boot-*. CHIP/boot/boot.sh has what only this chip needs:
 #   boot_tools    complete $tools, where the Debian packages are unpacked
 #   boot_build    build in $B/top, and copy the results to $B/pkg and $B/elf
+#   BOOT_LEFT_OUT files of the sources that the build does not read and that we do not
+#                 pass on: programs and keys of the makers
 #   BOOT_CROSS    prefix of the compiler and its tools
 #   FUSE_NAMES    functions that write fuses, as a regular expression
 #   FUSE_PAGE     code that forms the address of the fuses, and FUSE_PAGE_USES, how often
@@ -48,6 +50,8 @@ boot_source() {
 	local url rev parts g=$src/$1
 	read -r url rev parts < <(awk -v n="$1" '$1 == n {$1 = ""; print}' "$here/boot/sources.conf")
 	[ -n "$rev" ] || { echo "no source $1" >&2; exit 2; }
+	# In the archive of boot_sources they are beside soc/.
+	[ ! -d "$top/sources/$1" ] || { mkdir -p "$2"; cp -a "$top/sources/$1/." "$2/"; return; }
 	read -ra parts <<< "$parts"
 	if [ "$(git -C "$g" rev-parse -q --verify HEAD 2>/dev/null)" != "$rev" ]; then
 		echo "fetch $1"
@@ -66,6 +70,32 @@ boot_source() {
 }
 
 boot_rev() { awk -v n="$1" '$1 == n {print $3}' "$here/boot/sources.conf"; }
+
+# boot_sources FILE: everything that fip.bin is made from, for those who get it: the
+# sources as they are, our patches and files, and the scripts. The compiler and the tools
+# are named with their sums.
+boot_sources() {
+	local n f t=$B/source d
+	d=$t/$(basename "$1" .tar.gz)
+	rm -rf -- "${t:?}"
+	mkdir -p "$d/soc/$chip" "$d/sources"
+	cp "$top/LICENSE" "$top/firmware/sg2002/LICENSE.fip.bin" "$d/"
+	cp "$soc/build.sh" "$soc/test.sh" "$soc/LICENSE.GPL-2.0" "$d/soc/"
+	cp -r "$common" "$d/soc/"
+	cp -r "$here/boot" "$here/scripts" "$here/tests" "$here/soc.sh" "$here/sources.conf" "$d/soc/$chip/"
+	while read -r n _; do
+		case $n in '#'* | mainline-* | '') continue ;; esac
+		boot_source "$n" "$d/sources/$n"
+	done < "$here/boot/sources.conf"
+	for f in $BOOT_LEFT_OUT; do
+		[ -e "$d/sources/$f" ] || { echo "not there: $f" >&2; exit 1; }
+		rm -r -- "$d/sources/$f"
+	done
+	cp "$here/boot/SOURCE.txt" "$d/README.txt"
+	tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=u+w,go=rX -C "$t" -cf - "${d##*/}" | gzip -9n > "$1"
+	rm -rf -- "${t:?}"
+	ls -l "$1"
+}
 
 # Run a build of others. Its warnings stay in the log, and are counted: they do not
 # stop it.

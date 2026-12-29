@@ -7,6 +7,11 @@
 #                      does not start boot.sd by itself.
 BOOT_CROSS=$tools/tc/riscv64-linux-musl-x86_64/bin/riscv64-unknown-linux-musl-
 FUSE_NAMES='efuse_(program|prog|write|power_on)|do_efusew|lock_efuse'
+# Programs for other processors, keys, tests and headers "All rights reserved". The build reads none of them; for efuse.h we have our own.
+BOOT_LEFT_OUT='fsbl/plat/cv181x/prebuilt fsbl/plat/keys fsbl/test
+	fsbl/plat/cv181x/include/security/efuse.h fsbl/plat/cv181x/include/security/cryptodma.h
+	opensbi/pm_default_cv180x.bin opensbi/pm_default_cv181x.bin
+	u-boot/drivers/jpeg/jdi_osal.c u-boot/drivers/jpeg/jdi_osal.h'
 # The registers of the fuses are at 0x03050000 to 0x030500ff. Values are read from the
 # copy at 0x03050100 and up. So many places form the address of this page, all to read:
 FUSE_PAGE='lui[[:space:]]+[a-z0-9]+,0x3050$'
