@@ -99,6 +99,8 @@ computer cannot reach it. So the device also takes `gluur.toml` from a memory ca
     images/picokvm/tests/uboot.sh SOURCE OUT          # makes the U-Boot of the board for a machine of QEMU
     images/picokvm/tests/uboot.py UBOOT WORK          # which system starts, for each state of the mark, and with damaged kernels
     images/picokvm/tests/start.py IMAGE WORK          # complete starts: an eMMC with and without a card, settings, and from a card
+    images/picokvm/tests/update.py ...                # an update of the whole system over the web page; its head says what it needs
+    tests/inputs.py INPUTS picokvm                    # the same image twice, and wrong inputs
 
-`start.py` needs an image with the kernel for tests: `VARIANT=vm soc/build.sh rv1106 all`. No test here shows that the memory setup, the
+`start.py` and `update.py` need an image with the kernel for tests: `VARIANT=vm soc/build.sh rv1106 all`. No test here shows that the memory setup, the
 first stage, the eMMC, video, USB or the display work.
