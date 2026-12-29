@@ -3,12 +3,7 @@
 A complete system for these boards, which have the chip SG2002: boot loader, kernel, Alpine Linux, the Gluur server and all firmware.
 
 > [!WARNING]
-> This is a test version. 0.1.0-rc.6 was tested on two devices on 2026-12-29. Each got the system beside its old one, and then restarted
-> 12 times of 12. Its boot loader also started both after the power was off. Keep the card that works now as the way back.
->
-> - **NanoKVM PCIe:** the page is back 32 to 37 seconds after a restart. The clock, the login on UART1, the keyboard, and the virtual drive and CD work.
-> - **NanoKVM Cube:** the page is back after 32 to 33 seconds. The picture has 1920x1080 with 60 pictures a second, or 30 for each of three viewers at once.
->   In a run of two hours with a picture taken every minute, all 120 were good.
+> This is a test version. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm
 
@@ -49,7 +44,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
-real board; the note at the top says what does.
+real board.
 
 ## What is ours, and what is closed
 
@@ -206,11 +201,20 @@ Linux gets `gluur.screen=NAME` if there is a picture.
 U-Boot can give the whole card to the computer on the USB port. It erases nothing, and starts only in three ways:
 
 - The file `usb-drive` on partition 1. U-Boot removes it first, and looks whether it is gone, so it counts once.
-- `gluur_once=usb` in the mark, for the web page. It is also taken out first. No program of the system writes it yet.
+- `gluur_once=usb` in the mark. It is also taken out first. The web page has no button for this.
 - The button, held for 10 seconds from the start. Only with a known display, because only then it is known that there is a button.
 
 If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 60 minutes without a
 transfer. Then the device restarts.
+
+> [!WARNING]
+> The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
+> your settings.
+
+### Cards that were written before 0.1.0-rc.6
+
+An update changes neither `fip.bin` nor `uEnv.txt`. With an older card, the display stays dark until Linux runs, and there is no USB drive, also after an update to this version.
+For both, write the image to the card again. That erases the card.
 
 Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
 seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on

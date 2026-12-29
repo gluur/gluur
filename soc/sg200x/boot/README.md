@@ -1,7 +1,7 @@
 # Boot loader of the SG200x
 
-This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One file serves the NanoKVM Cube, Lite and PCIe. It was tested on a
-NanoKVM Cube and a NanoKVM PCIe, on 2026-12-29: start from full power-off, restart, and Ethernet.
+This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One file serves the NanoKVM Cube, Lite and PCIe.
+The [tests](#tests) say what was checked.
 
     soc/build.sh sg200x boot              # the result is out/sg200x/boot/pkg/fip.bin
     soc/test.sh sg200x boot               # its tests
@@ -76,7 +76,11 @@ The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), a
 
 The USB drive changes nothing on the card by itself. Its number is `1d6b:0104` and its name "Gluur SD card".
 
-This part was not tried on a device yet: the display, the button and the USB port are only tested as far as the table of tests below says.
+> [!WARNING]
+> The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
+> your settings.
+
+[The table of tests](#tests) says how the display, the button and the USB port were checked.
 
 ## What the boot loader decides
 

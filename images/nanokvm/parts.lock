@@ -1,7 +1,7 @@
 # The parts of the NanoKVM image. lib/parts.py explains the words, and tools/parts.py shows, changes and fetches the parts.
 
 [boot-loader]
-version = v0.1.0-rc.5+32.g41e3480
+version = v0.1.0-rc.6
 commit = 41e3480a963017c2ed1218b34b97d10d59953f90
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fip.bin
