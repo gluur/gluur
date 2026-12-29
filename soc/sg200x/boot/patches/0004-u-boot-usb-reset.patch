@@ -10,6 +10,9 @@ Two more things are as in the maker's driver: an endpoint that does not run is n
 stop, so that this bit cannot reach the next transfer; and the number of SETUP packets is
 set.
 
+The PHY gets no order any more about its role and the power at the port. Linux runs with
+these bits at zero on the NanoKVM Cube and PCIe, and reads the right state from the port.
+
 The board switches the clocks of the port on, as Linux does. It no longer writes the
 register at 0x030000b4, which neither Linux nor the maker's driver changes.
 
@@ -24,7 +27,7 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  	.rx_fifo_sz     = 512,
  	.np_tx_fifo_sz  = 512,
  	.tx_fifo_sz     = 512,
-@@ -310,6 +310,10 @@
+@@ -310,22 +310,20 @@
  {
  	u32 value;
  
@@ -35,13 +38,14 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  	value = mmio_read_32(TOP_BASE + REG_TOP_SOFT_RST) & (~BIT_TOP_SOFT_RST_USB);
  	mmio_write_32(TOP_BASE + REG_TOP_SOFT_RST, value);
  	udelay(50);
-@@ -317,15 +321,10 @@
+ 	value = mmio_read_32(TOP_BASE + REG_TOP_SOFT_RST) | BIT_TOP_SOFT_RST_USB;
  	mmio_write_32(TOP_BASE + REG_TOP_SOFT_RST, value);
  
- 	/* Set USB phy configuration */
+-	/* Set USB phy configuration */
 -	value = mmio_read_32(REG_TOP_USB_PHY_CTRL);
-+	value = mmio_read_32(REG_TOP_USB_PHY_CTRL) & ~BIT(1);	/* no power to the port */
- 	mmio_write_32(REG_TOP_USB_PHY_CTRL, value | BIT_TOP_USB_PHY_CTRL_EXTVBUS
+-	mmio_write_32(REG_TOP_USB_PHY_CTRL, value | BIT_TOP_USB_PHY_CTRL_EXTVBUS
++	/* As under Linux: the port itself tells the PHY its role and if there is a cable. */
++	mmio_clrbits_32(REG_TOP_USB_PHY_CTRL, BIT_TOP_USB_PHY_CTRL_EXTVBUS | BIT(1)
  					| USB_PHY_ID_OVERRIDE_ENABLE
  					| USB_PHY_ID_VALUE);
 -
