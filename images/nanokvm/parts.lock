@@ -34,10 +34,10 @@ note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
 version = v0.1.0-rc.6
-commit = 3bb810778cb906a0b94e0eb7926026f8bbb47e12
+commit = 5c9cfef43fb5966618c2f6f49058278370916aee
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = 72eb3081ea440fc794df578877cfe88fba636e1f1b53b2c27bba4f62748dad8a
+sha256 = 02a54aa4e71a2e85c3b5a972bb49cc04cf809c48730a2c176bb1db435f11dda0
 
 [server]
 version = v0.1.0-rc.5
