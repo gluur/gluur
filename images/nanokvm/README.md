@@ -4,7 +4,7 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 
 > [!WARNING]
 > This is a test version. 0.1.0-rc.6 was tested on two devices on 2026-12-29. Each got the system beside its old one, and then restarted
-> 12 times of 12, with its boot loader also after the power was off. Keep the card that works now as the way back.
+> 12 times of 12. Its boot loader also started both after the power was off. Keep the card that works now as the way back.
 >
 > - **NanoKVM PCIe:** the page is back 32 to 37 seconds after a restart. The clock, the login on UART1, the keyboard, and the virtual drive and CD work.
 > - **NanoKVM Cube:** the page is back after 32 to 33 seconds. The picture has 1920x1080 with 60 pictures a second, or 30 for each of three viewers at once.
