@@ -74,13 +74,12 @@ The open encoder driver comes from a [pull request to the NanoKVM-OS project](ht
 
 ## What is open, and what is not
 
-On devices like the NanoKVM, important parts of the video path come only as finished files without source. We replace them with open ones where we can. For the NanoKVM, we wrote the firmware of the H.264 encoder, the control of the video, the encryption driver, and the server.
+On devices like the NanoKVM, important parts of the video path come only as finished files without source. We replace them with open ones where we can. For the NanoKVM, we wrote the firmware of the H.264 encoder, the control of the video, the encryption driver, and the server. We build its boot loader from open source, in [`soc/sg200x/boot`](soc/sg200x/boot/README.md).
 
 An image also needs some finished files by others. The firmware is in [`firmware/`](firmware/README.md), with its origin and checksums:
 
 | Device | File | Why it is there |
 |---|---|---|
-| NanoKVM | Original boot loader by Sipeed | It is known to start all boards. Our own, in [`soc/sg200x/boot`](soc/sg200x/boot/README.md), starts a NanoKVM PCIe, and is not in the image yet |
 | NanoKVM | Firmware for Wi-Fi and Bluetooth | These chips do not work without it |
 | NanoKVM | Firmware for the H.265 encoder | For other programs; Gluur itself uses H.264 |
 | JetKVM and PicoKVM | Memory setup by Rockchip at the start | The device cannot start without it, and we know of no open version |
