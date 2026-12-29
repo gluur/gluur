@@ -139,7 +139,7 @@ def main():
         if network.announced[-1:] != [announced]:
             fail("%s: heard in the network: %s" % (what, network.announced[-5:]))
         end = time.time() + 40
-        while announced + ".local" not in certificate():
+        while announced.lower() + ".local" not in certificate():
             if time.time() > end:
                 fail("%s: the certificate has %s" % (what, certificate()))
             time.sleep(2)
@@ -164,6 +164,7 @@ def main():
     d = start("a new card")
     try:
         ask("POST", "/api/setup", {"name": "owner", "password": page_of.SECRET})
+        time.sleep(10)  # sshd starts again, because root gets the password
         is_called("a new card", "")
         if not ask("GET", "/api/hostname")["possible"]:
             fail("the page does not offer the name")
@@ -182,10 +183,15 @@ def main():
         ask("POST", "/api/hostname", {"name": "a b", "password": page_of.SECRET}, 422)
         if d.run("pidof avahi-daemon") != avahi:
             fail("nothing changed, but the announcement started again")
-        network.taken = {"kvm-1", "kvm-1-2"}
-        rename("another device has it", "kvm-1", "kvm-1-3")
+        network.taken = {"den", "den-2"}
+        rename("another device has it", "den", "den-3")
+        ok("another device has the name: den-3.local is announced, shown and in the certificate; no change starts nothing again")
+
+        # avahi counts on from a number that the name has already.
+        network.taken = {"kvm-1"}
+        rename("another device has a name with a number", "kvm-1", "kvm-2")
         network.taken = set()
-        ok("another device has the name: kvm-1-3.local is announced, shown and in the certificate; no change starts nothing again")
+        ok("another device has a name that ends with a number: kvm-2.local is announced, shown and in the certificate")
 
         rename("before the bad ones", "good")
         for script in "echo 'a b' > $f", "echo -x > $f", "head -c 300 /dev/zero | tr '\\0' a > $f", "head -c 50 /dev/urandom > $f", "rm $f; ln -s /etc/passwd $f", "rm $f; mkdir $f":
@@ -266,6 +272,7 @@ def main():
         d = start("the second device", disks.disk)
         network.meet(first)
         ask("POST", "/api/setup", {"name": "owner", "password": page_of.SECRET})
+        time.sleep(10)  # sshd starts again, because root gets the password
         took = rename("the same name in the second device", "room", "room-2")
         swap()
         is_called("the first device", "room")
