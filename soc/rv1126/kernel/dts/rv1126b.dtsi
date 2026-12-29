@@ -1,0 +1,737 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Rockchip RV1126B: the parts of the chip that our boards use
+ *
+ * Copyright (c) 2024 Rockchip Electronics Co., Ltd.
+ * Copyright (c) 2026 The Gluur authors
+ *
+ * Addresses, interrupts and clocks are from rv1126b.dtsi in Rockchip's Linux
+ * 6.1. The names follow Linux 7.3. Not here: the camera processor, display,
+ * NPU, decoder, SPI, the other serial ports and everything else that no board
+ * of ours uses.
+ */
+
+#include <dt-bindings/clock/rockchip,rv1126b-cru.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+#include <dt-bindings/power/rockchip,rv1126b-power-controller.h>
+#include <dt-bindings/reset/rockchip,rv1126b-cru.h>
+#include <dt-bindings/soc/rockchip,boot-mode.h>
+
+/ {
+	compatible = "rockchip,rv1126b";
+	interrupt-parent = <&gic>;
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	aliases {
+		ethernet0 = &gmac;
+		gpio0 = &gpio0;
+		gpio1 = &gpio1;
+		gpio2 = &gpio2;
+		gpio3 = &gpio3;
+		gpio4 = &gpio4;
+		gpio5 = &gpio5;
+		gpio6 = &gpio6;
+		gpio7 = &gpio7;
+		i2c1 = &i2c1;
+		mmc0 = &emmc;
+		serial0 = &uart0;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <0>;
+			enable-method = "psci";
+			clocks = <&cru ARMCLK>;
+			cpu-idle-states = <&CPU_SLEEP>;
+		};
+
+		cpu1: cpu@1 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <1>;
+			enable-method = "psci";
+			clocks = <&cru ARMCLK>;
+			cpu-idle-states = <&CPU_SLEEP>;
+		};
+
+		cpu2: cpu@2 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <2>;
+			enable-method = "psci";
+			clocks = <&cru ARMCLK>;
+			cpu-idle-states = <&CPU_SLEEP>;
+		};
+
+		cpu3: cpu@3 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <3>;
+			enable-method = "psci";
+			clocks = <&cru ARMCLK>;
+			cpu-idle-states = <&CPU_SLEEP>;
+		};
+
+		idle-states {
+			entry-method = "psci";
+
+			CPU_SLEEP: cpu-sleep {
+				compatible = "arm,idle-state";
+				local-timer-stop;
+				arm,psci-suspend-param = <0x0010000>;
+				entry-latency-us = <120>;
+				exit-latency-us = <250>;
+				min-residency-us = <900>;
+			};
+		};
+	};
+
+	mpp_srv: mpp-srv {
+		compatible = "rockchip,mpp-service";
+		rockchip,taskqueue-count = <1>;
+		rockchip,resetgroup-count = <1>;
+		status = "disabled";
+	};
+
+	psci: psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	thermal-zones {
+		cpu-thermal {
+			polling-delay-passive = <20>;
+			polling-delay = <100>;
+			thermal-sensors = <&tsadc 0>;
+
+			trips {
+				soc-crit {
+					temperature = <115000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
+			     <GIC_PPI 14 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
+			     <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
+			     <GIC_PPI 10 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>;
+	};
+
+	xin24m: clock-24m {
+		compatible = "fixed-clock";
+		clock-frequency = <24000000>;
+		clock-output-names = "xin24m";
+		#clock-cells = <0>;
+	};
+
+	xin32k: clock-32k {
+		compatible = "fixed-clock";
+		clock-frequency = <32768>;
+		clock-output-names = "xin32k";
+		#clock-cells = <0>;
+	};
+
+	clk_rcosc: clock-rcosc {
+		compatible = "fixed-clock";
+		clock-frequency = <96000000>;
+		clock-output-names = "clk_rcosc";
+		#clock-cells = <0>;
+	};
+
+	cru: clock-controller@20000000 {
+		compatible = "rockchip,rv1126b-cru", "syscon";
+		reg = <0x20000000 0xc0000>;
+		#clock-cells = <1>;
+		#reset-cells = <1>;
+		assigned-clocks =
+			<&cru PLL_GPLL>, <&cru PLL_CPLL>,
+			<&cru PLL_AUPLL>, <&cru CLK_AUDIO_FRAC0_SRC>,
+			<&cru CLK_AUDIO_FRAC1_SRC>, <&cru CLK_UART_FRAC0_SRC>,
+			<&cru CLK_UART_FRAC1_SRC>, <&cru CLK_CM_FRAC0_SRC>,
+			<&cru CLK_CM_FRAC1_SRC>, <&cru CLK_CM_FRAC2_SRC>,
+			<&cru CLK_UART_FRAC0>, <&cru CLK_UART_FRAC1>,
+			<&cru CLK_CM_FRAC0>, <&cru CLK_CM_FRAC1>,
+			<&cru CLK_CM_FRAC2>, <&cru CLK_AUDIO_FRAC0>,
+			<&cru CLK_AUDIO_FRAC1>, <&cru CLK_AISP_PLL_SRC>,
+			<&cru CLK_CPLL_DIV10>, <&cru ACLK_VI_ROOT>;
+		assigned-clock-rates =
+			<1188000000>, <1000000000>,
+			<786432000>, <786432000>,
+			<786432000>, <1188000000>,
+			<1188000000>, <1188000000>,
+			<1188000000>, <786432000>,
+			<96000000>, <128000000>,
+			<18432000>, <500000000>,
+			<32768000>, <45158400>,
+			<49152000>, <786432000>,
+			<98304000>, <500000000>;
+	};
+
+	grf: syscon@20100000 {
+		compatible = "rockchip,rv1126b-grf", "syscon", "simple-mfd";
+		reg = <0x20100000 0x91000>;
+
+		reboot-mode {
+			compatible = "syscon-reboot-mode";
+			offset = <0x30220>;
+			mode-bootloader = <BOOT_BL_DOWNLOAD>;
+			mode-fastboot = <BOOT_FASTBOOT>;
+			mode-loader = <BOOT_BL_DOWNLOAD>;
+			mode-normal = <BOOT_NORMAL>;
+			mode-recovery = <BOOT_RECOVERY>;
+		};
+	};
+
+	ioc_grf: syscon@201a0000 {
+		compatible = "rockchip,rv1126b-ioc-grf", "syscon";
+		reg = <0x201a0000 0x50000>;
+	};
+
+	uart0: serial@20810000 {
+		compatible = "rockchip,rv1126b-uart", "snps,dw-apb-uart";
+		reg = <0x20810000 0x100>;
+		interrupts = <GIC_SPI 56 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru SCLK_UART0>, <&cru PCLK_UART0>;
+		clock-names = "baudclk", "apb_pclk";
+		reg-shift = <2>;
+		reg-io-width = <4>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&uart0m0_xfer_pins>;
+		status = "disabled";
+	};
+
+	pmu: power-management@20838000 {
+		compatible = "rockchip,rv1126b-pmu", "syscon", "simple-mfd";
+		reg = <0x20838000 0x400>;
+
+		power: power-controller {
+			compatible = "rockchip,rv1126b-power-controller";
+			#power-domain-cells = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			power-domain@RV1126B_PD_VDO {
+				reg = <RV1126B_PD_VDO>;
+				clocks = <&cru ACLK_RKVDEC_ROOT>;
+				#power-domain-cells = <0>;
+			};
+		};
+	};
+
+	rng: rng@20950000 {
+		compatible = "rockchip,rv1126b-rng", "rockchip,rk3576-rng";
+		reg = <0x20950000 0x200>;
+		interrupts = <GIC_SPI 176 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru HCLK_RKRNG_NS>;
+		resets = <&cru SRST_H_RKRNG_NS>;
+		status = "disabled";
+	};
+
+	sai2: sai@20980000 {
+		compatible = "rockchip,rv1126b-sai", "rockchip,rk3576-sai";
+		reg = <0x20980000 0x1000>;
+		interrupts = <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru MCLK_SAI2>, <&cru HCLK_SAI2>;
+		clock-names = "mclk", "hclk";
+		dmas = <&dmac 21>, <&dmac 20>;
+		dma-names = "tx", "rx";
+		resets = <&cru SRST_M_SAI2>, <&cru SRST_H_SAI2>;
+		reset-names = "m", "h";
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "SAI2";
+		status = "disabled";
+	};
+
+	wdt: watchdog@20b60000 {
+		compatible = "rockchip,rv1126b-wdt", "snps,dw-wdt";
+		reg = <0x20b60000 0x100>;
+		clocks = <&cru TCLK_WDT_NS>, <&cru PCLK_WDT_NS>;
+		clock-names = "tclk", "pclk";
+		interrupts = <GIC_SPI 74 IRQ_TYPE_LEVEL_HIGH>;
+		status = "disabled";
+	};
+
+	dmac: dma-controller@20b80000 {
+		compatible = "rockchip,rv1126b-dma", "rockchip,dma";
+		reg = <0x20b80000 0x2000>;
+		interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_RKDMA>, <&cru PCLK_RKDMA>;
+		clock-names = "aclk", "pclk";
+		#dma-cells = <1>;
+	};
+
+	tsadc: tsadc@20bb0000 {
+		compatible = "rockchip,rv1126b-tsadc";
+		reg = <0x20bb0000 0x400>;
+		interrupts = <GIC_SPI 214 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru CLK_TSADC>, <&cru PCLK_TSADC>,
+			 <&cru CLK_TSADC_PHYCTRL>;
+		clock-names = "tsadc", "apb_pclk", "tsadc_phyctrl";
+		resets = <&cru SRST_TSADC>, <&cru SRST_P_TSADC>;
+		reset-names = "tsadc", "tsadc-apb";
+		#thermal-sensor-cells = <1>;
+		rockchip,grf = <&grf>;
+		rockchip,hw-tshut-temp = <120000>;
+		rockchip,hw-tshut-mode = <0>;
+		rockchip,hw-tshut-polarity = <0>;
+		status = "disabled";
+	};
+
+	pwm0_8ch_0: pwm@20e00000 {
+		compatible = "rockchip,rv1126b-pwm";
+		reg = <0x20e00000 0x1000>;
+		interrupts = <GIC_SPI 40 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru CLK_PWM0>, <&cru PCLK_PWM0>;
+		clock-names = "pwm", "pclk";
+		pinctrl-names = "active";
+		pinctrl-0 = <&pwm0m0_ch0_pins>;
+		#pwm-cells = <3>;
+		status = "disabled";
+	};
+
+	pwm0_8ch_1: pwm@20e10000 {
+		compatible = "rockchip,rv1126b-pwm";
+		reg = <0x20e10000 0x1000>;
+		interrupts = <GIC_SPI 41 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru CLK_PWM0>, <&cru PCLK_PWM0>;
+		clock-names = "pwm", "pclk";
+		pinctrl-names = "active";
+		pinctrl-0 = <&pwm0m0_ch1_pins>;
+		#pwm-cells = <3>;
+		status = "disabled";
+	};
+
+	i2c1: i2c@21110000 {
+		compatible = "rockchip,rv1126b-i2c", "rockchip,rk3399-i2c";
+		reg = <0x21110000 0x1000>;
+		interrupts = <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru CLK_I2C1>, <&cru PCLK_I2C1>;
+		clock-names = "i2c", "pclk";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "disabled";
+	};
+
+	gic: interrupt-controller@21201000 {
+		compatible = "arm,gic-400";
+		reg = <0x21201000 0x1000>,
+		      <0x21202000 0x2000>,
+		      <0x21204000 0x2000>,
+		      <0x21206000 0x2000>;
+		interrupts = <GIC_PPI 9 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>;
+		interrupt-controller;
+		#interrupt-cells = <3>;
+		#address-cells = <0>;
+	};
+
+	usb2phy: usb2-phy@21400000 {
+		compatible = "rockchip,rv1126b-usb2phy";
+		reg = <0x21400000 0x10000>;
+		clocks = <&cru PCLK_USB2PHY>;
+		clock-names = "pclk";
+		clock-output-names = "usb480m_phy";
+		#clock-cells = <0>;
+		rockchip,usbgrf = <&grf>;
+		status = "disabled";
+
+		usb2phy_host: host-port {
+			#phy-cells = <0>;
+			interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "linestate";
+			status = "disabled";
+		};
+
+		usb2phy_otg: otg-port {
+			#phy-cells = <0>;
+			interrupts = <GIC_SPI 32 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 33 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 34 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "otg-id", "otg-bvalid", "linestate";
+			status = "disabled";
+		};
+	};
+
+	emmc: mmc@21470000 {
+		compatible = "rockchip,rv1126b-dw-mshc", "rockchip,rk3576-dw-mshc";
+		reg = <0x21470000 0x4000>;
+		interrupts = <GIC_SPI 189 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru HCLK_EMMC>, <&cru CCLK_EMMC>;
+		clock-names = "biu", "ciu";
+		fifo-depth = <0x100>;
+		max-frequency = <200000000>;
+		resets = <&cru SRST_H_EMMC>;
+		reset-names = "reset";
+		status = "disabled";
+	};
+
+	usb_host_ehci: usb@21480000 {
+		compatible = "rockchip,rv1126b-ehci", "generic-ehci";
+		reg = <0x21480000 0x40000>;
+		interrupts = <GIC_SPI 207 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru HCLK_USB2HOST>, <&cru HCLK_ARB_USB2HOST>,
+			 <&usb2phy>;
+		phys = <&usb2phy_host>;
+		phy-names = "usb";
+		status = "disabled";
+	};
+
+	usb_host_ohci: usb@214c0000 {
+		compatible = "rockchip,rv1126b-ohci", "generic-ohci";
+		reg = <0x214c0000 0x40000>;
+		interrupts = <GIC_SPI 208 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru HCLK_USB2HOST>, <&cru HCLK_ARB_USB2HOST>,
+			 <&usb2phy>;
+		phys = <&usb2phy_host>;
+		phy-names = "usb";
+		status = "disabled";
+	};
+
+	/* The RV1126B-P has only the pins for high speed. */
+	usb_drd_dwc3: usb@21500000 {
+		compatible = "rockchip,rv1126b-dwc3", "snps,dwc3";
+		reg = <0x21500000 0x100000>;
+		interrupts = <GIC_SPI 209 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru CLK_REF_USB3OTG>, <&cru CLK_SUSPEND_USB3OTG>,
+			 <&cru ACLK_USB3OTG>;
+		clock-names = "ref", "suspend", "bus_early";
+		resets = <&cru SRST_A_USB3OTG>;
+		phys = <&usb2phy_otg>;
+		phy-names = "usb2-phy";
+		phy_type = "utmi_wide";
+		maximum-speed = "high-speed";
+		snps,dis_enblslpm_quirk;
+		snps,dis_rxdet_inp3_quirk;
+		snps,dis_u2_susphy_quirk;
+		snps,dis-del-phy-power-chg-quirk;
+		snps,dis-tx-ipgap-linecheck-quirk;
+		snps,dis-u1-entry-quirk;
+		snps,dis-u2-entry-quirk;
+		snps,dis-u2-freeclk-exists-quirk;
+		snps,parkmode-disable-hs-quirk;
+		snps,parkmode-disable-ss-quirk;
+		snps,usb2-gadget-lpm-disable;
+		snps,usb2-lpm-disable;
+		status = "disabled";
+	};
+
+	csi0: csi@21c00000 {
+		compatible = "rockchip,rv1126b-mipi-csi2", "rockchip,rk3568-mipi-csi2";
+		reg = <0x21c00000 0x10000>;
+		interrupts = <GIC_SPI 145 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 146 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "err1", "err2";
+		clocks = <&cru PCLK_CSI2HOST0>, <&cru DCLK_CSI2HOST0>;
+		phys = <&csi_dphy0>;
+		resets = <&cru SRST_P_CSI2HOST0>;
+		status = "disabled";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			csi0_in: port@0 {
+				reg = <0>;
+			};
+
+			csi0_out: port@1 {
+				reg = <1>;
+
+				csi0_output: endpoint {
+					remote-endpoint = <&vicap_mipi_input>;
+				};
+			};
+		};
+	};
+
+	csi_dphy0: phy@21c40000 {
+		compatible = "rockchip,rv1126b-csi-dphy";
+		reg = <0x21c40000 0x10000>;
+		clocks = <&cru PCLK_CSIPHY0>;
+		clock-names = "pclk";
+		resets = <&cru SRST_P_CSIPHY0>;
+		reset-names = "apb";
+		rockchip,grf = <&grf>;
+		#phy-cells = <0>;
+		status = "disabled";
+	};
+
+	gmac: ethernet@21c70000 {
+		compatible = "rockchip,rv1126b-gmac", "snps,dwmac-4.20a";
+		reg = <0x21c70000 0x10000>;
+		interrupts = <GIC_SPI 200 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 197 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "macirq", "eth_wake_irq";
+		clocks = <&cru CLK_GMAC_125M>, <&cru CLK_50M_GMAC_IOBUF_VI>,
+			 <&cru PCLK_GMAC>, <&cru ACLK_GMAC>,
+			 <&cru CLK_GMAC_PTP_REF>;
+		clock-names = "stmmaceth", "clk_mac_ref",
+			      "pclk_mac", "aclk_mac",
+			      "ptp_ref";
+		resets = <&cru SRST_A_GMAC>;
+		reset-names = "stmmaceth";
+		rockchip,grf = <&grf>;
+		rockchip,php-grf = <&ioc_grf>;
+		snps,axi-config = <&gmac_axi>;
+		snps,mixed-burst;
+		snps,mtl-rx-config = <&gmac_rx>;
+		snps,mtl-tx-config = <&gmac_tx>;
+		snps,tso;
+		status = "disabled";
+
+		mdio: mdio {
+			compatible = "snps,dwmac-mdio";
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+
+		gmac_axi: stmmac-axi-config {
+			snps,blen = <0 0 0 0 16 8 4>;
+			snps,rd_osr_lmt = <8>;
+			snps,wr_osr_lmt = <4>;
+		};
+
+		gmac_rx: rx-queues-config {
+			snps,rx-queues-to-use = <1>;
+			queue0 {};
+		};
+
+		gmac_tx: tx-queues-config {
+			snps,tx-queues-to-use = <1>;
+			queue0 {};
+		};
+	};
+
+	vicap: video-capture@21d10000 {
+		compatible = "rockchip,rv1126b-vicap";
+		reg = <0x21d10000 0xf00>;
+		interrupts = <GIC_SPI 153 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_VICAP>, <&cru HCLK_VICAP>,
+			 <&cru DCLK_VICAP>, <&cru ISP0CLK_VICAP>;
+		clock-names = "aclk", "hclk", "dclk", "iclk";
+		iommus = <&vicap_mmu>;
+		resets = <&cru SRST_A_VICAP>, <&cru SRST_H_VICAP>,
+			 <&cru SRST_D_VICAP>, <&cru SRST_ISP0_VICAP>;
+		reset-names = "arst", "hrst", "drst", "isp0rst";
+		rockchip,grf = <&ioc_grf>;
+		status = "disabled";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* port@0 is the parallel interface. */
+			vicap_mipi: port@1 {
+				reg = <1>;
+
+				vicap_mipi_input: endpoint {
+					remote-endpoint = <&csi0_output>;
+				};
+			};
+		};
+	};
+
+	vicap_mmu: iommu@21d10f00 {
+		compatible = "rockchip,rv1126b-iommu", "rockchip,rk3568-iommu";
+		reg = <0x21d10f00 0x100>;
+		interrupts = <GIC_SPI 155 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_VICAP>, <&cru HCLK_VICAP>;
+		clock-names = "aclk", "iface";
+		#iommu-cells = <0>;
+		rockchip,disable-mmu-reset;
+		status = "disabled";
+	};
+
+	saradc0: adc@21f10000 {
+		compatible = "rockchip,rv1126b-saradc";
+		reg = <0x21f10000 0x10000>;
+		interrupts = <GIC_SPI 211 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru CLK_SARADC0>, <&cru PCLK_SARADC0>;
+		clock-names = "saradc", "apb_pclk";
+		resets = <&cru SRST_P_SARADC0>;
+		reset-names = "saradc-apb";
+		#io-channel-cells = <1>;
+		status = "disabled";
+	};
+
+	/*
+	 * 396 MHz comes from a PLL. For more, Rockchip uses a clock of its own
+	 * next to the encoder, and Linux 7.3 has no driver for that.
+	 */
+	rkvenc: rkvenc@21f40000 {
+		compatible = "rockchip,rkv-encoder-rv1126b";
+		reg = <0x21f40000 0x6000>;
+		interrupts = <GIC_SPI 129 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "irq_rkvenc";
+		clocks = <&cru ACLK_VEPU>, <&cru HCLK_VEPU>,
+			 <&cru CLK_CORE_VEPU>;
+		clock-names = "aclk_vcodec", "hclk_vcodec", "clk_core";
+		assigned-clocks = <&cru ACLK_VEPU>, <&cru CLK_CORE_VEPU>;
+		assigned-clock-rates = <396000000>, <396000000>;
+		rockchip,normal-rates = <396000000>, <0>, <396000000>;
+		resets = <&cru SRST_A_VEPU>, <&cru SRST_H_VEPU>,
+			 <&cru SRST_CORE_VEPU>;
+		reset-names = "video_a", "video_h", "video_core";
+		iommus = <&rkvenc_mmu>;
+		power-domains = <&power RV1126B_PD_VDO>;
+		rockchip,srv = <&mpp_srv>;
+		rockchip,taskqueue-node = <0>;
+		rockchip,resetgroup-node = <0>;
+		rockchip,skip-pmu-idle-request;
+		status = "disabled";
+	};
+
+	rkvenc_mmu: iommu@21f4f000 {
+		compatible = "rockchip,rv1126b-iommu", "rockchip,rk3568-iommu";
+		reg = <0x21f4f000 0x100>;
+		interrupts = <GIC_SPI 130 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&cru ACLK_VEPU>, <&cru HCLK_VEPU>;
+		clock-names = "aclk", "iface";
+		power-domains = <&power RV1126B_PD_VDO>;
+		#iommu-cells = <0>;
+		status = "disabled";
+	};
+
+	pinctrl: pinctrl {
+		compatible = "rockchip,rv1126b-pinctrl";
+		rockchip,grf = <&ioc_grf>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		gpio0: gpio@20600000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x20600000 0x200>;
+			interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 1 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 2 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 3 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_PMU_GPIO0>, <&cru DBCLK_PMU_GPIO0>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 0 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio1: gpio@21300000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21300000 0x200>;
+			interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 5 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 6 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 7 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO1>, <&cru DBCLK_GPIO1>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 32 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio2: gpio@21700000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21700000 0x200>;
+			interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 9 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 10 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 11 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO2>, <&cru DBCLK_GPIO2>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 64 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio3: gpio@21e00000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21e00000 0x200>;
+			interrupts = <GIC_SPI 12 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 13 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 14 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 15 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO3>, <&cru DBCLK_GPIO3>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 96 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio4: gpio@21800000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21800000 0x200>;
+			interrupts = <GIC_SPI 16 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 17 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 19 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO4>, <&cru DBCLK_GPIO4>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 128 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio5: gpio@21900000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21900000 0x200>;
+			interrupts = <GIC_SPI 20 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 21 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 22 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 23 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO5>, <&cru DBCLK_GPIO5>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 160 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio6: gpio@21a00000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21a00000 0x200>;
+			interrupts = <GIC_SPI 24 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 25 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 26 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 27 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO6>, <&cru DBCLK_GPIO6>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 192 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		gpio7: gpio@21b00000 {
+			compatible = "rockchip,gpio-bank";
+			reg = <0x21b00000 0x200>;
+			interrupts = <GIC_SPI 28 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 30 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 31 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cru PCLK_GPIO7>, <&cru DBCLK_GPIO7>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pinctrl 0 224 32>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+};
+
+#include "rv1126b-pinctrl.dtsi"

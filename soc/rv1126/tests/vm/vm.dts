@@ -1,79 +1,124 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 /*
- * QEMU's machine "virt", only for tests. It has nothing of the chip, only a
- * processor of the same kind.
+ * The Comet as a virtual machine, only for tests: QEMU's machine "virt" with
+ * the devices of the chip in it. Their registers are plain memory. So the
+ * drivers start; what must also answer is in parts/. The kernel is the one for
+ * the board, without a change.
  *
  * Copyright (c) 2026, The Gluur authors
  */
-/dts-v1/;
+#include "rv1126bp-comet-poe.dts"
 
-#include <dt-bindings/interrupt-controller/arm-gic.h>
+/* There is no memory at the addresses of the chip, so the registers move. */
+#define MOVED(a)	((a) + 0x60000000)
 
 / {
-	#address-cells = <2>;
-	#size-cells = <2>;
-	compatible = "linux,dummy-virt";
-	model = "Virtual machine for tests";
-	interrupt-parent = <&gic>;
-
 	chosen {
-		bootargs = "console=ttyAMA0 loglevel=8 printk.devkmsg=on panic=-1";
+		bootargs = "mem=512M console=ttyAMA0 loglevel=8 printk.devkmsg=on panic=-1";
 		stdout-path = "/serial@9000000";
-	};
-
-	memory@40000000 {
-		device_type = "memory";
-		reg = <0 0x40000000 0 0x20000000>;
-	};
-
-	cpus {
-		#address-cells = <1>;
-		#size-cells = <0>;
-
-		cpu@0 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a53";
-			reg = <0>;
-		};
-	};
-
-	psci {
-		compatible = "arm,psci-1.0", "arm,psci-0.2";
-		method = "hvc";
-	};
-
-	timer {
-		compatible = "arm,armv8-timer";
-		always-on;
-		interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL_HIGH>, <GIC_PPI 14 IRQ_TYPE_LEVEL_HIGH>,
-			     <GIC_PPI 11 IRQ_TYPE_LEVEL_HIGH>, <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>;
-	};
-
-	gic: interrupt-controller@8000000 {
-		compatible = "arm,cortex-a15-gic";
-		reg = <0 0x8000000 0 0x10000>, <0 0x8010000 0 0x10000>;
-		interrupt-controller;
-		#interrupt-cells = <3>;
-	};
-
-	clock: clock {
-		compatible = "fixed-clock";
-		clock-frequency = <24000000>;
-		#clock-cells = <0>;
-	};
-
-	/* The part of the encoder driver that needs no chip. */
-	mpp-srv {
-		compatible = "rockchip,mpp-service";
-		rockchip,taskqueue-count = <1>;
-		rockchip,resetgroup-count = <1>;
 	};
 
 	serial@9000000 {
 		compatible = "arm,pl011", "arm,primecell";
-		reg = <0 0x9000000 0 0x1000>;
+		reg = <0x9000000 0x1000>;
 		interrupts = <GIC_SPI 1 IRQ_TYPE_LEVEL_HIGH>;
-		clocks = <&clock>, <&clock>;
+		clocks = <&xin24m>, <&xin24m>;
 		clock-names = "uartclk", "apb_pclk";
 	};
 };
+
+/delete-node/ &cpu2;
+/delete-node/ &cpu3;
+
+&psci {
+	method = "hvc";
+};
+
+&gic {
+	reg = <0x8000000 0x1000>, <0x8010000 0x2000>;
+	/delete-property/ interrupts;
+};
+
+/* The test has its own, with an LT6911C. Nothing can pull an interrupt line. */
+&i2c1 {
+	compatible = "gluur,test-i2c";
+};
+
+&hdmi_in {
+	/delete-property/ interrupt-parent;
+	/delete-property/ interrupts;
+};
+
+/*
+ * The driver of the USB PHY goes by the address on the chip, so that stays
+ * here, and a bus around it moves it. Otherwise as on the board.
+ */
+/delete-node/ &usb2phy;
+
+/ {
+	moved {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x21400000 MOVED(0x21400000) 0x10000>;
+
+		usb2phy: usb2-phy@21400000 {
+			compatible = "rockchip,rv1126b-usb2phy";
+			reg = <0x21400000 0x10000>;
+			clocks = <&cru PCLK_USB2PHY>;
+			clock-names = "pclk";
+			clock-output-names = "usb480m_phy";
+			#clock-cells = <0>;
+			rockchip,usbgrf = <&grf>;
+
+			usb2phy_host: host-port {
+				#phy-cells = <0>;
+				interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
+				interrupt-names = "linestate";
+				phy-supply = <&vcc5v0_usb_host>;
+			};
+
+			usb2phy_otg: otg-port {
+				#phy-cells = <0>;
+				interrupts = <GIC_SPI 32 IRQ_TYPE_LEVEL_HIGH>,
+					     <GIC_SPI 33 IRQ_TYPE_LEVEL_HIGH>,
+					     <GIC_SPI 34 IRQ_TYPE_LEVEL_HIGH>;
+				interrupt-names = "otg-id", "otg-bvalid", "linestate";
+			};
+		};
+	};
+};
+
+&cru { reg = <MOVED(0x20000000) 0xc0000>; };
+&grf { reg = <MOVED(0x20100000) 0x91000>; };
+&ioc_grf { reg = <MOVED(0x201a0000) 0x50000>; };
+&uart0 { reg = <MOVED(0x20810000) 0x100>; };
+&pmu { reg = <MOVED(0x20838000) 0x400>; };
+&rng { reg = <MOVED(0x20950000) 0x200>; };
+&sai2 { reg = <MOVED(0x20980000) 0x1000>; };
+&wdt { reg = <MOVED(0x20b60000) 0x100>; };
+&dmac { reg = <MOVED(0x20b80000) 0x2000>; };
+&tsadc { reg = <MOVED(0x20bb0000) 0x400>; };
+&pwm0_8ch_0 { reg = <MOVED(0x20e00000) 0x1000>; };
+&pwm0_8ch_1 { reg = <MOVED(0x20e10000) 0x1000>; };
+&i2c1 { reg = <MOVED(0x21110000) 0x1000>; };
+&emmc { reg = <MOVED(0x21470000) 0x4000>; };
+&usb_host_ehci { reg = <MOVED(0x21480000) 0x40000>; };
+&usb_host_ohci { reg = <MOVED(0x214c0000) 0x40000>; };
+&usb_drd_dwc3 { reg = <MOVED(0x21500000) 0x100000>; };
+&csi0 { reg = <MOVED(0x21c00000) 0x10000>; };
+&csi_dphy0 { reg = <MOVED(0x21c40000) 0x10000>; };
+&gmac { reg = <MOVED(0x21c70000) 0x10000>; };
+&vicap { reg = <MOVED(0x21d10000) 0xf00>; };
+&vicap_mmu { reg = <MOVED(0x21d10f00) 0x100>; };
+&saradc0 { reg = <MOVED(0x21f10000) 0x10000>; };
+&rkvenc { reg = <MOVED(0x21f40000) 0x6000>; };
+&rkvenc_mmu { reg = <MOVED(0x21f4f000) 0x100>; };
+&gpio0 { reg = <MOVED(0x20600000) 0x200>; };
+&gpio1 { reg = <MOVED(0x21300000) 0x200>; };
+&gpio2 { reg = <MOVED(0x21700000) 0x200>; };
+&gpio3 { reg = <MOVED(0x21e00000) 0x200>; };
+&gpio4 { reg = <MOVED(0x21800000) 0x200>; };
+&gpio5 { reg = <MOVED(0x21900000) 0x200>; };
+&gpio6 { reg = <MOVED(0x21a00000) 0x200>; };
+&gpio7 { reg = <MOVED(0x21b00000) 0x200>; };

@@ -1,0 +1,44 @@
+Subject: [PATCH] regulator: pwm: take the first voltage from the device tree
+
+If the boot loader did not start the PWM, the driver began at one end of
+the range: for a processor that is too low to run or higher than needed.
+Rockchip's device trees say what it must be, with the property
+regulator-init-microvolt.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/regulator/pwm-regulator.c b/drivers/regulator/pwm-regulator.c
+--- a/drivers/regulator/pwm-regulator.c
++++ b/drivers/regulator/pwm-regulator.c
+@@ -325,7 +325,9 @@ static int pwm_regulator_init_boot_on(struct platform_device *pdev,
+ 				      struct pwm_regulator_data *drvdata,
+ 				      const struct regulator_init_data *init_data)
+ {
++	const struct regulation_constraints *c = &init_data->constraints;
+ 	struct pwm_state pstate;
++	u32 uv;
+ 
+ 	if (!init_data->constraints.boot_on || drvdata->enb_gpio)
+ 		return 0;
+@@ -334,6 +336,19 @@ static int pwm_regulator_init_boot_on(struct platform_device *pdev,
+ 	if (pstate.enabled)
+ 		return 0;
+ 
++	/*
++	 * The output without a signal can be a voltage in the middle. Both ends
++	 * of the range are wrong then: too low to run, or higher than needed.
++	 */
++	if (!of_property_read_u32(pdev->dev.of_node, "regulator-init-microvolt",
++				  &uv) &&
++	    drvdata->desc.continuous_voltage_range &&
++	    c->min_uV < c->max_uV && uv >= c->min_uV && uv <= c->max_uV) {
++		pwm_set_relative_duty_cycle(&pstate, uv - c->min_uV,
++					    c->max_uV - c->min_uV);
++		return pwm_apply_might_sleep(drvdata->pwm, &pstate);
++	}
++
+ 	/*
+ 	 * Update the duty cycle so the output does not change
+ 	 * when the regulator core enables the regulator (and

@@ -1,0 +1,169 @@
+Subject: [PATCH] thermal: rockchip: add the RV1126B
+
+Its sensor gives the temperature itself, in hundredths of a degree, so
+there is no table. The analog part has a third clock and starts through
+the GRF. The values are from the driver in Rockchip's Linux 6.1. That
+one also writes the trim values that it has just read; this does not.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/thermal/rockchip_thermal.c b/drivers/thermal/rockchip_thermal.c
+--- a/drivers/thermal/rockchip_thermal.c
++++ b/drivers/thermal/rockchip_thermal.c
+@@ -165,6 +165,7 @@ struct rockchip_thermal_data {
+ 
+ 	struct clk *clk;
+ 	struct clk *pclk;
++	struct clk *phyclk;
+ 
+ 	struct regmap *grf;
+ 	void __iomem *regs;
+@@ -277,6 +278,17 @@ struct rockchip_thermal_data {
+ 
+ #define RK_MAX_TEMP				(180000)
+ 
++#define RV1126B_GRF_TSADC_CON0			0x50
++#define RV1126B_GRF_TSADC_CON1			0x54
++#define RV1126B_TSADC_CTRL_MASK			0x8078
++#define RV1126B_TSADC_UNLOCK			0xa5
++#define RV1126B_TSADC_UNLOCK_MASK		0xff
++#define RV1126B_TSADC_UNLOCK_TRIGGER		BIT(8)
++#define RV1126B_AUTO_PERIOD_TIME		60000 /* 2.5ms */
++#define RV1126B_TSADC_DATA_MASK			GENMASK(16, 0)
++#define RV1126B_TSADC_SIGN_BIT			16
++#define RV1126B_MIN_TEMP			(-60000)
++
+ /**
+  * struct tsadc_table - code to temperature conversion table
+  * @code: the value of adc channel
+@@ -1098,6 +1110,81 @@ static int rk_tsadcv2_get_trim_code(const struct chip_tsadc_table *table,
+ 	return code - base_code;
+ }
+ 
++static void rv1126b_tsadc_initialize(struct regmap *grf, void __iomem *regs,
++				     enum tshut_polarity tshut_polarity)
++{
++	/* The analog part. Its trim values are there after a reset. */
++	regmap_write(grf, RV1126B_GRF_TSADC_CON0, RV1126B_TSADC_CTRL_MASK << 16);
++	regmap_write(grf, RV1126B_GRF_TSADC_CON1,
++		     RV1126B_TSADC_UNLOCK_MASK << 16 | RV1126B_TSADC_UNLOCK);
++	regmap_write(grf, RV1126B_GRF_TSADC_CON1,
++		     RV1126B_TSADC_UNLOCK_TRIGGER << 16 |
++		     RV1126B_TSADC_UNLOCK_TRIGGER);
++	regmap_write(grf, RV1126B_GRF_TSADC_CON1,
++		     RV1126B_TSADC_UNLOCK_TRIGGER << 16);
++
++	writel_relaxed(RV1126B_AUTO_PERIOD_TIME, regs + TSADCV3_AUTO_PERIOD);
++	writel_relaxed(RV1126B_AUTO_PERIOD_TIME, regs + TSADCV3_AUTO_PERIOD_HT);
++	writel_relaxed(TSADCV2_HIGHT_INT_DEBOUNCE_COUNT,
++		       regs + TSADCV3_HIGHT_INT_DEBOUNCE);
++	writel_relaxed(TSADCV2_HIGHT_TSHUT_DEBOUNCE_COUNT,
++		       regs + TSADCV3_HIGHT_TSHUT_DEBOUNCE);
++	if (tshut_polarity == TSHUT_HIGH_ACTIVE)
++		writel_relaxed(TSADCV2_AUTO_TSHUT_POLARITY_HIGH |
++			       TSADCV2_AUTO_TSHUT_POLARITY_MASK,
++			       regs + TSADCV2_AUTO_CON);
++	else
++		writel_relaxed(TSADCV2_AUTO_TSHUT_POLARITY_MASK,
++			       regs + TSADCV2_AUTO_CON);
++}
++
++/* The registers have hundredths of a degree, with a sign, and no table. */
++static int rv1126b_tsadc_get_temp(const struct chip_tsadc_table *table,
++				  int chn, void __iomem *regs, int *temp)
++{
++	u32 val = readl_relaxed(regs + TSADCV3_DATA(chn));
++
++	*temp = clamp(sign_extend32(val, RV1126B_TSADC_SIGN_BIT) * 10,
++		      RV1126B_MIN_TEMP, RK_MAX_TEMP);
++
++	return 0;
++}
++
++static int rv1126b_tsadc_alarm_temp(const struct chip_tsadc_table *table,
++				    int chn, void __iomem *regs, int temp)
++{
++	/* No trip point: no interrupt */
++	if (temp == INT_MAX) {
++		writel_relaxed(TSADCV2_INT_SRC_EN_MASK(chn),
++			       regs + TSADCV3_HT_INT_EN);
++		return 0;
++	}
++
++	if (temp < RV1126B_MIN_TEMP || temp > RK_MAX_TEMP)
++		return -ERANGE;
++
++	writel_relaxed((temp / 10) & RV1126B_TSADC_DATA_MASK,
++		       regs + TSADCV3_COMP_INT(chn));
++	writel_relaxed(TSADCV2_INT_SRC_EN(chn) | TSADCV2_INT_SRC_EN_MASK(chn),
++		       regs + TSADCV3_HT_INT_EN);
++
++	return 0;
++}
++
++static int rv1126b_tsadc_tshut_temp(const struct chip_tsadc_table *table,
++				    int chn, void __iomem *regs, int temp)
++{
++	if (temp < RV1126B_MIN_TEMP || temp > RK_MAX_TEMP)
++		return -ERANGE;
++
++	writel_relaxed((temp / 10) & RV1126B_TSADC_DATA_MASK,
++		       regs + TSADCV3_COMP_SHUT(chn));
++	writel_relaxed(TSADCV3_AUTO_SRC_EN(chn) | TSADCV3_AUTO_SRC_EN_MASK(chn),
++		       regs + TSADCV3_AUTO_SRC_CON);
++
++	return 0;
++}
++
+ static const struct rockchip_tsadc_chip px30_tsadc_data = {
+ 	/* cpu, gpu */
+ 	.chn_offset = 0,
+@@ -1351,6 +1438,22 @@ static const struct rockchip_tsadc_chip rk3588_tsadc_data = {
+ 	},
+ };
+ 
++static const struct rockchip_tsadc_chip rv1126b_tsadc_data = {
++	.chn_offset = 0,
++	.chn_num = 1, /* one channel for tsadc */
++	.grf_required = true,
++	.tshut_mode = TSHUT_MODE_CRU, /* default TSHUT via CRU */
++	.tshut_polarity = TSHUT_LOW_ACTIVE, /* default TSHUT LOW ACTIVE */
++	.tshut_temp = 95000,
++	.initialize = rv1126b_tsadc_initialize,
++	.irq_ack = rk_tsadcv4_irq_ack,
++	.control = rk_tsadcv4_control,
++	.get_temp = rv1126b_tsadc_get_temp,
++	.set_alarm_temp = rv1126b_tsadc_alarm_temp,
++	.set_tshut_temp = rv1126b_tsadc_tshut_temp,
++	.set_tshut_mode = rk_tsadcv4_tshut_mode,
++};
++
+ static const struct of_device_id of_rockchip_thermal_match[] = {
+ 	{	.compatible = "rockchip,px30-tsadc",
+ 		.data = (void *)&px30_tsadc_data,
+@@ -1395,6 +1498,10 @@ static const struct of_device_id of_rockchip_thermal_match[] = {
+ 		.compatible = "rockchip,rk3588-tsadc",
+ 		.data = (void *)&rk3588_tsadc_data,
+ 	},
++	{
++		.compatible = "rockchip,rv1126b-tsadc",
++		.data = (void *)&rv1126b_tsadc_data,
++	},
+ 	{ /* end */ },
+ };
+ MODULE_DEVICE_TABLE(of, of_rockchip_thermal_match);
+@@ -1737,6 +1844,12 @@ static int rockchip_thermal_probe(struct platform_device *pdev)
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(thermal->pclk),
+ 				     "failed to get apb_pclk clock.\n");
+ 
++	thermal->phyclk = devm_clk_get_optional_enabled(&pdev->dev,
++							"tsadc_phyctrl");
++	if (IS_ERR(thermal->phyclk))
++		return dev_err_probe(&pdev->dev, PTR_ERR(thermal->phyclk),
++				     "failed to get tsadc_phyctrl clock.\n");
++
+ 	rockchip_thermal_reset_controller(thermal->reset);
+ 
+ 	error = rockchip_configure_from_dt(&pdev->dev, np, thermal);

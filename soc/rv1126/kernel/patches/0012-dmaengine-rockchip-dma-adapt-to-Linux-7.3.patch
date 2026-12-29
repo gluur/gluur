@@ -1,0 +1,115 @@
+Subject: [PATCH] dmaengine: rockchip-dma: adapt to Linux 7.3
+
+The driver is from Rockchip's Linux 6.1. It is for the DMA controller
+that the serial ports and the sound of the RV1126B use.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/dma/Kconfig b/drivers/dma/Kconfig
+--- a/drivers/dma/Kconfig
++++ b/drivers/dma/Kconfig
+@@ -557,6 +557,15 @@ config SOPHGO_CV1800B_DMAMUX
+ 	  series SoCs.
+ 	  Say Y here if your board have this soc.
+ 
++config ROCKCHIP_DMA
++	bool "Rockchip DMA support"
++	depends on ARCH_ROCKCHIP
++	select DMA_ENGINE
++	select DMA_VIRTUAL_CHANNELS
++	select GENERIC_ALLOCATOR
++	help
++	  Support the DMA engine of newer Rockchip chips, such as the RV1126B.
++
+ config STE_DMA40
+ 	bool "ST-Ericsson DMA40 support"
+ 	depends on ARCH_U8500
+diff --git a/drivers/dma/Makefile b/drivers/dma/Makefile
+--- a/drivers/dma/Makefile
++++ b/drivers/dma/Makefile
+@@ -71,6 +71,7 @@ obj-$(CONFIG_RENESAS_DMA) += sh/
+ obj-$(CONFIG_SF_PDMA) += sf-pdma/
+ obj-$(CONFIG_SOPHGO_CV1800B_DMAMUX) += cv1800b-dmamux.o
+ obj-$(CONFIG_STE_DMA40) += ste_dma40.o ste_dma40_ll.o
++obj-$(CONFIG_ROCKCHIP_DMA) += rockchip-dma.o
+ obj-$(CONFIG_SPRD_DMA) += sprd-dma.o
+ obj-$(CONFIG_SWITCHTEC_DMA) += switchtec_dma.o
+ obj-$(CONFIG_TXX9_DMAC) += txx9dmac.o
+diff --git a/drivers/dma/rockchip-dma.c b/drivers/dma/rockchip-dma.c
+--- a/drivers/dma/rockchip-dma.c
++++ b/drivers/dma/rockchip-dma.c
+@@ -489,7 +489,7 @@ static void rk_dma_set_desc(struct rk_dma_chan *c, struct rk_dma_desc_sw *ds)
+ 	       RK_DMA_LCH_TRF_CMD);
+ 
+ 	dev_dbg(c->vc.chan.device->dev,
+-		"%s: id: %d, desc_sw: %px, desc_hw_lli: %pad\n",
++		"%s: id: %d, desc_sw: %p, desc_hw_lli: %pad\n",
+ 		__func__, l->id, ds, &ds->desc_hw[0].lli_hw);
+ }
+ 
+@@ -760,11 +760,11 @@ static void rk_dma_issue_pending(struct dma_chan *chan)
+ 			/* if new channel, add chan_pending */
+ 			list_add_tail(&c->node, &d->chan_pending);
+ 			issue = 1;
+-			dev_dbg(d->slave.dev, "vch-%px: id-%u issued\n", &c->vc, c->id);
++			dev_dbg(d->slave.dev, "vch-%p: id-%u issued\n", &c->vc, c->id);
+ 		}
+ 		spin_unlock(&d->lock);
+ 	} else {
+-		dev_dbg(d->slave.dev, "vch-%px: nothing to issue\n", &c->vc);
++		dev_dbg(d->slave.dev, "vch-%p: nothing to issue\n", &c->vc);
+ 	}
+ 	spin_unlock_irqrestore(&c->vc.lock, flags);
+ 
+@@ -854,11 +854,11 @@ static struct rk_dma_desc_sw *rk_alloc_desc_resource(int num, struct dma_chan *c
+ 	ds->desc_num = num;
+ 	ret = rk_dma_pool_alloc(d, ds);
+ 	if (ret) {
+-		dev_err(chan->device->dev, "vch-%px: dma alloc fail\n", &c->vc);
++		dev_err(chan->device->dev, "vch-%p: dma alloc fail\n", &c->vc);
+ 		goto err_free_hw;
+ 	}
+ 
+-	dev_dbg(chan->device->dev, "vch-%px, desc_sw: %px, desc_hw_lli: %pad\n",
++	dev_dbg(chan->device->dev, "vch-%p, desc_sw: %p, desc_hw_lli: %pad\n",
+ 		&c->vc, ds, &ds->desc_hw[0].lli_hw);
+ 
+ 	return ds;
+@@ -1234,7 +1234,7 @@ static int rk_dma_terminate_all(struct dma_chan *chan)
+ 	unsigned long flags;
+ 	LIST_HEAD(head);
+ 
+-	dev_dbg(d->slave.dev, "vch-%px: terminate all\n", &c->vc);
++	dev_dbg(d->slave.dev, "vch-%p: terminate all\n", &c->vc);
+ 
+ 	spin_lock_irqsave(&d->lock, flags);
+ 	list_del_init(&c->node);
+@@ -1286,7 +1286,7 @@ static void rk_dma_free_desc(struct virt_dma_desc *vd)
+ 	struct rk_dma_dev *d = to_rk_dma(vd->tx.chan->device);
+ 	struct rk_dma_desc_sw *ds = container_of(vd, struct rk_dma_desc_sw, vd);
+ 
+-	dev_dbg(d->slave.dev, "desc_sw: %px free\n", ds);
++	dev_dbg(d->slave.dev, "desc_sw: %p free\n", ds);
+ 
+ 	rk_dma_pool_free(d, ds);
+ 	kfree(ds->desc_hw);
+@@ -1455,7 +1455,7 @@ static int rk_dma_probe(struct platform_device *pdev)
+ 	return ret;
+ }
+ 
+-static int rk_dma_remove(struct platform_device *pdev)
++static void rk_dma_remove(struct platform_device *pdev)
+ {
+ 	struct rk_dma_chan *c, *cn;
+ 	struct rk_dma_dev *d = platform_get_drvdata(pdev);
+@@ -1466,8 +1466,6 @@ static int rk_dma_remove(struct platform_device *pdev)
+ 		list_del(&c->vc.chan.device_node);
+ 	}
+ 	clk_bulk_disable_unprepare(d->num_clks, d->clks);
+-
+-	return 0;
+ }
+ 
+ static int rk_dma_suspend_dev(struct device *dev)

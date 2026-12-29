@@ -1,0 +1,644 @@
+Subject: [PATCH] media: i2c: add the LT6911C
+
+It turns HDMI into MIPI CSI-2. Rockchip has a driver for it in its
+Linux 6.1; the registers are from there. This one is new: it uses the
+interfaces of Linux instead of Rockchip's own, and takes every size that
+the four lanes can carry instead of four fixed ones.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -1301,6 +1301,17 @@ config VIDEO_ISL7998X
+ 	  Support for Intersil ISL7998x analog to MIPI-CSI2 or
+ 	  BT.656 decoder.
+ 
++config VIDEO_LT6911C
++	bool "Lontium LT6911C decoder"
++	depends on VIDEO_DEV=y && I2C=y && OF
++	select V4L2_FWNODE
++	select V4L2_CCI_I2C
++	select MEDIA_CONTROLLER
++	select VIDEO_V4L2_SUBDEV_API
++	help
++	  This is a driver for the Lontium LT6911C, which turns HDMI into
++	  MIPI CSI-2.
++
+ config VIDEO_LT6911UXE
+ 	tristate "Lontium LT6911UXE decoder"
+ 	depends on ACPI && VIDEO_DEV && I2C
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -68,6 +68,7 @@ obj-$(CONFIG_VIDEO_ISL7998X) += isl7998x.o
+ obj-$(CONFIG_VIDEO_KS0127) += ks0127.o
+ obj-$(CONFIG_VIDEO_LM3560) += lm3560.o
+ obj-$(CONFIG_VIDEO_LM3646) += lm3646.o
++obj-$(CONFIG_VIDEO_LT6911C) += lt6911c.o
+ obj-$(CONFIG_VIDEO_LT6911UXE) += lt6911uxe.o
+ obj-$(CONFIG_VIDEO_M52790) += m52790.o
+ obj-$(CONFIG_VIDEO_MAX9271_LIB) += max9271.o
+diff --git a/drivers/media/i2c/lt6911c.c b/drivers/media/i2c/lt6911c.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/media/i2c/lt6911c.c
+@@ -0,0 +1,596 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Lontium LT6911C, HDMI to MIPI CSI-2
++ *
++ * What to read and write is from the driver in Rockchip's Linux 6.1:
++ * Copyright (c) 2023 Rockchip Electronics Co., Ltd.
++ * Author: Jianwei Fan <jianwei.fan@rock-chips.com>
++ * Copyright (c) 2026 The Gluur authors
++ *
++ * The chip has its own firmware. That one answers the computer, with an EDID
++ * that is in it, and sends the picture to the camera port on its own. So there
++ * is nothing to write for a start or a stop: this driver only tells the size.
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <linux/v4l2-dv-timings.h>
++#include <linux/workqueue.h>
++
++#include <media/v4l2-cci.h>
++#include <media/v4l2-ctrls.h>
++#include <media/v4l2-device.h>
++#include <media/v4l2-dv-timings.h>
++#include <media/v4l2-event.h>
++#include <media/v4l2-fwnode.h>
++#include <media/v4l2-subdev.h>
++
++#define LT6911C_CHIP_ID			0x0516
++#define LT6911C_REG_CHIP_ID		CCI_REG16_LE(0xa000)
++#define LT6911C_REG_I2C_ENABLE		CCI_REG8(0x80ee)
++
++#define LT6911C_REG_CLK_SEL		CCI_REG8(0xa034)
++#define LT6911C_CLK_SEL_HALF_PIXEL	0x21
++#define LT6911C_REG_CLK_METER		CCI_REG24(0xb8b1)	/* kHz */
++#define LT6911C_CLK_METER_MASK		GENMASK(19, 0)
++#define LT6911C_REG_PRESET_SEL		CCI_REG8(0xd283)
++#define LT6911C_PRESET_SEL_RX		0x10
++
++/* All widths are for two pixels. */
++#define LT6911C_REG_VSYNC		CCI_REG8(0xd286)
++#define LT6911C_REG_VBACK		CCI_REG8(0xd287)
++#define LT6911C_REG_VFRONT		CCI_REG8(0xd288)
++#define LT6911C_REG_HTOTAL		CCI_REG16(0xd289)
++#define LT6911C_REG_HACTIVE		CCI_REG16(0xd28b)
++#define LT6911C_REG_HSYNC		CCI_REG16(0xd294)
++#define LT6911C_REG_VACTIVE		CCI_REG16(0xd296)
++#define LT6911C_REG_HBACK		CCI_REG16(0xd298)
++#define LT6911C_REG_HFRONT		CCI_REG16(0xd29c)
++#define LT6911C_REG_VTOTAL		CCI_REG16(0xd29e)
++
++#define LT6911C_PAGE_CONTROL		0xff
++#define LT6911C_LANES			4
++#define LT6911C_LINK_FREQ		400000000ULL
++/* 16 bits for each pixel, two bits for each clock and lane */
++#define LT6911C_PIXEL_RATE		(LT6911C_LINK_FREQ * 2 * LT6911C_LANES / 16)
++#define LT6911C_POLL_MS			1000
++#define LT6911C_SETTLE_MS		50
++
++static const s64 lt6911c_link_freq[] = { LT6911C_LINK_FREQ };
++
++static const struct v4l2_dv_timings_cap lt6911c_timings_cap = {
++	.type = V4L2_DV_BT_656_1120,
++	/* keep this initialization for compatibility with CLANG */
++	.reserved = { 0 },
++	V4L2_INIT_BT_TIMINGS(640, 1920, 350, 1200, 13500000, LT6911C_PIXEL_RATE,
++			     V4L2_DV_BT_STD_CEA861 | V4L2_DV_BT_STD_DMT |
++			     V4L2_DV_BT_STD_CVT | V4L2_DV_BT_STD_GTF,
++			     V4L2_DV_BT_CAP_PROGRESSIVE |
++			     V4L2_DV_BT_CAP_REDUCED_BLANKING |
++			     V4L2_DV_BT_CAP_CUSTOM)
++};
++
++static const struct v4l2_dv_timings lt6911c_default_timings =
++	V4L2_DV_BT_CEA_1920X1080P60;
++
++static const struct regmap_range_cfg lt6911c_ranges[] = {
++	{
++		.name = "registers",
++		.range_min = 0,
++		.range_max = 0xffff,
++		.selector_reg = LT6911C_PAGE_CONTROL,
++		.selector_mask = 0xff,
++		.window_len = 0x100,
++	},
++};
++
++static const struct regmap_config lt6911c_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = 0xffff,
++	.ranges = lt6911c_ranges,
++	.num_ranges = ARRAY_SIZE(lt6911c_ranges),
++};
++
++struct lt6911c {
++	struct v4l2_subdev sd;
++	struct media_pad pad;
++	struct v4l2_ctrl_handler ctrls;
++	struct v4l2_ctrl *power_present;
++	struct regmap *regmap;
++	struct gpio_desc *reset_gpio;
++	struct gpio_desc *detect_gpio;
++	struct delayed_work work;
++	bool polling;
++
++	/* one reader of the chip at a time; also for what was found last */
++	struct mutex lock;
++	struct v4l2_dv_timings found;
++	bool has_signal;
++
++	/* as set; under the lock of the state */
++	struct v4l2_dv_timings timings;
++};
++
++static struct lt6911c *to_lt6911c(struct v4l2_subdev *sd)
++{
++	return container_of(sd, struct lt6911c, sd);
++}
++
++/* A computer is connected. Without a line for that: nobody knows, so yes. */
++static bool lt6911c_connected(struct lt6911c *lt6911c)
++{
++	return !lt6911c->detect_gpio ||
++	       gpiod_get_value_cansleep(lt6911c->detect_gpio) > 0;
++}
++
++/* Read what comes in. -ENOLINK: nothing. -ERANGE: something impossible. */
++static int lt6911c_detect(struct lt6911c *lt6911c, struct v4l2_dv_timings *t)
++{
++	u64 clk, htotal, hactive, hfront, hsync, hback;
++	u64 vtotal, vactive, vfront, vsync, vback;
++	struct v4l2_bt_timings *bt = &t->bt;
++	struct regmap *map = lt6911c->regmap;
++	int ret = 0;
++
++	lockdep_assert_held(&lt6911c->lock);
++	memset(t, 0, sizeof(*t));
++
++	if (!lt6911c_connected(lt6911c))
++		return -ENOLINK;
++
++	cci_write(map, LT6911C_REG_I2C_ENABLE, 1, &ret);
++	cci_write(map, LT6911C_REG_CLK_SEL, LT6911C_CLK_SEL_HALF_PIXEL, &ret);
++	fsleep(10 * USEC_PER_MSEC);
++	cci_read(map, LT6911C_REG_CLK_METER, &clk, &ret);
++	cci_write(map, LT6911C_REG_PRESET_SEL, LT6911C_PRESET_SEL_RX, &ret);
++	fsleep(10 * USEC_PER_MSEC);
++	cci_read(map, LT6911C_REG_HTOTAL, &htotal, &ret);
++	cci_read(map, LT6911C_REG_HACTIVE, &hactive, &ret);
++	cci_read(map, LT6911C_REG_HFRONT, &hfront, &ret);
++	cci_read(map, LT6911C_REG_HSYNC, &hsync, &ret);
++	cci_read(map, LT6911C_REG_HBACK, &hback, &ret);
++	cci_read(map, LT6911C_REG_VTOTAL, &vtotal, &ret);
++	cci_read(map, LT6911C_REG_VACTIVE, &vactive, &ret);
++	cci_read(map, LT6911C_REG_VFRONT, &vfront, &ret);
++	cci_read(map, LT6911C_REG_VSYNC, &vsync, &ret);
++	cci_read(map, LT6911C_REG_VBACK, &vback, &ret);
++	/* Its own firmware needs the registers back, also after an error. */
++	cci_write(map, LT6911C_REG_I2C_ENABLE, 0, NULL);
++	if (ret)
++		return ret;
++
++	clk &= LT6911C_CLK_METER_MASK;
++	if (!clk || !hactive || !vactive)
++		return -ENOLINK;
++
++	t->type = V4L2_DV_BT_656_1120;
++	bt->width = hactive * 2;
++	bt->height = vactive;
++	bt->pixelclock = clk * 2 * 1000;
++	bt->hfrontporch = hfront * 2;
++	bt->hsync = hsync * 2;
++	bt->hbackporch = hback * 2;
++	bt->vfrontporch = vfront;
++	bt->vsync = vsync;
++	bt->vbackporch = vback;
++
++	/* In the middle of a change the parts do not make up the whole. */
++	if (V4L2_DV_BT_FRAME_WIDTH(bt) != htotal * 2 ||
++	    V4L2_DV_BT_FRAME_HEIGHT(bt) != vtotal ||
++	    !v4l2_valid_dv_timings(t, &lt6911c_timings_cap, NULL, NULL))
++		return -ERANGE;
++
++	return 0;
++}
++
++static void lt6911c_work(struct work_struct *work)
++{
++	struct lt6911c *lt6911c = container_of(to_delayed_work(work),
++					       struct lt6911c, work);
++	static const struct v4l2_event source_change = {
++		.type = V4L2_EVENT_SOURCE_CHANGE,
++		.u.src_change.changes = V4L2_EVENT_SRC_CH_RESOLUTION,
++	};
++	struct v4l2_dv_timings now;
++	bool signal, changed;
++
++	mutex_lock(&lt6911c->lock);
++	signal = !lt6911c_detect(lt6911c, &now);
++	/* The meter for the clock is not exact: allow 1 MHz. */
++	changed = signal != lt6911c->has_signal ||
++		  (signal && !v4l2_match_dv_timings(&now, &lt6911c->found,
++						    1000000, false));
++	if (changed) {
++		lt6911c->has_signal = signal;
++		lt6911c->found = now;
++	}
++	mutex_unlock(&lt6911c->lock);
++
++	v4l2_ctrl_s_ctrl(lt6911c->power_present, lt6911c_connected(lt6911c));
++	if (changed)
++		v4l2_subdev_notify_event(&lt6911c->sd, &source_change);
++
++	if (lt6911c->polling)
++		schedule_delayed_work(&lt6911c->work,
++				      msecs_to_jiffies(LT6911C_POLL_MS));
++}
++
++static irqreturn_t lt6911c_irq(int irq, void *dev_id)
++{
++	struct lt6911c *lt6911c = dev_id;
++
++	mod_delayed_work(system_wq, &lt6911c->work,
++			 msecs_to_jiffies(LT6911C_SETTLE_MS));
++
++	return IRQ_HANDLED;
++}
++
++static void lt6911c_fill_format(const struct v4l2_dv_timings *timings,
++				struct v4l2_mbus_framefmt *fmt)
++{
++	memset(fmt, 0, sizeof(*fmt));
++	fmt->width = timings->bt.width;
++	fmt->height = timings->bt.height;
++	fmt->code = MEDIA_BUS_FMT_UYVY8_1X16;
++	fmt->field = V4L2_FIELD_NONE;
++	fmt->colorspace = V4L2_COLORSPACE_SRGB;
++}
++
++static int lt6911c_s_dv_timings(struct v4l2_subdev *sd, unsigned int pad,
++				struct v4l2_dv_timings *timings)
++{
++	struct lt6911c *lt6911c = to_lt6911c(sd);
++	struct v4l2_subdev_state *state;
++
++	if (!v4l2_valid_dv_timings(timings, &lt6911c_timings_cap, NULL, NULL))
++		return -ERANGE;
++
++	state = v4l2_subdev_lock_and_get_active_state(sd);
++	lt6911c->timings = *timings;
++	lt6911c_fill_format(timings, v4l2_subdev_state_get_format(state, 0));
++	v4l2_subdev_unlock_state(state);
++
++	return 0;
++}
++
++static int lt6911c_g_dv_timings(struct v4l2_subdev *sd, unsigned int pad,
++				struct v4l2_dv_timings *timings)
++{
++	struct lt6911c *lt6911c = to_lt6911c(sd);
++	struct v4l2_subdev_state *state;
++
++	state = v4l2_subdev_lock_and_get_active_state(sd);
++	*timings = lt6911c->timings;
++	v4l2_subdev_unlock_state(state);
++
++	return 0;
++}
++
++static int lt6911c_query_dv_timings(struct v4l2_subdev *sd, unsigned int pad,
++				    struct v4l2_dv_timings *timings)
++{
++	struct lt6911c *lt6911c = to_lt6911c(sd);
++
++	guard(mutex)(&lt6911c->lock);
++
++	return lt6911c_detect(lt6911c, timings);
++}
++
++static int lt6911c_enum_dv_timings(struct v4l2_subdev *sd,
++				   struct v4l2_enum_dv_timings *timings)
++{
++	return v4l2_enum_dv_timings_cap(timings, &lt6911c_timings_cap, NULL,
++					NULL);
++}
++
++static int lt6911c_dv_timings_cap(struct v4l2_subdev *sd,
++				  struct v4l2_dv_timings_cap *cap)
++{
++	*cap = lt6911c_timings_cap;
++
++	return 0;
++}
++
++static int lt6911c_g_input_status(struct v4l2_subdev *sd, u32 *status)
++{
++	struct lt6911c *lt6911c = to_lt6911c(sd);
++
++	guard(mutex)(&lt6911c->lock);
++	*status = lt6911c->has_signal ? 0 : V4L2_IN_ST_NO_SIGNAL;
++
++	return 0;
++}
++
++static int lt6911c_enum_mbus_code(struct v4l2_subdev *sd,
++				  struct v4l2_subdev_state *state,
++				  struct v4l2_subdev_mbus_code_enum *code)
++{
++	if (code->index)
++		return -EINVAL;
++
++	code->code = MEDIA_BUS_FMT_UYVY8_1X16;
++
++	return 0;
++}
++
++/* The size is that of the timings, whatever is asked for. */
++static int lt6911c_set_fmt(struct v4l2_subdev *sd,
++			   struct v4l2_subdev_state *state,
++			   struct v4l2_subdev_format *format)
++{
++	struct lt6911c *lt6911c = to_lt6911c(sd);
++
++	lt6911c_fill_format(&lt6911c->timings, &format->format);
++	*v4l2_subdev_state_get_format(state, format->pad) = format->format;
++
++	return 0;
++}
++
++static int lt6911c_init_state(struct v4l2_subdev *sd,
++			      struct v4l2_subdev_state *state)
++{
++	lt6911c_fill_format(&lt6911c_default_timings,
++			    v4l2_subdev_state_get_format(state, 0));
++
++	return 0;
++}
++
++static int lt6911c_streams(struct v4l2_subdev *sd,
++			   struct v4l2_subdev_state *state, u32 pad,
++			   u64 streams_mask)
++{
++	return 0;
++}
++
++static int lt6911c_subscribe_event(struct v4l2_subdev *sd, struct v4l2_fh *fh,
++				   struct v4l2_event_subscription *sub)
++{
++	if (sub->type == V4L2_EVENT_SOURCE_CHANGE)
++		return v4l2_src_change_event_subdev_subscribe(sd, fh, sub);
++
++	return v4l2_ctrl_subdev_subscribe_event(sd, fh, sub);
++}
++
++static const struct v4l2_subdev_core_ops lt6911c_core_ops = {
++	.subscribe_event = lt6911c_subscribe_event,
++	.unsubscribe_event = v4l2_event_subdev_unsubscribe,
++};
++
++static const struct v4l2_subdev_video_ops lt6911c_video_ops = {
++	.g_input_status = lt6911c_g_input_status,
++	.s_stream = v4l2_subdev_s_stream_helper,
++};
++
++static const struct v4l2_subdev_pad_ops lt6911c_pad_ops = {
++	.enum_mbus_code = lt6911c_enum_mbus_code,
++	.get_fmt = v4l2_subdev_get_fmt,
++	.set_fmt = lt6911c_set_fmt,
++	.enable_streams = lt6911c_streams,
++	.disable_streams = lt6911c_streams,
++	.s_dv_timings = lt6911c_s_dv_timings,
++	.g_dv_timings = lt6911c_g_dv_timings,
++	.query_dv_timings = lt6911c_query_dv_timings,
++	.enum_dv_timings = lt6911c_enum_dv_timings,
++	.dv_timings_cap = lt6911c_dv_timings_cap,
++};
++
++static const struct v4l2_subdev_ops lt6911c_ops = {
++	.core = &lt6911c_core_ops,
++	.video = &lt6911c_video_ops,
++	.pad = &lt6911c_pad_ops,
++};
++
++static const struct v4l2_subdev_internal_ops lt6911c_internal_ops = {
++	.init_state = lt6911c_init_state,
++};
++
++static const struct media_entity_operations lt6911c_entity_ops = {
++	.link_validate = v4l2_subdev_link_validate,
++};
++
++static int lt6911c_init_controls(struct lt6911c *lt6911c)
++{
++	struct v4l2_ctrl_handler *hdl = &lt6911c->ctrls;
++	struct v4l2_ctrl *link_freq;
++
++	v4l2_ctrl_handler_init(hdl, 3);
++	link_freq = v4l2_ctrl_new_int_menu(hdl, NULL, V4L2_CID_LINK_FREQ, 0, 0,
++					   lt6911c_link_freq);
++	if (link_freq)
++		link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
++	v4l2_ctrl_new_std(hdl, NULL, V4L2_CID_PIXEL_RATE, LT6911C_PIXEL_RATE,
++			  LT6911C_PIXEL_RATE, 1, LT6911C_PIXEL_RATE);
++	lt6911c->power_present = v4l2_ctrl_new_std(hdl, NULL,
++						   V4L2_CID_DV_RX_POWER_PRESENT,
++						   0, 1, 0, 0);
++	lt6911c->sd.ctrl_handler = hdl;
++
++	return hdl->error;
++}
++
++static int lt6911c_check_endpoint(struct device *dev)
++{
++	struct v4l2_fwnode_endpoint bus = { .bus_type = V4L2_MBUS_CSI2_DPHY };
++	struct fwnode_handle *endpoint;
++	int ret;
++
++	endpoint = fwnode_graph_get_endpoint_by_id(dev_fwnode(dev), 0, 0, 0);
++	if (!endpoint)
++		return dev_err_probe(dev, -EINVAL, "no endpoint\n");
++
++	ret = v4l2_fwnode_endpoint_parse(endpoint, &bus);
++	fwnode_handle_put(endpoint);
++	if (ret)
++		return dev_err_probe(dev, ret, "wrong endpoint\n");
++
++	if (bus.bus.mipi_csi2.num_data_lanes != LT6911C_LANES)
++		return dev_err_probe(dev, -EINVAL, "only four lanes work\n");
++
++	return 0;
++}
++
++static int lt6911c_identify(struct lt6911c *lt6911c, struct device *dev)
++{
++	u64 id = 0;
++	int ret = 0;
++
++	cci_write(lt6911c->regmap, LT6911C_REG_I2C_ENABLE, 1, &ret);
++	cci_read(lt6911c->regmap, LT6911C_REG_CHIP_ID, &id, &ret);
++	cci_write(lt6911c->regmap, LT6911C_REG_I2C_ENABLE, 0, &ret);
++	if (ret)
++		return dev_err_probe(dev, ret, "the chip does not answer\n");
++
++	if (id != LT6911C_CHIP_ID)
++		return dev_err_probe(dev, -ENODEV, "unknown chip %#llx\n", id);
++
++	return 0;
++}
++
++static int lt6911c_probe(struct i2c_client *client)
++{
++	static const char * const supplies[] = { "vdd12", "vdd33" };
++	struct device *dev = &client->dev;
++	struct lt6911c *lt6911c;
++	struct v4l2_subdev *sd;
++	struct clk *clk;
++	int ret;
++
++	lt6911c = devm_kzalloc(dev, sizeof(*lt6911c), GFP_KERNEL);
++	if (!lt6911c)
++		return -ENOMEM;
++
++	ret = lt6911c_check_endpoint(dev);
++	if (ret)
++		return ret;
++
++	lt6911c->regmap = devm_regmap_init_i2c(client, &lt6911c_regmap_config);
++	if (IS_ERR(lt6911c->regmap))
++		return PTR_ERR(lt6911c->regmap);
++
++	ret = devm_mutex_init(dev, &lt6911c->lock);
++	if (ret)
++		return ret;
++
++	ret = devm_regulator_bulk_get_enable(dev, ARRAY_SIZE(supplies),
++					     supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "no power\n");
++
++	clk = devm_clk_get_optional_enabled(dev, "xvclk");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk), "no clock\n");
++
++	lt6911c->detect_gpio = devm_gpiod_get_optional(dev, "plugin-det",
++						       GPIOD_IN);
++	if (IS_ERR(lt6911c->detect_gpio))
++		return dev_err_probe(dev, PTR_ERR(lt6911c->detect_gpio),
++				     "no line for the plug\n");
++
++	/* The chip loads its firmware after this. */
++	lt6911c->reset_gpio = devm_gpiod_get_optional(dev, "reset",
++						      GPIOD_OUT_HIGH);
++	if (IS_ERR(lt6911c->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(lt6911c->reset_gpio),
++				     "no line for the reset\n");
++	msleep(120);
++	gpiod_set_value_cansleep(lt6911c->reset_gpio, 0);
++	msleep(300);
++
++	ret = lt6911c_identify(lt6911c, dev);
++	if (ret)
++		return ret;
++
++	sd = &lt6911c->sd;
++	v4l2_i2c_subdev_init(sd, client, &lt6911c_ops);
++	sd->internal_ops = &lt6911c_internal_ops;
++	sd->flags |= V4L2_SUBDEV_FL_HAS_DEVNODE | V4L2_SUBDEV_FL_HAS_EVENTS;
++	sd->entity.ops = &lt6911c_entity_ops;
++	sd->entity.function = MEDIA_ENT_F_VID_IF_BRIDGE;
++	lt6911c->timings = lt6911c_default_timings;
++	lt6911c->polling = !client->irq;
++	INIT_DELAYED_WORK(&lt6911c->work, lt6911c_work);
++
++	ret = lt6911c_init_controls(lt6911c);
++	if (ret)
++		goto err_controls;
++
++	lt6911c->pad.flags = MEDIA_PAD_FL_SOURCE;
++	ret = media_entity_pads_init(&sd->entity, 1, &lt6911c->pad);
++	if (ret)
++		goto err_controls;
++
++	ret = v4l2_subdev_init_finalize(sd);
++	if (ret)
++		goto err_entity;
++
++	if (client->irq) {
++		ret = devm_request_threaded_irq(dev, client->irq, NULL,
++						lt6911c_irq, IRQF_ONESHOT,
++						"lt6911c", lt6911c);
++		if (ret)
++			goto err_subdev;
++	}
++
++	/* A plug that goes in or out has no line of its own to interrupt. */
++	if (lt6911c->detect_gpio && client->irq) {
++		int irq = gpiod_to_irq(lt6911c->detect_gpio);
++
++		if (irq > 0)
++			ret = devm_request_threaded_irq(dev, irq, NULL,
++							lt6911c_irq,
++							IRQF_TRIGGER_RISING |
++							IRQF_TRIGGER_FALLING |
++							IRQF_ONESHOT,
++							"lt6911c-plug", lt6911c);
++		if (irq <= 0 || ret)
++			lt6911c->polling = true;
++	}
++
++	ret = v4l2_async_register_subdev_sensor(sd);
++	if (ret)
++		goto err_irq;
++
++	schedule_delayed_work(&lt6911c->work, 0);
++
++	return 0;
++
++err_irq:
++	if (client->irq)
++		disable_irq(client->irq);
++	cancel_delayed_work_sync(&lt6911c->work);
++err_subdev:
++	v4l2_subdev_cleanup(sd);
++err_entity:
++	media_entity_cleanup(&sd->entity);
++err_controls:
++	v4l2_ctrl_handler_free(&lt6911c->ctrls);
++
++	return dev_err_probe(dev, ret, "cannot start\n");
++}
++
++static const struct of_device_id lt6911c_of_match[] = {
++	{ .compatible = "lontium,lt6911c" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, lt6911c_of_match);
++
++static struct i2c_driver lt6911c_driver = {
++	.driver = {
++		.name = "lt6911c",
++		.of_match_table = lt6911c_of_match,
++		.suppress_bind_attrs = true,
++	},
++	.probe = lt6911c_probe,
++};
++builtin_i2c_driver(lt6911c_driver);
++
++MODULE_DESCRIPTION("Lontium LT6911C HDMI to CSI-2");
++MODULE_AUTHOR("Jianwei Fan <jianwei.fan@rock-chips.com>");
++MODULE_LICENSE("GPL");
