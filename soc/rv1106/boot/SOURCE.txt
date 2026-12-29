@@ -1,0 +1,15 @@
+The source of the boot loader of Gluur for the chip RV1106: first stage (spl.bin) and U-Boot (u-boot.itb)
+
+    soc/build.sh rv1106 boot        the result is in out/rv1106/boot/pkg
+    soc/test.sh rv1106 boot         its tests
+
+This needs x86-64 Linux and gets the compiler and a few tools from the addresses in soc/common/tools.lock and
+soc/rv1106/boot/downloads.lock. Every build gives the same files.
+
+sources/    U-Boot in the version of Luckfox, as in the commit that soc/rv1106/boot/sources.conf names
+soc/        our patches, files and scripts, the same as in https://github.com/gluur/gluur
+
+Rockchip's memory file, which stands before the first stage on a card, is closed and not in here.
+
+The licences are in sources/luckfox/sysdrv/source/uboot/u-boot/Licenses; soc/LICENSE.GPL-2.0 is the text of the GPL.
+soc/rv1106/boot/README.md explains the rest.

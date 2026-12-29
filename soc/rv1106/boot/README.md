@@ -5,6 +5,8 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM. The JetKVM
     soc/build.sh rv1106 boot              # the result is out/rv1106/boot/pkg
     soc/test.sh rv1106 boot               # its tests
     soc/test.sh rv1106 boot-reproducible  # builds it again, and compares
+    soc/build.sh rv1106 boot-source       # an archive with its complete source
+    soc/test.sh rv1106 boot-source        # builds it from that archive, and compares
 
 > [!WARNING]
 > This is in development. The form of the files is tested; a test on a device comes next.

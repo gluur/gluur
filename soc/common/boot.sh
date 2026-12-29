@@ -6,6 +6,8 @@
 #   boot_build    build in $B/top, and copy the results to $B/pkg and $B/elf
 #   BOOT_LEFT_OUT files of the sources that the build does not read and that we do not
 #                 pass on: programs and keys of the makers
+#   BOOT_LICENSE  the licences of all parts together, for the archive with the source. Can
+#                 be left out if each source has its own
 #   BOOT_CROSS    prefix of the compiler and its tools
 #   FUSE_NAMES    functions that write fuses, as a regular expression
 #   FUSE_PAGE     code that forms the address of the fuses, and FUSE_PAGE_USES, how often
@@ -71,7 +73,7 @@ boot_source() {
 
 boot_rev() { awk -v n="$1" '$1 == n {print $3}' "$here/boot/sources.conf"; }
 
-# boot_sources FILE: everything that fip.bin is made from, for those who get it: the
+# boot_sources FILE: everything that the boot loader is made from, for those who get it: the
 # sources as they are, our patches and files, and the scripts. The compiler and the tools
 # are named with their sums.
 boot_sources() {
@@ -79,7 +81,8 @@ boot_sources() {
 	d=$t/$(basename "$1" .tar.gz)
 	rm -rf -- "${t:?}"
 	mkdir -p "$d/soc/$chip" "$d/sources"
-	cp "$top/LICENSE" "$top/firmware/sg2002/LICENSE.fip.bin" "$d/"
+	cp "$top/LICENSE" "$d/"
+	[ -z "${BOOT_LICENSE:-}" ] || cp "$top/$BOOT_LICENSE" "$d/"
 	cp "$soc/build.sh" "$soc/test.sh" "$soc/LICENSE.GPL-2.0" "$d/soc/"
 	cp -r "$common" "$d/soc/"
 	cp -r "$here/boot" "$here/scripts" "$here/tests" "$here/soc.sh" "$here/sources.conf" "$d/soc/$chip/"

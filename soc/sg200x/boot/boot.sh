@@ -5,6 +5,7 @@
 #                      start it.
 #   VARIANT=mainline   U-Boot and OpenSBI of their own projects behind our first stage. It
 #                      does not start boot.sd by itself.
+BOOT_LICENSE=firmware/sg2002/LICENSE.fip.bin
 BOOT_CROSS=$tools/tc/riscv64-linux-musl-x86_64/bin/riscv64-unknown-linux-musl-
 FUSE_NAMES='efuse_(program|prog|write|power_on)|do_efusew|lock_efuse'
 # Programs for other processors, keys, tests and headers "All rights reserved". The build reads none of them; for efuse.h we have our own.

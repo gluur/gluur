@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-3-Clause
-# The archive with the source of the boot loader gives the same fip.bin, and has none of
+# The archive with the source of the boot loader gives the same files, and has none of
 # the files that we do not pass on.
 chip=$1
 # shellcheck source=../lib.sh
@@ -21,7 +21,7 @@ if find "$d" -name '*.pem' -o -name 'bl3[12].bin' -o -name '*bl1.bin' -o -name '
 fi
 # With the downloads there is no other way to the sources than the archive.
 WORK=$d/out DOWNLOADS=$DL "$d/soc/build.sh" "$chip" boot > "$W/boot-source.log" 2>&1 || { tail -20 "$W/boot-source.log"; exit 1; }
-[ ! -e "$d/out/boot-src/u-boot" ] || { echo "a source was fetched"; exit 1; }
+[ -z "$(ls -A "$d/out/boot-src")" ] || { echo "a source was fetched"; exit 1; }
 diff "$W/boot/pkg/SHA256SUMS" "$d/out/boot/pkg/SHA256SUMS"
 rm -rf -- "${d:?}"
-echo "$(stat -c %s "$a") bytes of source give the same fip.bin"
+echo "$(stat -c %s "$a") bytes of source give the same boot loader"
