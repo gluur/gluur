@@ -86,6 +86,7 @@ def blocks(path):
 def run(uboot, path, stop, fault=""):
     """Starts the card until the console has `stop`, and pulls the plug at once. Returns the console."""
     console = path + ".console"
+    open(console, "w").close()  # QEMU may need a moment before it makes it
     machine = subprocess.Popen(QEMU + ["-serial", "file:" + console, "-kernel", uboot, "-device", "sdhci-pci", "-device", "sd-card,drive=card",
                                        "-drive", "id=card,if=none,format=raw,file.driver=%s%s" % (fault or "file,file.filename=", path)],
                                stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

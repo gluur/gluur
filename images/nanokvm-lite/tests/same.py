@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Is the image for the NanoKVM Lite the one for the Cube and PCIe, with the mark and other names, and nothing else?
+"""Is the image for the NanoKVM Lite the one for the Cube and PCIe, with the mark, no display for the boot loader and other names, and nothing else?
 
     images/nanokvm-lite/tests/same.py CUBE LITE     (two images from the same inputs and the same version)
 """
@@ -49,8 +49,10 @@ def main():
         one, two = part(cube, p), part(lite, p)
         if isinstance(p, Fat):
             one, two = fat16.read(one), fat16.read(two)
-            if list(one) != list(two) or {n for n in one if one[n] != two[n]} != ({"ver", "manifest.txt"} if p.name == "boot" else set()):
+            if list(one) != list(two) or {n for n in one if one[n] != two[n]} != ({"ver", "manifest.txt", "uEnv.txt"} if p.name == "boot" else set()):
                 fail("files of the partition " + p.name)
+            if p.name == "boot" and one["uEnv.txt"].replace(b"\ngluur_screen=auto\n", b"\ngluur_screen=none\n") != two["uEnv.txt"]:
+                fail("uEnv.txt differs in more than the display")
         elif isinstance(p, (Raw, Empty)) and one != two:
             fail("the part " + p.name)
     print("ok: %d files of the system are the same; the image for the Lite has the mark, a number of its own and its name" % len(set(a) & set(b) - NAMES))

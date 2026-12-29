@@ -46,6 +46,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The part of the server that looks for updates reaches only DNS and HTTPS
 - The messages of the start on the serial port UART1, and then a login for root with its password
 - The manifest on the card names the version of each part
+- The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
 real board; the note at the top says what does.
@@ -192,6 +193,24 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
   device, and if the server does not run, the guard of the `gluur/alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
+
+### The small display
+
+U-Boot shows what it does on the small display. The line `gluur_screen=` in `uEnv.txt` says which one: `auto` looks for it, `cube` or `pcie` takes that one,
+and `none`, in the image for the Lite, uses none. The search is that of the system, in the same order, see
+[the page of the boot loader](../../soc/sg200x/boot/README.md#display-button-and-usb-drive). Without a display that answers, it stays dark until Linux runs.
+Linux gets `gluur.screen=NAME` if there is a picture.
+
+### The SD card as a USB drive
+
+U-Boot can give the whole card to the computer on the USB port. It erases nothing, and starts only in three ways:
+
+- The file `usb-drive` on partition 1. U-Boot removes it first, and looks whether it is gone, so it counts once.
+- `gluur_once=usb` in the mark, for the web page. It is also taken out first. No program of the system writes it yet.
+- The button, held for 10 seconds from the start. Only with a known display, because only then it is known that there is a button.
+
+If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 60 minutes without a
+transfer. Then the device restarts.
 
 Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
 seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on

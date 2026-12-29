@@ -1,11 +1,11 @@
 # The parts of the NanoKVM image. lib/parts.py explains the words, and tools/parts.py shows, changes and fetches the parts.
 
 [boot-loader]
-version = v0.1.0-rc.6
-commit = e63d09cbd8adb7be38818358d46373eba62f2bed
+version = v0.1.0-rc.5+32.g41e3480
+commit = 41e3480a963017c2ed1218b34b97d10d59953f90
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fip.bin
-sha256 = f8ea7068cfb4e524207256f1e47fbef14514787d4ceaf17c2b1d382bfca2f71c
+sha256 = a8c91e346fd7ba01c8bf8a0daa3ac128ab6a70db1a770bf0f1a4531b20a2d695
 note = built from soc/sg200x/boot there, by soc/build.sh
 
 [kernel]

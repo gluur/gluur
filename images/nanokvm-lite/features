@@ -2,3 +2,4 @@
 no-power: No power and reset buttons: not in the web page, not for programs, and the pins stay alone
 -shown-name
 -screen
+-boot-screen

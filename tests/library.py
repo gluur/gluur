@@ -93,8 +93,23 @@ class Definitions(unittest.TestCase):
         b = Card()
         with unittest.mock.patch.object(lite.BASE, "assemble") as same:
             lite.assemble(b)
-        same.assert_called_once_with(b)
+        same.assert_called_once_with(b, "none")
         self.assertEqual({n: d for n, (_, d) in b.system.items() if n.startswith("/etc/")}, {"/etc/gluur-board": b"nanokvm-lite\n"})
+
+    def test_display(self):
+        """The boot loader looks for the display, but not on the Lite."""
+        common = define.load("nanokvm")
+        script = build.read(define.own(common, "card/uEnv.txt"))
+        for slug, name in {"nanokvm": b"auto", "nanokvm-lite": b"none"}.items():
+            module = define.load(slug)
+            card = unittest.mock.MagicMock(keys=b"", flags=[], version="1", date=1)
+            card.own = lambda path, module=module: build.read(define.own(module, path))
+            card.system.text.return_value = "\ngluur_usb_id=\n"
+            with unittest.mock.patch.object(module.BASE or module, "server"), unittest.mock.patch.object(module.BASE or module, "video_encryption"):
+                module.assemble(card)
+            texts = [c.args[2] for c in card.file.call_args_list if c.args[1] == "uEnv.txt"]
+            self.assertEqual(texts, [script.replace(b"\ngluur_screen=auto\n", b"\ngluur_screen=" + name + b"\n") + b"\0"])
+            self.assertEqual(texts[0].count(b"gluur_screen=" + name), 1)
 
     def test_mistakes(self):
         example = define.load("example", HERE).IMAGE
