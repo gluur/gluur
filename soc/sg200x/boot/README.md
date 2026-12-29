@@ -54,8 +54,8 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 |---|---|
 | `gluur find` | Looks for the display, and puts `cube`, `pcie` or `none` into `gluur_screen` |
 | `gluur show DISPLAY SCREEN` | Draws a screen: `starting`, `trial`, `previous`, `other`, `nothing`, `hold`, `release` or `drive` |
-| `gluur button DISPLAY` | True if the button was held for 10 seconds, and then let go within a minute. Without a press it takes no time |
-| `gluur drive DISPLAY` | Gives the whole SD card to the computer on the USB port, to read and to write. The device restarts after an eject, or after 60 minutes without a transfer |
+| `gluur button DISPLAY` | True if the button was held for 3 seconds, and then let go within a minute. Without a press it takes no time |
+| `gluur drive DISPLAY` | Gives the whole SD card to the computer on the USB port, to read and to write. The device restarts after an eject, or after some time without use |
 
 `DISPLAY` is `cube` (128x64) or `pcie` (64x32). With any other name no pin is touched.
 
@@ -76,8 +76,19 @@ The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), a
 
 The USB drive changes nothing on the card by itself. Its number is `1d6b:0104` and its name "Gluur SD card".
 
+The drive counts as used while the computer reads or writes. `gluur_idle` says after how many minutes without use it closes:
+
+| `gluur_idle` | The drive closes |
+|---|---|
+| `1`, `5`, `15` or `60` | After so many minutes without use |
+| `0` | Never by itself. An eject, Ctrl-C on the serial line and power-off still end it |
+| Not set, or anything else | After 5 minutes without use |
+
+The serial line says the time when the drive opens, and why it closed.
+
 When a computer has found the drive, the serial line says `gluur: the computer found the drive`. The lines that begin with `gluur: usb` show registers of
-the clocks, the PHY and the controller: before the drive opens, right after that, and 5 and 10 seconds later. They are for the case that no computer finds it.
+the clocks, the PHY and the controller: before the drive opens, right after that, 5 and 10 seconds later, and
+2 seconds after the computer has found it, up to 5 times. They are for the case that no computer finds it.
 
 > [!WARNING]
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
@@ -87,10 +98,12 @@ Tried on devices on 2026-12-29:
 
 | Part | Device | Result |
 |---|---|---|
-| Search and picture | Cube and PCIe | The right display was found, and shows the picture before Linux starts |
-| USB drive, asked for with the file | PCIe, after a restart, with a Mac | Found at high speed. 20 MB written and read back without a difference. After the eject the device started normally |
+| Search and picture | Cube and PCIe | The right display was found, and shows the picture before Linux starts. Seen: "starting", the USB drive, and "trying the new version" |
+| USB drive, asked for with the file | PCIe after a restart, Cube after a start from power-off, with a Mac | Found. 20 MB written and read back without a difference; on the Cube, 407 more times. After the eject the device started normally |
+| Cable pulled three times while the Mac read, for 9 to 92 seconds | PCIe | The disk came back each time, and all data was right |
+| Button, held at a start from power-off | PCIe | The drive opened, and a computer found it. After letting go too early, the device started normally |
+| Drive without use, with `gluur_idle` at `1` and `5` | PCIe | It closed after that time, and the device restarted |
 
-Not tried on a device yet: the USB drive on the Cube and after a start from power-off, its end after 60 minutes, a cable that is pulled out and plugged in again, and the button.
 [The table of tests](#tests) says what is checked without a device.
 
 ## What the boot loader decides
@@ -124,7 +137,7 @@ Not tried on a device yet: the USB drive on the Cube and after a start from powe
 | `boot-format` | Places, sizes and checksums in `fip.bin`. [`fipinfo.py`](../scripts/fipinfo.py) also checks other files |
 | `boot-fuses` | No code that writes fuses |
 | `boot-screen` | The screens on a display made of software, which checks every signal: the pictures, the time, and a display that is missing, broken or stops. The pictures are in `out/sg200x/boot/screens` |
-| `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. It also runs `uEnv.txt` of the image, with every way to the USB drive and with a card that takes no writes. The USB drive itself is not in it. The first stage and our OpenSBI need the real chip |
+| `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. It also runs `uEnv.txt` of the image, with every way to the USB drive, each time without use, and a card that takes no writes. The USB drive itself is not in it. The first stage and our OpenSBI need the real chip |
 
 The build of the makers' sources gives warnings, 39 at the moment, all in U-Boot. They are in `out/sg200x/boot/*.log`. None stops the build.
 
@@ -143,7 +156,7 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 |---|---|
 | `boot.sh`, the lists and `board` | BSD-3-Clause, like all of our own files. The device tree also GPL-2.0-or-later |
 | `patches/0001-opensbi-no-suspend.patch` | BSD-2-Clause, like OpenSBI |
-| `patches/0003-u-boot-usb-drive.patch`, `patches/no-fuses/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
+| `patches/0003-u-boot-usb-drive.patch`, `0004-u-boot-usb-reset.patch`, `0005-u-boot-usb-again.patch`, `patches/no-fuses/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
 | `patches/no-fuses/0001-fsbl-never-write-fuses.patch` | GPL-2.0-or-later, like the first stage |
 
 No source and no finished `fip.bin` of others is in this repository. A finished `fip.bin` contains programs under the GPL: who gives it to others also
