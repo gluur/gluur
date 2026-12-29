@@ -4,7 +4,8 @@ Gluur
 YOU DO NOT NEED THIS DRIVE. To use the device:
 
 1. Put the card in the device. Connect the network cable and switch it on.
-2. Wait about three minutes.
+2. Wait about three minutes. The NanoKVM PCIe restarts once by itself during the
+   first start. The Cube and the Lite do not.
 3. Open https://gluur.local on a computer in the same network. The browser warns,
    because the device made its certificate itself.
 4. Choose the name and password of the administrator.
@@ -22,7 +23,7 @@ users" below. If you never put settings there, write the image to the card again
 If the page wants a login that you never made, you see another device, or somebody
 else was faster. In the second case write the image to the card again.
 
-Wi-Fi was not tried with a real chip yet. Ethernet is the safe way.
+Wi-Fi was not tried on a device yet. Ethernet is the safe way.
 
 
 For advanced users: settings before the first start
@@ -101,8 +102,9 @@ What you should know about safety
 ---------------------------------
 
 - WHO HAS THE CARD HAS THE DEVICE. Anybody who can take out the card can read
-  and change everything on it. The button on the device, held while it starts,
-  also gives the whole card to the computer at the other end of the USB cable.
+  and change everything on it. On the Cube and the PCIe, the button on the device,
+  held for 3 seconds from the start, also gives the whole card to the computer at
+  the other end of the USB cable. The Lite does not use this button.
 - The Wi-Fi password and the key of your certificate are stored on the card
   so that they can be read. They are not encrypted.
 - The files are overwritten and removed after they were imported. Flash

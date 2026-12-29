@@ -126,6 +126,7 @@ class Image:
     notes: tuple = ()       # lines for the manifest
     warning: str = ""       # shown after each build
     update: tuple = ()      # parts of the disk that an update of the whole system has; each also becomes a file beside the image
+    boot: tuple = ()        # names of the boot loader files: their lines and the date are not in the manifest inside the system
 
 
 class Wrong(Exception):
