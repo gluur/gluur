@@ -190,10 +190,21 @@ def main():
         ok("another device has the name: den-3.local is announced, shown and in the certificate; no change starts nothing again")
 
         # avahi counts on from a number that the name has already.
-        network.taken = {"kvm-1"}
-        rename("another device has a name with a number", "kvm-1", "kvm-2")
+        for name, instead in ("kvm-1", "kvm-2"), ("kvm-9", "kvm-10"), ("kvm-01", "kvm-01-2"):
+            network.taken = {name}
+            rename("another device has a name with a number", name, instead)
+            print("    another device is %s: %s" % (name, json.dumps(ask("GET", "/api/hostname"))), flush=True)
         network.taken = set()
-        ok("another device has a name that ends with a number: kvm-2.local is announced, shown and in the certificate")
+        ok("another device has a name that ends with a number: the next one is announced, shown and in the certificate")
+
+        d.run("printf '#!/bin/sh\\nexit 1\\n' > /run/no; chmod 755 /run/no; pkill -x avahi-daemon; mount --bind /run/no /usr/sbin/avahi-daemon")
+        got = ask("POST", "/api/hostname", {"name": "silent", "password": page_of.SECRET})
+        if got["used"] or got["settled"] or got["name"] != "silent":
+            fail("nothing is announced, but the page gets %s" % got)
+        print("    nothing is announced: %s" % json.dumps(got), flush=True)
+        d.run("umount /usr/sbin/avahi-daemon; /usr/lib/gluur/system-changed")
+        is_called("announced again", "silent")
+        ok("the system announces nothing: the page gets no address to show; later the name comes")
 
         rename("before the bad ones", "good")
         for script in "echo 'a b' > $f", "echo -x > $f", "head -c 300 /dev/zero | tr '\\0' a > $f", "head -c 50 /dev/urandom > $f", "rm $f; ln -s /etc/passwd $f", "rm $f; mkdir $f":
