@@ -1,6 +1,7 @@
 # Boot loader of the SG200x
 
-This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One file serves the NanoKVM Cube, Lite and PCIe.
+This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One file serves the NanoKVM Cube, Lite and PCIe. It was tested on a
+NanoKVM Cube and a NanoKVM PCIe, on 2026-12-29: start from full power-off, restart, and Ethernet.
 
     soc/build.sh sg200x boot              # the result is out/sg200x/boot/pkg/fip.bin
     soc/test.sh sg200x boot               # its tests

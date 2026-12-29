@@ -305,7 +305,7 @@ The server shows the web page, defines the USB device and manages the network; t
 `gluur/alpine` repository describes what is around it. What the owner should know:
 
 - The boards have no clock with a battery. After a power cut the clock goes on from the last time that was stored, which happens once an hour,
-  and never from before the date of the installed version. Then a time server sets it.
+  and never from before the date of the installed version. So without a network it is behind by up to an hour, plus the time without power.
 - It listens on IPv4 only. `gluur_listen` in `/var/lib/gluur/gluur.conf` changes that; read
   the warning in `/etc/conf.d/gluur`.
 - The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. Without one there is no keyboard,
