@@ -202,6 +202,44 @@ static ulong last_transfer, last_move;
 static unsigned int moves;
 static const char *display;
 
+/* The port in numbers for the serial line, if a computer does not find the drive. */
+#define USB		0x04340000
+#define USB_ADDRESS	0x800
+
+static void usb_clocks(void)
+{
+	printf("gluur: usb clocks %08x %08x bypass %08x resets %08x phy %08x\n",
+	       mmio_read_32(0x03002004), mmio_read_32(0x03002008), mmio_read_32(0x03002030),
+	       mmio_read_32(0x03003000), mmio_read_32(0x03000048));
+}
+
+static void usb_state(void)
+{
+	static const u16 registers[] = {
+		0x040, 0x048, 0x04c, 0x050,	/* version of the core, and what it has */
+		0x000, 0x008, 0x00c, 0x010, 0x014,	/* session, AHB, USB, reset, events */
+		0x800, 0x804, 0x808, 0xb00,	/* address, connected, speed, endpoint 0 */
+	};
+	int i;
+
+	puts("gluur: usb");
+	for (i = 0; i < ARRAY_SIZE(registers); i++)
+		printf(" %03x=%08x", registers[i], mmio_read_32(USB + registers[i]));
+	puts("\n");
+}
+
+/* Says once that the computer gave the drive a number, as it does with every device. */
+static void usb_found(void)
+{
+	static u32 before;
+	u32 now = mmio_read_32(USB + USB_ADDRESS) >> 4 & 0x7f;
+
+	if (now && !before)
+		printf("gluur: the computer found the drive, %s speed\n",
+		       mmio_read_32(USB + 0x808) & 6 ? "full" : "high");
+	before = now;
+}
+
 static int drive_read(struct ums *u, ulong start, lbaint_t count, void *to)
 {
 	last_transfer = get_timer(0);
@@ -217,8 +255,11 @@ static int drive_write(struct ums *u, ulong start, lbaint_t count, const void *f
 /* f_mass_storage.c asks this again and again while it waits. "No" ends the drive. */
 int g_dnl_board_usb_cable_connected(void)
 {
+	usb_found();
 	if (get_timer(last_move) > MOVE_MS) {
 		last_move = get_timer(0);
+		if (moves < 2)
+			usb_state();
 		screen_show(display, "drive", ++moves);
 	}
 	return get_timer(last_transfer) < IDLE_MS;
@@ -241,6 +282,7 @@ static int drive(const char *name)
 
 	display = name;
 	last_transfer = last_move = get_timer(0);
+	usb_clocks();
 	if (usb_gadget_initialize(0))
 		return -1;
 	g_dnl_set_product("Gluur SD card");
@@ -252,6 +294,8 @@ static int drive(const char *name)
 		light(1);
 	screen_show(name, "drive", 0);
 	puts("gluur: the drive is open\n");
+	usb_clocks();
+	usb_state();
 	while (!fsg_ejected) {
 		usb_gadget_handle_interrupts(0);
 		if (fsg_main_thread(NULL)) {

@@ -76,6 +76,9 @@ The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), a
 
 The USB drive changes nothing on the card by itself. Its number is `1d6b:0104` and its name "Gluur SD card".
 
+When a computer has found the drive, the serial line says `gluur: the computer found the drive`. The lines that begin with `gluur: usb` show registers of
+the clocks, the PHY and the controller: before the drive opens, right after that, and 5 and 10 seconds later. They are for the case that no computer finds it.
+
 > [!WARNING]
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
 > your settings.
