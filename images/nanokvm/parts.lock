@@ -40,15 +40,15 @@ file = gluur-alpine-*.tar.gz
 sha256 = 02a54aa4e71a2e85c3b5a972bb49cc04cf809c48730a2c176bb1db435f11dda0
 
 [server]
-version = v0.1.0-rc.5
-commit = 145ab52a6342e106bbc75df165b5134af9446b42
+version = v0.1.0-rc.6
+commit = 2aabd612b6fcb9726c889c174b406d2e90d5661c
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = c6a60ec7541657b4766cabcc8e44cc54a67bb7aac6001f3b60db6bf862b6ab31
+sha256 = 92c05ea0114f055023873765bb58a9879c304eee7cb82ea570b7abc61a15cc03
 
 [licences]
-version = v0.1.0-rc.5
-commit = 145ab52a6342e106bbc75df165b5134af9446b42
+version = v0.1.0-rc.6
+commit = 2aabd612b6fcb9726c889c174b406d2e90d5661c
 repository = https://github.com/gluur/server
 file = licences/
 sha256 = b143c295423b09b55c05e02b6c84be024a537d671ed6d9478d8a3cf9469a5972
