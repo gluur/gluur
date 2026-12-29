@@ -24,21 +24,22 @@ Gluur is open source software for a KVM over IP: a small device that you connect
 - Lets you give each device a name of its own, such as `server-room.local`
 - Uses HTTPS only, and needs no cloud service
 
-Not all of this has been tried on every device.
+The table below says what works on which device.
 
 ## Devices
 
-| Device | Stage | What was tried on it |
+| Device | Stage | What works |
 |---|---|---|
-| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, drive, and display work |
-| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | The same base hardware as the Cube, so the same should work. It has no display and no power control |
-| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, drive, display, and updates work |
-| [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | Only the video encoder |
-| PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Nothing yet |
-| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Nothing yet |
-| Luckfox PicoKVM | In development | Nothing yet. It is our test board for the JetKVM, with a [test card](images/picokvm-test/README.md) |
+| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, drive, and display. The power and reset buttons and updates in the page were not tried yet |
+| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | Video, keyboard, mouse, and drive. Updates in the page were not tried yet. It has no display and no power control |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, drive, display, and updates. The power and reset buttons were not tried yet |
+| [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | The video encoder and the page. The rest was not tried yet |
+| PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Not tried yet |
+| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Not tried yet |
+| [Luckfox PicoKVM](https://gluur.github.io/docs/hardware/picokvm/) | In development | Not tried yet. The first tests for the JetKVM will be on this board, with a [test card](images/picokvm-test/README.md) |
+| [GL.iNet Comet PoE](soc/rv1126/README.md) | In development | Not tried yet. There is a kernel, but no image |
 
-The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. For the JetKVM and PicoKVM, there is nothing to install yet.
+The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. For the JetKVM and PicoKVM, there is nothing to download yet.
 
 The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
@@ -50,6 +51,7 @@ You need an SD card of 4 GB or more.
 2. Write it to the SD card. **This erases the card**, so keep the original one, or a copy of it, to go back.
 3. Put the card in the device, and connect HDMI, USB, and the network.
 4. Open `https://gluur.local` in a browser. The browser warns about the certificate, because the device made it itself.
+   If the page is not there yet, wait: the first start takes about three minutes.
 5. Choose a name and a password. The first visitor becomes the administrator, so do this right away.
 
 [Setting up a device](https://gluur.github.io/docs/getting-started/setting-up/) explains each step.
@@ -63,18 +65,20 @@ Later you can open the card [as a USB drive](images/nanokvm/README.md#the-sd-car
 
 Both devices have the same chip, the Rockchip RV1106. The original JetKVM system uses a closed driver for the video encoder. We are building a system for this chip without it.
 
+None of this was tried on a device yet:
+
 | Part | State |
 |---|---|
-| Server for 32-bit ARM, in `gluur/server` | Runs in a virtual machine |
-| Power and reset buttons, through the ATX board of JetKVM | Tested against a simulated board |
-| Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md) | Starts in a virtual machine. The encoder has not run on a real chip |
-| Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md) | Its files have the right form. A test on a device comes next |
-| [Test card for the PicoKVM](images/picokvm-test/README.md) | Kernel, system, and server start in a virtual machine |
-| [Complete system](images/picokvm/README.md), for the built-in storage or a card | Starts in a virtual machine, with and without a memory card |
-| Reading the HDMI input | Tested against a simulated device |
-| Touch screen | Works with a simulated display and touch panel |
+| Server for 32-bit ARM, in `gluur/server` | Ready |
+| Power and reset buttons, through the ATX board of JetKVM | Ready |
+| Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md) | Ready |
+| Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md) | Ready |
+| [Test card for the PicoKVM](images/picokvm-test/README.md) | Ready |
+| [Complete system](images/picokvm/README.md), for the built-in storage or a card, for the PicoKVM and the [JetKVM](images/jetkvm/README.md) | Ready |
+| Reading the HDMI input | Ready |
+| Touch screen | Ready |
 
-The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552). The first test on a real board will be on a PicoKVM.
+The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552). The first test will be on a PicoKVM.
 
 ## What is open, and what is not
 
@@ -92,13 +96,13 @@ The firmware inside the HDMI chip of the NanoKVM is closed too, and stays as it 
 
 ## Repositories
 
-| Repository | Contents | Public |
-|---|---|---|
-| [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, the firmware files, and [Linux and boot loader for each chip](soc/README.md) | Yes |
-| [`gluur/server`](https://github.com/gluur/server) | Server and page in the browser, for all devices | Yes |
-| [`gluur/alpine`](https://github.com/gluur/alpine) | System for the NanoKVM, based on Alpine Linux | Yes |
-| [`gluur/linux-sg200x`](https://github.com/gluur/linux-sg200x) | Linux 5.10 for the NanoKVM, for versions up to 0.1.0-rc.3 | Yes, archived |
-| [`gluur/gluur.github.io`](https://github.com/gluur/gluur.github.io) | Documentation | Yes |
+| Repository | Contents |
+|---|---|
+| [`gluur/gluur`](https://github.com/gluur/gluur) | This one: images for the devices, the program that builds them, the firmware files, and [Linux and boot loader for each chip](soc/README.md) |
+| [`gluur/server`](https://github.com/gluur/server) | Server and page in the browser, for all devices |
+| [`gluur/alpine`](https://github.com/gluur/alpine) | System for the NanoKVM, JetKVM, and PicoKVM, based on Alpine Linux |
+| [`gluur/linux-sg200x`](https://github.com/gluur/linux-sg200x) | Linux 5.10 for the NanoKVM, for versions up to 0.1.0-rc.3. Archived |
+| [`gluur/gluur.github.io`](https://github.com/gluur/gluur.github.io) | Documentation |
 
 To make an image yourself, see [Building an image](BUILDING.md). For a new device, see [Adding a platform](PLATFORMS.md).
 

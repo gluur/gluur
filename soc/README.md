@@ -8,10 +8,10 @@ Linux with the drivers and device trees for each chip. All chips use the same bu
 
 | Chip | Boards | State |
 |---|---|---|
-| [`sg200x`](sg200x/README.md) | NanoKVM Cube, Lite and PCIe | Tested on a NanoKVM Cube and a NanoKVM PCIe on 2026-12-29, and in a virtual machine |
-| [`rv1106`](rv1106/README.md) | JetKVM, Luckfox PicoKVM | Tests pass in a virtual machine |
-| [`rv1126`](rv1126/README.md) | GL.iNet Comet PoE | Tests pass in a virtual machine |
-| [`rv1126-6.1`](rv1126-6.1/README.md) | The same, with Rockchip's Linux 6.1 | Tests pass in a virtual machine |
+| [`sg200x`](sg200x/README.md) | NanoKVM Cube, Lite and PCIe | Works |
+| [`rv1106`](rv1106/README.md) | JetKVM, Luckfox PicoKVM | Not tried on a device yet |
+| [`rv1126`](rv1126/README.md) | GL.iNet Comet PoE | Not tried on a device yet |
+| [`rv1126-6.1`](rv1126-6.1/README.md) | The same, with Rockchip's Linux 6.1 | Not tried on a device yet |
 
 A chip can also have its [boot loader](#boot-loaders) here.
 
@@ -32,7 +32,7 @@ A warning stops the build. That holds for Linux, our own code, and drivers that 
 |---|---|
 | `common/linux/version.lock` | Version and checksum of Linux, for all chips |
 | `common/linux/patches/backport` | Patches that a newer Linux has. They go away with an update |
-| `common/linux/patches/pending` | Patches that can go to Linux and are useful for everyone |
+| `common/linux/patches/pending` | Patches that can go to Linux and are useful for everyone, if there are any |
 | `common/boot.sh` | What the boot loaders share |
 | `LICENSE.GPL-2.0` | The licence of the files here that say GPL-2.0 |
 | `common/` | What all chips share: functions (`lib.sh`), compiler and tools (`tools.lock`), QEMU (`qemu.lock`), tests |
@@ -77,8 +77,8 @@ None of them says that something works on a board.
 
 | Chip | What | State |
 |---|---|---|
-| [`sg200x`](sg200x/boot/README.md) | `fip.bin`: first stage, OpenSBI, U-Boot | One file for the NanoKVM Cube, Lite and PCIe |
-| [`rv1106`](rv1106/boot/README.md) | First stage and U-Boot | Its files have the right form. A test on a device comes next |
+| [`sg200x`](sg200x/boot/README.md) | `fip.bin`: first stage, OpenSBI, U-Boot | Works. One file for the NanoKVM Cube, Lite and PCIe |
+| [`rv1106`](rv1106/boot/README.md) | First stage and U-Boot | Not tried on a device yet |
 | `rv1126`, `rv1126-6.1` | None: the Comet keeps that of its maker | - |
 
     soc/build.sh CHIP boot              # the result is in out/CHIP/boot/pkg

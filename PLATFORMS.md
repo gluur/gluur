@@ -8,14 +8,14 @@ The steps and repositories for a new chip or board, in the order that worked for
 | Part | Repository | Licence of our own files |
 |---|---|---|
 | Boot loader: build scripts, patches, pinned sources | `gluur/gluur`, this one, [`soc/CHIP/boot`](soc/README.md#boot-loaders) | Like the files that the patches change |
-| Kernel, drivers, device trees, our own firmware as source | `gluur/gluur`, this one, [`soc/CHIP`](soc/README.md). Older kernels are in `gluur/linux-CHIP` | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
+| Kernel, drivers, device trees, our own firmware as source | `gluur/gluur`, this one, [`soc/CHIP`](soc/README.md) | Patches and drivers like the kernel, GPL-2.0; our build scripts and firmware BSD-3-Clause |
 | Image builder and **all** firmware files that an image needs | `gluur/gluur`, this one, for all platforms | BSD-3-Clause; firmware keeps its own |
 | Code for the board in the server | `gluur/server`, one crate for each board, `board-NAME` | BSD-3-Clause |
 | Pages about the device | `gluur/gluur.github.io` | BSD-3-Clause |
 
 - `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
   two models that can share one.
-- Say in `soc/CHIP/boot/README.md` on which boards the boot loader was tested.
+- Say in `soc/CHIP/boot/README.md` for which boards the boot loader is, and what was not tried on a device yet.
 - Do not make a second image builder or a repository for firmware only.
 
 ## Steps
@@ -63,7 +63,7 @@ All chips share the version of Linux, the build and the tests. [`soc/README.md`]
 2. Copy `tests/example` to `images/DEVICE`, and change the definition. See "The definition" below.
 3. As soon as other people can use the image: list its parts in `images/DEVICE/parts.lock`, see [`lib/parts.py`](lib/parts.py) for the words. Write
    what it promises in `images/DEVICE/features`, with a check for each line, as for `nanokvm`. The README must have the same lines.
-   Write `images/DEVICE/README.md`: inputs, what is closed, what has run on a real board. Add the image to `README.md` and `BUILDING.md`.
+   Write `images/DEVICE/README.md`: inputs, what is closed, what was not tried on a device yet. Add the image to `README.md` and `BUILDING.md`.
 4. Run `tests/library.py`, and `tests/inputs.py INPUTS DEVICE`. They test every definition in the same way. Put cases that only this image can have in
    `images/DEVICE/tests/wrong.py`.
 5. Write a start in a virtual machine: `images/DEVICE/tests/start.py`.
@@ -134,7 +134,7 @@ Each new public repository is a decision of its own by the owner of the project.
    search the patch files, which can have a `From:` line.
 2. Use the no-reply address of GitHub as author.
 3. Check that built images and `inputs*/` are ignored. An input folder can hold SSH keys.
-4. Let the README say what has run on a real board and what has not, and which parts are not public.
+4. Let the README say what works, what was not tried yet, and which parts are closed.
 5. Tag with a semantic version: `v0.1.0-dev.1` before a release.
 6. Create the repository, push `main` and the tags, clone it to an empty folder and build from the clone.
 7. Change the documentation: the tables in **Status** and **Source code**, the page of the device, and `src/data/boards.mjs`.

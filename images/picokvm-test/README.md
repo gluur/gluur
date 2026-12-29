@@ -3,7 +3,7 @@
 A card for the first start of our own kernel and server on this board (RV1106, 32-bit ARM). It is not a system for daily use.
 
 > [!WARNING]
-> **This has never started on a real board.** It is only for people who have a serial cable and can put the original software back.
+> **This was not tried on a device yet.** It is only for people who have a serial cable and can put the original software back.
 
     ./build-image.sh INPUTS picokvm-test
 
@@ -37,7 +37,7 @@ The boot loader is in [`soc/rv1106/boot`](../../soc/rv1106/boot/README.md), the 
 | 8 MiB | U-Boot |
 | 16 MiB | FAT16 partition `GLUUR` with everything else |
 
-The board also has storage of its own (eMMC). The same image is made to start from there too; that is **not tested**. It uses only the storage that it
+The board also has storage of its own (eMMC). The same image is made to start from there too; that was **not tried yet**. It uses only the storage that it
 started from: from a card, Linux cannot see the eMMC. Which of the two the chip looks at first is not documented. If it is the eMMC, the original system
 may start although this card is in the board.
 

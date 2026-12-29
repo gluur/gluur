@@ -3,7 +3,7 @@
 Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development. It was tested on a NanoKVM Cube and a NanoKVM PCIe on 2026-12-29, and the NanoKVM images use it since 0.1.0-rc.4.
+> This is in development. The NanoKVM images use it since 0.1.0-rc.4. Only a picture of 1920 × 1080 was tried with it yet, and no Wi-Fi.
 
 ## What comes from where
 
@@ -37,7 +37,7 @@ The limit can be changed with `watchdog.open_timeout=SECONDS` on the command lin
 After a crash or a hang, the last messages of the kernel are in `/sys/fs/pstore` at the next start, if the power stayed on:
 
 - `dmesg-ramoops-0`: all messages before a crash of the kernel, up to 128 KB. That does not depend on `loglevel`.
-- `console-ramoops-0`: what went to the console, up to 256 KB. This is all there is after a hang. With `loglevel=0`, as U-Boot on the cards sets it, it is almost empty.
+- `console-ramoops-0`: what went to the console, up to 256 KB. This is all there is after a hang. It has what `loglevel` lets through. The images set 6, in `uEnv.txt`: warnings and the main messages.
 
 They are in half a megabyte from `0x8ff00000`, which Linux does not use for anything else. A restart can damage a few kilobytes in it; the rest stays readable. Mount it with `mount -t pstore pstore /sys/fs/pstore`.
 
@@ -52,7 +52,7 @@ the load address, the name of the configuration, the checksums, and that the ker
 
 | File | What | Licence |
 |---|---|---|
-| `boot.sd` | The kernel for the first partition of the card. One file for the Cube, Lite and PCIe | GPL-2.0, device tree GPL-2.0 or MIT |
+| `boot.sd` | The kernel, for partition 5 or 6 of the card. One file for the Cube, Lite and PCIe | GPL-2.0, device tree GPL-2.0 or MIT |
 | `lib/modules/VERSION/` | All modules, with the lists of `depmod`. The drivers of Sophgo and the makers, and `nk_srtp`, are in `extra/`. They fit only the `boot.sd` beside them | GPL-2.0 |
 | `coda980.bin` | Firmware of the H.264 encoder, for `/usr/share/fw_vcodec` | BSD-3-Clause |
 | `licenses/` | The texts of both licences | |

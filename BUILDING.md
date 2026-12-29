@@ -10,9 +10,9 @@ people who want to build an image themselves. The [main page](README.md) says wh
 |---|---|---|
 | [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube and PCIe | Complete system |
 | [`nanokvm-lite`](images/nanokvm-lite/README.md) | NanoKVM Lite | The same system, without power control and display |
-| [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Complete system, for the eMMC or a card. It has never started on a real board |
-| [`jetkvm`](images/jetkvm/README.md) | JetKVM | The same system for this board |
-| [`picokvm-test`](images/picokvm-test/README.md) | Luckfox PicoKVM | Card for the first tests |
+| [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Complete system, for the eMMC or a card. Not tried on a device yet |
+| [`jetkvm`](images/jetkvm/README.md) | JetKVM | The same system for this board. Not tried on a device yet |
+| [`picokvm-test`](images/picokvm-test/README.md) | Luckfox PicoKVM | Card for the first tests. Not tried on a device yet |
 
 An image has everything that the board needs to start, show video and use the network, also closed parts if there is nothing else. What we
 wrote ourselves comes first. The page of each image says what is ours and what is closed.
@@ -80,5 +80,5 @@ Each image has a test of its own that starts it in a virtual machine. That prove
 ## Licence
 
 BSD-3-Clause, see `LICENSE`. Two parts are not covered by it: the files in `firmware/`, see [`firmware/README.md`](firmware/README.md), and code and
-patches for Linux in `soc/`, which are GPL-2.0 as each file says, with the full text in
+patches for Linux and the boot loaders in `soc/`. Each of those says its licence, or the page of its folder does. Most are GPL-2.0, with the full text in
 [`soc/LICENSE.GPL-2.0`](soc/LICENSE.GPL-2.0).

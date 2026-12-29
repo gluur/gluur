@@ -3,7 +3,7 @@
 Linux 7.3 for the GL.iNet Comet PoE (GL-RM1PE), with an RV1126B-P. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> The Comet is in development. This is tested in a virtual machine only, and no part of it has run on the chip.
+> The Comet is in development. This was not tried on a device yet.
 
 Linux 7.3 itself has the clocks, resets, power domains, random numbers and digital audio of this chip. The rest is here. [`rv1126-6.1`](../rv1126-6.1/README.md)
 is the same device with Rockchip's own Linux, to compare with.

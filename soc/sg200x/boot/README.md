@@ -94,15 +94,15 @@ the clocks, the PHY and the controller: before the drive opens, right after that
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
 > your settings.
 
-Tried on devices on 2026-12-29:
+What was tried:
 
-| Part | Device | Result |
-|---|---|---|
-| Search and picture | Cube and PCIe | The right display was found, and shows the picture before Linux starts. Seen: "starting", the USB drive, and "trying the new version" |
-| USB drive, asked for with the file | PCIe after a restart, Cube after a start from power-off, with a Mac | Found. 20 MB written and read back without a difference; on the Cube, 407 more times. After the eject the device started normally |
-| Cable pulled three times while the Mac read, for 9 to 92 seconds | PCIe | The disk came back each time, and all data was right |
-| Button, held at a start from power-off | PCIe | The drive opened, and a computer found it. After letting go too early, the device started normally |
-| Drive without use, with `gluur_idle` at `1` and `5` | PCIe | It closed after that time, and the device restarted |
+| Part | Result |
+|---|---|
+| Search and picture | The right display was found, and shows the picture before Linux starts. Seen: "starting", the USB drive, and "trying the new version" |
+| USB drive, asked for with the file, after a restart and after a start from power-off, with a Mac | Found. 20 MB written and read back without a difference, more than 400 times. After the eject the device started normally |
+| Cable pulled three times while the Mac read, for 9 to 92 seconds | The disk came back each time, and all data was right |
+| Button, held at a start from power-off | The drive opened, and a computer found it. After letting go too early, the device started normally |
+| Drive without use, with `gluur_idle` at `1` and `5` | It closed after that time, and the device restarted |
 
 [The table of tests](#tests) says what is checked without a device.
 

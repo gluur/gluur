@@ -1,6 +1,6 @@
 # Boot loader of the RV1106
 
-This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM. The JetKVM has the same chip.
+This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM and the JetKVM, which have the same chip.
 
     soc/build.sh rv1106 boot              # the result is out/rv1106/boot/pkg
     soc/test.sh rv1106 boot               # its tests
@@ -9,7 +9,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM. The JetKVM
     soc/test.sh rv1106 boot-source        # builds it from that archive, and compares
 
 > [!WARNING]
-> This is in development. The form of the files is tested; a test on a device comes next.
+> This is in development, and was not tried on a device yet.
 
 ## Where it goes
 
@@ -46,7 +46,7 @@ After a start from a card, the start command does not use the eMMC, and Linux ge
 The first stage and U-Boot do initialise it and may read it. We found no write to it on this way, but did not check all of U-Boot. After a start from the
 eMMC, U-Boot switches it on in the device tree for Linux. Linux finds `gluur.storage=0` (eMMC) or `1` (card) in its command line.
 
-Where the chip itself looks first, the card or the eMMC, is not documented, and we have not tested it.
+Where the chip itself looks first, the card or the eMMC, is not documented, and was not tried yet.
 
 ## Tests
 

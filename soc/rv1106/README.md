@@ -3,7 +3,7 @@
 Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development, and tested in a virtual machine.
+> This is in development, and was not tried on a device yet.
 
 ## What comes from where
 
@@ -46,5 +46,5 @@ USB, the SD card, DMA, sound and the display do not start there; `tests/vm/init.
   the original kernel (`/sys/class/regulator`) first.
 - **eMMC** of the JetKVM runs at 52 MHz at most, the careful choice.
 - The EEPROM of the JetKVM is read-only here, because we do not know what is in it.
-- **Display.** The picture, its direction, the colours, the backlight and the touch panel were never seen on a device.
+- **Display.** The picture, its direction, the colours, the backlight and the touch panel were not tried on a device yet.
 - The boot loader is in [`boot`](boot/README.md).

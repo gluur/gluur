@@ -3,7 +3,7 @@
 A complete system for these boards, which have the chip SG2002: boot loader, kernel, Alpine Linux, the Gluur server and all firmware.
 
 > [!WARNING]
-> This is a test version. Keep the card that works now as the way back.
+> This is a test version. Keep the original card as the way back.
 
     ./build-image.sh INPUTS nanokvm
 
@@ -44,8 +44,8 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The manifest on the card names the version of each part
 - The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
-This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
-real board.
+This is the list in [`features`](features). A test looks for each of them in a finished image. Wi-Fi, the power
+and reset buttons, and sizes of the picture other than 1920 × 1080 were not tried on a device yet.
 
 ## What is ours, and what is closed
 
@@ -114,8 +114,8 @@ tested, whoever builds it.
 
 Normally there is no `flags`. Known flags: `no-hw-pins` and `no-wifi`.
 
-- **Wi-Fi** is on, with drivers and firmware for the chips AIC8800 and RTL8733BS. No real
-  Wi-Fi chip was tried yet. If the start hangs, make an empty file `no-wifi` on
+- **Wi-Fi** is on, with drivers and firmware for the chips AIC8800 and RTL8733BS. Wi-Fi was
+  not tried on a device yet. If the start hangs, make an empty file `no-wifi` on
   partition 1, or build with that flag: then no Wi-Fi driver is loaded.
 - `no-hw-pins` is for tests only: no power and reset buttons on the web page, and
   perhaps no picture. The start does not press these buttons without it either;
@@ -162,7 +162,7 @@ Linux reads that without a problem. Programs such as GParted may complain about 
 Windows and macOS show partitions 1 and 3 and cannot read the others.
 
 The system has about 45 MB of files and takes 17 MB on the card, with XZ and blocks of 128 KB. With LZ4 it would take 23 MB. In QEMU both
-start in the same time, about 15 seconds; nobody has measured it on a device yet.
+start in the same time, about 15 seconds.
 
 | Card | `/data` |
 |---|---|
@@ -346,7 +346,7 @@ The server shows the web page, defines the USB device and manages the network; t
   the next time, at the latest after a restart.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
-  and shows the next page. The display was seen working on a NanoKVM PCIe and a NanoKVM Cube. On the board version that the system calls
+  and shows the next page. On the board version that the system calls
   `alpha`, see `/etc/kvm/hw`, it is on I²C bus 1, where the server does not look, so it stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 

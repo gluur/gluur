@@ -4,8 +4,8 @@ The complete system of the [image for the Luckfox PicoKVM](../picokvm/README.md)
 name of the board are others.
 
 > [!WARNING]
-> **This has never started on a real board**. The PicoKVM is
-> our test board: wait until its image works there.
+> **This was not tried on a device yet.** The first tests are on the PicoKVM:
+> wait until its image works there.
 
     ./build-image.sh out/rv1106/inputs jetkvm
 

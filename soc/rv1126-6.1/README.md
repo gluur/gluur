@@ -3,10 +3,10 @@
 Linux for the GL.iNet Comet PoE (GL-RM1PE), with an RV1126B-P. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> The Comet is in development. This is tested in a virtual machine.
+> The Comet is in development. This was not tried on a device yet.
 
 This is Rockchip's Linux 6.1. [`rv1126`](../rv1126/README.md) has the Linux of the other chips, with this chip added by us. This one is for comparison: Rockchip
-tested these drivers on the chip, and nobody has tested ours there yet.
+tested these drivers on the chip, and ours were not tried there yet.
 
 ## What comes from where
 
