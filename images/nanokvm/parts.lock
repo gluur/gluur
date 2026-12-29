@@ -33,11 +33,11 @@ sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
 note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
-version = v0.1.0-rc.5
-commit = 21c684f0c26765462c84b22d6b82f4bb56c75503
+version = v0.1.0-rc.6
+commit = 3bb810778cb906a0b94e0eb7926026f8bbb47e12
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = f1b470c2364b5a9a311d137e725349ef444e009fd9e68ee55618e7d2637ce2c8
+sha256 = 72eb3081ea440fc794df578877cfe88fba636e1f1b53b2c27bba4f62748dad8a
 
 [server]
 version = v0.1.0-rc.5
