@@ -41,14 +41,14 @@ sha256 = 4f0cb2f7d2d2b72a33acbe78002dd46b3b33c2f6e6c433a69691d28373ab3ace
 
 [server]
 version = v0.1.0-rc.6
-commit = 1d471b2c70f1b84e39fd29bd20f525283d0ab6fc
+commit = 5707c101cbcbcde95a8e1971d96ea16ffd701503
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = 9f44a9092015ed672e5c1ac060711c21ff6a62750abe6d58424574be097f1ceb
+sha256 = 7488b116d1a0b5aab048968ff511525f8cdc106c2d323b68e97b862d831394c5
 
 [licences]
 version = v0.1.0-rc.6
-commit = 1d471b2c70f1b84e39fd29bd20f525283d0ab6fc
+commit = 5707c101cbcbcde95a8e1971d96ea16ffd701503
 repository = https://github.com/gluur/server
 file = licences/
 sha256 = b143c295423b09b55c05e02b6c84be024a537d671ed6d9478d8a3cf9469a5972
