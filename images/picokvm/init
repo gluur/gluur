@@ -16,8 +16,9 @@ modprobe libcomposite 2>/dev/null
 # Linux makes no alias for the display that finds its driver.
 modprobe panel-mipi-dbi 2>/dev/null
 
-# The first partition of the card. Never the eMMC: only a file system with our mark.
-find_card() { for d in /dev/mmcblk*p1 /dev/loop0; do [ -b "$d" ] && mount -t vfat -o ro "$d" /card 2>/dev/null && { [ -e /card/gluur-test-card ] && card=$d && umount /card && return; umount /card; }; done; false; }
+# The first partition of the storage that we started from: 0 is the eMMC, 1 the card. Only a file system with our mark.
+from=$(sed -n 's/.*gluur\.storage=\([01]\).*/\1/p' /proc/cmdline)
+find_card() { for d in "/dev/mmcblk${from}p1" /dev/loop0; do [ -b "$d" ] && mount -t vfat -o ro "$d" /card 2>/dev/null && { [ -e /card/gluur-test-card ] && card=$d && umount /card && return; umount /card; }; done; false; }
 # Only `tests/start.py` adds this file: a virtual machine has no card.
 [ ! -f /test-disk ] || losetup /dev/loop0 /test-disk
 mkdir -p /card; card=; n=0; until find_card || [ $n = 10 ]; do sleep 1; n=$((n + 1)); done

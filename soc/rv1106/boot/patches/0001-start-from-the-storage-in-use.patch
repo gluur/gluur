@@ -1,0 +1,69 @@
+Start a kernel from a normal FAT partition, on the storage that the chip started from.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+The chip starts from the eMMC of the board (mmc 0) or from a card (mmc 1), and leaves in its memory which one it was. The first stage now takes
+U-Boot from there first, and tells it to U-Boot in "devnum". So a card with data does not stop a system on the eMMC from starting. Nothing is
+written. `uenv.txt` can change the settings, for tests.
+
+The device tree has the eMMC off. Only a system that started from it gets it.
+
+--- a/include/configs/evb_rv1106.h
++++ b/include/configs/evb_rv1106.h
+@@ -33,7 +33,22 @@
+ #ifdef CONFIG_SPL_KERNEL_BOOT
+ #define CONFIG_BOOTCOMMAND "reset"
+ #else
+-#define CONFIG_BOOTCOMMAND RKIMG_BOOTCOMMAND
++/*
++ * The kernel unpacks itself to 0x8000, below everything that is loaded here.
++ */
++#define CONFIG_BOOTCOMMAND \
++	"test -n \"${devnum}\" || setenv devnum 1; " \
++	"echo gluur: from mmc ${devnum}; " \
++	"setenv bootargs console=ttyS2,115200 panic=10 gluur.storage=${devnum}; " \
++	"if fatload mmc ${devnum}:1 0x01c00000 uenv.txt; then " \
++		"env import -t 0x01c00000 ${filesize}; fi; " \
++	"if fatload mmc ${devnum}:1 0x02008000 zimage && " \
++		"fatload mmc ${devnum}:1 0x01e00000 board.dtb; then " \
++		"if test ${devnum} = 0; then " \
++			"fdt addr 0x01e00000; fdt resize; " \
++			"fdt set /mmc@ffa90000 status okay; fi; " \
++		"fatload mmc ${devnum}:1 0x03000000 initrd.gz && " \
++		"bootz 0x02008000 0x03000000:${filesize} 0x01e00000; fi"
+ #endif
+ 
+ #endif /* !CONFIG_SPL_BUILD */
+--- a/arch/arm/dts/rv1106-u-boot.dtsi
++++ b/arch/arm/dts/rv1106-u-boot.dtsi
+@@ -12,7 +12,7 @@
+ 
+ 	chosen {
+ 		stdout-path = &uart2;
+-		u-boot,spl-boot-order = &sdmmc, &spi_nor, &spi_nand, &emmc;
++		u-boot,spl-boot-order = "same-as-spl", &sdmmc, &spi_nor, &spi_nand, &emmc;
+ 	};
+ 
+ 	secure-otp@ff3fd8000 {
+--- a/arch/arm/mach-rockchip/rv1106/rv1106.c
++++ b/arch/arm/mach-rockchip/rv1106/rv1106.c
+@@ -12,11 +12,19 @@
+ #include <asm/arch/clock.h>
+ #include <asm/io.h>
+ #include <asm/arch/hardware.h>
++#include <asm/arch/bootrom.h>
+ #include <asm/arch/grf_rv1106.h>
+ #include <asm/arch/ioc_rv1106.h>
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++#ifdef CONFIG_SPL_BUILD
++const char * const boot_devices[BROM_LAST_BOOTSOURCE + 1] = {
++	[BROM_BOOTSOURCE_EMMC] = "/mmc@ffa90000",
++	[BROM_BOOTSOURCE_SD] = "/mmc@ffaa0000",
++};
++#endif
++
+ #define PERI_GRF_BASE			0xff000000
+ #define PERI_GRF_PERI_CON1		0x0004
+ 

@@ -31,10 +31,15 @@ uboot = tree["/images/uboot"]
 if len(hashes) != 2 or struct.unpack(">I", uboot["load"])[0] != 0x200000:
     sys.exit("not the form of u-boot.its")
 
-# The start command: only the card (mmc 1), never the storage of the board (mmc 0).
+# The first stage takes U-Boot first from the storage that the chip started from.
+if spl.count(b"same-as-spl\0/mmc@ffaa0000\0") != 1 or spl.count(b"\0/mmc@ffa90000\0") < 1:
+    sys.exit("the first stage does not look first where the chip started")
+# The start command reads only that storage, and writes nothing. Linux gets the storage of the board (mmc 0) only if it started from there.
 command = re.findall(rb"\0bootcmd=([^\0]*)", uboot["data"])
 if len(command) != 1 or b"bootz" not in command[0]:
     sys.exit("start command: %r" % command)
-if b"mmc 0" in command[0] or re.search(rb"write|erase|saveenv|fuse|otp", command[0]):
-    sys.exit("the start command writes, or uses the storage of the board: %r" % command[0])
+if re.search(rb"write|erase|saveenv|fuse|otp", command[0]):
+    sys.exit("the start command writes: %r" % command[0])
+if set(re.findall(rb"load mmc (\S+)", command[0])) != {b"${devnum}:1"} or b"if test ${devnum} = 0; then fdt addr" not in command[0]:
+    sys.exit("the start command uses other storage than the one it started from: %r" % command[0])
 print("first stage %d bytes, U-Boot %d bytes" % (len(spl), len(uboot["data"])))

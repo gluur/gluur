@@ -37,13 +37,16 @@ The boot loader is in [`soc/rv1106/boot`](../../soc/rv1106/boot/README.md), the 
 | 8 MiB | U-Boot |
 | 16 MiB | FAT16 partition `GLUUR` with everything else |
 
-The board also has storage of its own (eMMC). Which of the two the chip starts from first is not documented. In Luckfox's source, the first stage looks for U-Boot
-on the card first. So this card may start in both cases, but that is **not tested**.
+The board also has storage of its own (eMMC). The same image is made to start from there too; that is **not tested**. It uses only the storage that it
+started from: from a card, Linux cannot see the eMMC. Which of the two the chip looks at first is not documented. If it is the eMMC, the original system
+may start although this card is in the board.
+
+Writing the image to the eMMC erases the original system. Make a copy of all of it first.
 
 ## What it does
 
 - The whole system runs in memory. Users and settings are gone after a restart.
-- It writes `report-1.txt` to `report-4.txt` to its partition: after the start, after the network and a test of the HDMI input, 30 seconds after the server
+- It writes `report-1.txt` to `report-4.txt` to the partition that it started from: after the start, after the network and a test of the HDMI input, 30 seconds after the server
   starts, and 5 minutes later. They contain the network address of the device.
 - The display shows the address and what the server does. In the settings of the page you can also turn on buttons for power and reset there.
 - The page is at `https://` with the address of the device. The first visitor makes the administrator.

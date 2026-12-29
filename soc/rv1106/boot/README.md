@@ -11,7 +11,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM. The JetKVM
 
 ## Where it goes
 
-| Place on the card | What | From |
+| Place on the card or eMMC | What | From |
 |---|---|---|
 | 32 KiB | Header, Rockchip's memory file, first stage | `spl.bin` from here. [`lib/rockchip.py`](../../../lib/rockchip.py) puts them together |
 | 8 MiB | U-Boot | `u-boot.itb` from here |
@@ -32,18 +32,23 @@ What we change:
   Signatures and rollback protection of the first stage must stay off, because they write fuses
 - No OP-TEE: Linux runs in the secure state, as the kernel patches expect
 - No A/B systems, and a normal partition table
-- A fixed start command, which loads `zimage`, `board.dtb` and `initrd.gz` from the first partition of the card. `uenv.txt` there can change settings
+- It stays with the storage that the chip started from, the eMMC of the board or a card. The first stage of Luckfox always looks for U-Boot on the
+  card first, so a card with data could stop a system on the eMMC from starting. If there is no U-Boot where the chip started, it still looks on the others
+- A fixed start command, which loads `zimage`, `board.dtb` and `initrd.gz` from the first partition of that storage. `uenv.txt` there can change settings
 - No path of the build folder in the files, so that every build gives the same bytes
 
-The start command never uses the storage of the board (eMMC). The first stage and U-Boot do initialise it and may read it. We found no write to it on
-this way, but did not check all of U-Boot.
+After a start from a card, the start command does not use the eMMC, and Linux gets it switched off. So the original system there is safe from our Linux.
+The first stage and U-Boot do initialise it and may read it. We found no write to it on this way, but did not check all of U-Boot. After a start from the
+eMMC, U-Boot switches it on in the device tree for Linux. Linux finds `gluur.storage=0` (eMMC) or `1` (card) in its command line.
+
+Where the chip itself looks first, the card or the eMMC, is not documented, and we have not tested it.
 
 ## Tests
 
 | Test | What it checks |
 |---|---|
 | `boot-checksum` | The files are those in [`sha256sums`](sha256sums), and name no build folder |
-| `boot-format` | The first stage fits into the memory of the chip. The form and the checksums of `u-boot.itb` are right, and the start command uses only the card |
+| `boot-format` | The first stage fits into the memory of the chip. The form and the checksums of `u-boot.itb` are right, and it all stays with the storage that the chip started from |
 | `boot-fuses` | No code that writes fuses |
 
 There is no start in QEMU: this version of U-Boot has no ARM machine of QEMU, and the program for the board needs the chip.
