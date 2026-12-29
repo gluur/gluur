@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+"""The commands of the card for the display and for the USB drive, in QEMU: card.py FOLDER QEMU DATA. For boot-vm.sh, after start.py.
+
+QEMU has no display, no button and no USB port of the device side. gluur.c says what it would do there. The states of the mark are the
+work of uboot.py in images/nanokvm/tests."""
+import concurrent.futures
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOP = os.path.join(HERE, "..", "..", "..", "..")
+sys.path[:0] = [os.path.join(TOP, "lib"), os.path.join(TOP, "images", "nanokvm")]
+import disk  # noqa: E402
+import fat16  # noqa: E402
+import mark  # noqa: E402
+from define import Fat  # noqa: E402
+
+folder, qemu, data = sys.argv[1:]
+os.chdir(folder)
+MACHINE = [qemu, "-L", data] + "-M virt -cpu thead-c906 -m 512 -smp 1 -display none -monitor none -no-reboot -kernel uboot/u-boot.bin".split()
+KERNEL = {"a": 0x99000, "b": 0xa1000}
+END = r"gluur: kernel started\n(?:gluur: .*\n)+|gluur: the drive is open\n|gluur: nothing starts\n"
+NO_WRITES = "blkdebug,file.inject-error.0.event=none,file.inject-error.0.iotype=write,file.inject-error.0.errno=5,file.image.filename="
+with open(os.path.join(TOP, "images", "nanokvm", "card", "uEnv.txt"), "rb") as f:
+    SCRIPT = f.read()
+with open("boot.sd", "rb") as f:
+    BOOT = f.read()
+
+
+def blocks(path):
+    with open(path, "rb") as f:
+        image = f.read()
+    return [image[at:at + 512] for at in range(0, len(image), 512)]
+
+
+def make(name, settings, files, copies, screen, systems="ab"):
+    part = Fat("boot", number=1, start=512, size=65535 * 512, label="boot", kind=0x0c, active=True)
+    content = [("uEnv.txt", SCRIPT + settings + b"\0"), ("keep.txt", b"keep this" * 5000), *files]
+    with open(name, "wb") as f:
+        f.write(disk.table([part], bytes(20)) + fat16.make(65535, "boot", content)[0])
+        places = [(KERNEL[s], BOOT) for s in systems] + list(zip((mark.FIRST, mark.SECOND), copies))
+        for sector, block in places + ([(mark.SCREEN, screen)] if screen else []):
+            f.seek(sector * 512)
+            f.write(block)
+        f.truncate(512 << 20)
+
+
+def start(name, writes=True):
+    """The text on the serial line up to the first end, without colours"""
+    drive = "id=card,if=none,format=raw,file.driver=" + ("file,file.filename=" if writes else NO_WRITES) + name
+    with open(name + ".text", "wb") as out:
+        machine = subprocess.Popen(MACHINE + ["-serial", "stdio", "-device", "sdhci-pci", "-device", "sd-card,drive=card", "-drive", drive],
+                                   stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+    begin, text = time.time(), ""
+    try:
+        while time.time() - begin < 40 and not re.search(END, text):
+            gone = machine.poll() is not None
+            time.sleep(0.05)
+            with open(name + ".text", errors="replace") as f:
+                text = f.read().replace("\r", "")
+            if gone:
+                break
+    finally:
+        machine.kill()
+        machine.wait()
+    return text
+
+
+def said(text):
+    """What happened, in order: the screens, the systems, and the end"""
+    out = []
+    for line in re.findall(r"^gluur: (.*)$", text, re.M):
+        if line.startswith("show "):
+            out.append(line[5:])
+        elif re.match("[ab] (kept|trial|other)$|the drive|no USB|usb-drive|button|nothing", line):
+            out.append(line)
+    return out
+
+
+def state(keep="a", once=False):
+    return [mark.pack(4, keep, False), mark.pack(5, keep, once)]
+
+
+CUBE, NONE = mark.pack_screen("cube"), None
+DAMAGED = CUBE[:40] + b"x" + CUBE[41:]
+FILE = [("usb-drive", b"")]
+DISPLAY = b"test_display=1\n"
+OPEN = "the drive is open"
+CASES = (
+    # name, more settings, files, mark, display on the card, systems, writes, what happens at the first start, and at the second
+    ("no-display-named", b"", [], state(), NONE, "ab", True, ["none starting", "a kept"], None),
+    ("display-damaged", b"", [], state(), DAMAGED, "ab", True, ["none starting", "a kept"], None),
+    ("display-missing", b"", [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
+    ("display-in-file", b"gluur_screen=pcie\n", [], state(), CUBE, "ab", True, ["pcie starting", "a kept"], None),
+    ("display-there", DISPLAY, [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
+    ("trial", DISPLAY, [], state("a", True), CUBE, "ab", True, ["cube starting", "cube trial", "b trial"], ["cube starting", "cube previous", "a kept"]),
+    ("trial-no-kernel", b"", [], state("a", True), CUBE, "a", True, ["cube starting", "cube trial", "b trial", "cube previous", "a kept"], ["cube starting", "cube previous", "a kept"]),
+    ("other", b"", [], state(), CUBE, "b", True, ["cube starting", "a kept", "cube other", "b other"], None),
+    ("nothing", b"", [], state(), CUBE, "", True, ["cube starting", "a kept", "cube other", "b other", "cube nothing", "nothing starts"], None),
+    ("file", b"", FILE, state(), CUBE, "ab", True, ["cube starting", OPEN], ["cube starting", "a kept"]),
+    ("file-no-display", b"", [("usb-drive", b"text\n" * 9000)], state("b"), NONE, "ab", True, ["none starting", OPEN], ["none starting", "b kept"]),
+    ("file-stays", b"", FILE, state(), CUBE, "ab", False, ["cube starting", "usb-drive stays", "a kept"], ["cube starting", "usb-drive stays", "a kept"]),
+    ("file-no-usb", b"test_no_usb=1\n", FILE, state(), CUBE, "ab", True, ["cube starting", "no USB drive", "a kept"], ["cube starting", "a kept"]),
+    ("file-no-system", b"", FILE, state(), CUBE, "", True, ["cube starting", OPEN], ["cube starting", "a kept", "cube other", "b other", "cube nothing", "nothing starts"]),
+    ("page", b"", [], state("b", "usb"), CUBE, "ab", True, ["cube starting", OPEN], ["cube starting", "b kept"]),
+    ("page-stays", b"", [], state("b", "usb"), CUBE, "ab", False, ["cube starting", "b kept"], ["cube starting", "b kept"]),
+    ("button", b"test_button=11000\n", [], state(), CUBE, "ab", True, ["cube starting", "button", OPEN], None),
+    ("button-short", b"test_button=3000\n", [], state(), CUBE, "ab", True, ["cube starting", "button", "a kept"], None),
+    ("button-no-display", b"test_button=11000\n", [], state(), NONE, "ab", True, ["none starting", "a kept"], None),
+)
+
+
+def changed(name, before):
+    """The sectors that are not as before. The start of the first partition holds the lists of its files."""
+    return {n for n, (old, new) in enumerate(zip(before, blocks(name))) if old != new}
+
+
+def case(name, settings, files, copies, screen, systems, writes, first, second):
+    path = "card-" + name
+    make(path, settings, files, copies, screen, systems)
+    before = blocks(path)
+    for n, want in enumerate((first, second)):
+        if want is None:
+            continue
+        text = start(path, writes)
+        if said(text) != want:
+            return "start %d: %s instead of %s\n%s" % (n + 1, said(text), want, text[-1200:])
+        shown = "gluur.screen=" in text
+        if shown != (settings == DISPLAY and "gluur: kernel started" in text):
+            return "start %d: Linux is told of a display: %s" % (n + 1, shown)
+    # Only the mark, and the lists of files in the first partition. FAT16 has two tables of up to 256 sectors and 32 for the names.
+    allowed = {mark.FIRST, mark.SECOND} if copies[1] != mark.pack(5, "a", False) and copies[1] != mark.pack(5, "b", False) else set()
+    if files:
+        allowed |= set(range(1, 1 + 1 + 2 * 256 + 32 + 32))
+    wrong = changed(path, before) - (allowed if writes else set())
+    if wrong:
+        return "sectors %s changed" % sorted(wrong)[:10]
+    os.remove(path)
+    return None
+
+
+begin, bad = time.time(), 0
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    for one, answer in zip(CASES, pool.map(lambda c: case(*c), CASES)):
+        if answer:
+            bad += 1
+            print("FAIL %s: %s" % (one[0], answer))
+if bad:
+    sys.exit(1)
+print("%d cards start as they should, with the display and the USB drive [%d s]" % (len(CASES), time.time() - begin))

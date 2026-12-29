@@ -146,7 +146,7 @@ those keys in.** The builder prints them. Do not publish such an image.
 |---|---|---|---|
 | 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `uEnv.txt`, `ver`, `manifest.txt`, flags |
 | 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see "Settings on the card" |
-| none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400 |
+| none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400; the name of the display in 0x18600 |
 | 2, squashfs | 49 MB | 256 MB | system a |
 | 4, extended | 305 MB | 1313 MB | the partitions from 5 to 8; its first MB has their tables |
 | 5 | 306 MB | 16 MB | kernel a: `boot.sd` |
@@ -191,6 +191,23 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
   device, and if the server does not run, the guard of the `gluur/alpine` repository does it after 15 minutes. After a crash of the kernel it restarts after 10 seconds.
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
+
+### The small display
+
+U-Boot shows what it does on the small display, if it knows which one is there. It never searches: on other boards the same lines go elsewhere. It takes
+`gluur_screen=cube` or `gluur_screen=pcie` from a line in `uEnv.txt`, or else from sector 0x18600, see [`mark.py`](mark.py). Without that it touches no pin,
+and the display stays dark until Linux runs. No program of the system writes that sector yet. Linux gets `gluur.screen=NAME` if there is a picture.
+
+### The SD card as a USB drive
+
+U-Boot can give the whole card to the computer on the USB port. It erases nothing, and starts only in three ways:
+
+- The file `usb-drive` on partition 1. U-Boot removes it first, and looks whether it is gone, so it counts once.
+- `gluur_once=usb` in the mark, for the web page. It is also taken out first. No program of the system writes it yet.
+- The button, held for 10 seconds from the start. Only with a known display, because only then it is known that there is a button.
+
+If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 60 minutes without a
+transfer. Then the device restarts.
 
 Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
 seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
