@@ -48,7 +48,7 @@ def edges(rows):
 
 def main():
     glass, folder = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None
-    wrong, longest = [], [0, 0]
+    wrong, longest, searched = [], [0, 0], 0
     for board, (width, height) in SIZES.items():
         code, text, error = run(glass, board, "none", *SCREENS)
         shown = pictures(text)
@@ -89,9 +89,20 @@ def main():
     code, text, _ = run(glass, "cube", "none", "unknown")
     if code != 3 or "no pin used" not in text:
         wrong.append("an unknown screen uses pins")
+    # Which display is there? On an alpha board the shared lines are never touched, and in doubt there is no display.
+    for board, fault, want in (("cube", "none", "0 cube 1"), ("pcie", "none", "0 pcie 1"), ("lite", "none", "0 none 0"), ("alpha", "none", "1 none 0"),
+                               ("alpha", "slow", "1 none 0"), ("cube", "alpha-low", "0 cube 1"), ("pcie", "alpha-low", "0 pcie 1"),
+                               ("cube", "absent", "0 none 0"), ("cube", "all", "0 none 0"), ("cube", "clock-low", "0 none 0"),
+                               ("pcie", "data-low", "0 none 0"), ("lite", "slow", "0 none 0")):
+        code, text, error = run(glass, "find", board, fault)
+        got = re.fullmatch(r"alpha (\d), (\d+) us\ndisplay (\w+), (\d+) us\nshown (\d)\n", text)
+        if code or not got or "%s %s %s" % got.group(1, 3, 5) != want or int(got.group(4)) > 2000:
+            wrong.append("find %s %s: %r %s" % (board, fault, text, error))
+        elif fault == "none":
+            searched = max(searched, int(got.group(4)))
     if wrong:
         sys.exit("\n".join("FAIL " + w for w in wrong[:20]))
-    print("%d screens on 2 displays; the first takes %.0f ms, each other one up to %.0f ms" % (len(SCREENS), longest[0] / 1000, longest[1] / 1000))
+    print("%d screens on 2 displays; the first takes %.0f ms, each other one up to %.0f ms, the search %.1f ms" % (len(SCREENS), longest[0] / 1000, longest[1] / 1000, searched / 1000))
 
 
 if __name__ == "__main__":

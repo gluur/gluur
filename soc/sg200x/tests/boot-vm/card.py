@@ -96,7 +96,7 @@ def state(keep="a", once=False):
     return [mark.pack(4, keep, False), mark.pack(5, keep, once)]
 
 
-CUBE, PCIE, NONE = "cube", "pcie", "none"
+CUBE, PCIE, NONE, AUTO = "cube", "pcie", "none", "auto"
 FILE = [("usb-drive", b"")]
 DISPLAY = b"test_display=1\n"
 OPEN = "the drive is open"
@@ -106,6 +106,9 @@ CASES = (
     ("display-missing", b"", [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
     ("display-pcie", b"", [], state(), PCIE, "ab", True, ["pcie starting", "a kept"], None),
     ("display-there", DISPLAY, [], state(), CUBE, "ab", True, ["cube starting", "a kept"], None),
+    ("find-cube", DISPLAY + b"test_found=cube\n", [], state(), AUTO, "ab", True, ["cube starting", "a kept"], None),
+    ("find-pcie", b"test_found=pcie\n", [], state("a", True), AUTO, "ab", True, ["pcie starting", "pcie trial", "b trial"], ["pcie starting", "pcie previous", "a kept"]),
+    ("find-none", b"test_button=11000\n", [], state(), AUTO, "ab", True, ["none starting", "a kept"], None),
     ("trial", DISPLAY, [], state("a", True), CUBE, "ab", True, ["cube starting", "cube trial", "b trial"], ["cube starting", "cube previous", "a kept"]),
     ("trial-no-kernel", b"", [], state("a", True), CUBE, "a", True, ["cube starting", "cube trial", "b trial", "cube previous", "a kept"], ["cube starting", "cube previous", "a kept"]),
     ("other", b"", [], state(), CUBE, "b", True, ["cube starting", "a kept", "cube other", "b other"], None),
@@ -139,7 +142,7 @@ def case(name, settings, files, copies, screen, systems, writes, first, second):
         if said(text) != want:
             return "start %d: %s instead of %s\n%s" % (n + 1, said(text), want, text[-1200:])
         shown = "gluur.screen=" in text
-        if shown != (settings == DISPLAY and "gluur: kernel started" in text):
+        if shown != (settings.startswith(DISPLAY) and "gluur: kernel started" in text):
             return "start %d: Linux is told of a display: %s" % (n + 1, shown)
     # Only the mark, and the lists of files in the first partition. FAT16 has two tables of up to 256 sectors and 32 for the names.
     allowed = {mark.FIRST, mark.SECOND} if copies[1] != mark.pack(5, "a", False) and copies[1] != mark.pack(5, "b", False) else set()

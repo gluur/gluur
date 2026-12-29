@@ -5,11 +5,16 @@
  *
  *     glass DISPLAY FAULT SCREEN[:STEP]...
  *
+ *     glass find BOARD FAULT       BOARD: cube, pcie, alpha or lite
+ *
+ * The second form looks for the display as the start does, and then shows a screen.
+ *
  * It prints what is on the glass after each screen, one line of text for each line of
  * pixels, and then how long it took. The time is that of the waits in screen.c.
  *
  * FAULT: none, absent, clock-low, data-low, or a number: after so many bytes the display
- * does not answer any more.
+ * does not answer any more. For find also: alpha-low (the lines of the alpha stay low), all
+ * (something answers to every address), slow (a line needs 30 us to become high).
  *
  * Copyright (c) 2026, The Gluur authors
  */
@@ -27,7 +32,9 @@ static struct {
 } g;
 static const char *fault = "none";
 static int expected, answers_until = -1, touched, command;
-static unsigned long now_us, last_edge;
+static unsigned long now_us, last_edge, released_us;
+static const char *board;	/* only for find */
+static enum screen_lines lines;
 
 static void bad(const char *why)
 {
@@ -69,7 +76,7 @@ static void take(int b)
 {
 	g.bytes++;
 	if (!g.address) {
-		if (b != expected << 1)
+		if (b != expected << 1 && !board)
 			bad("wrong address");
 		g.address = b;
 		g.kind = -1;
@@ -84,8 +91,39 @@ static void take(int b)
 	}
 }
 
+/* A board of the first series has its display at the other lines. */
+static int here(int address)
+{
+	int alpha = !strcmp(board, "alpha");
+
+	if (!strcmp(fault, "absent") || !g.resets || g.in_reset)
+		return 0;
+	if (!strcmp(fault, "all"))
+		return 1;
+	return strcmp(board, "lite") && alpha == (lines == SCREEN_ALPHA) && address == (strcmp(board, "pcie") ? 0x3d : 0x3c);
+}
+
+void screen_lines(enum screen_lines which)
+{
+	if (g.pulled[0] || g.pulled[1] || g.in_transfer)
+		bad("a line is still pulled");
+	lines = which;
+	g.resets = 0;
+}
+
+/* The shared data line is the reset button of the computer there. */
+static void allowed(void)
+{
+	if (board && !strcmp(board, "alpha") && lines == SCREEN_SHARED)
+		bad("the reset line of the computer was used");
+}
+
 static int high(int line)
 {
+	if (lines == SCREEN_ALPHA && !strcmp(fault, "alpha-low"))
+		return 0;
+	if (!strcmp(fault, "slow") && line == SCREEN_DATA && now_us - released_us < 30)
+		return 0;
 	if (!strcmp(fault, line == SCREEN_CLOCK ? "clock-low" : "data-low"))
 		return 0;
 	return !g.pulled[line] && !(line == SCREEN_DATA && g.holds);
@@ -96,6 +134,9 @@ void screen_pull(enum screen_line line, int low)
 	int clock = high(SCREEN_CLOCK), data = high(SCREEN_DATA);
 
 	touched = 1;
+	allowed();
+	if (line == SCREEN_DATA && g.pulled[line] && !low)
+		released_us = now_us;
 	if (g.in_reset)
 		bad("a line moves during the reset");
 	g.pulled[line] = low;
@@ -123,7 +164,9 @@ void screen_pull(enum screen_line line, int low)
 				g.byte = g.byte << 1 | high(SCREEN_DATA);
 			g.bits++;
 		} else if (g.bits == 8) {
-			if (strcmp(fault, "absent") && (answers_until < 0 || g.bytes < answers_until)) {
+			if (board && !g.address && !here(g.byte >> 1)) {
+				g.in_transfer = 0;
+			} else if (strcmp(fault, "absent") && (answers_until < 0 || g.bytes < answers_until)) {
 				take(g.byte);
 				g.holds = 1;
 			}
@@ -136,12 +179,14 @@ void screen_pull(enum screen_line line, int low)
 int screen_high(enum screen_line line)
 {
 	touched = 1;
+	allowed();
 	return high(line);
 }
 
 void screen_reset(int active)
 {
 	touched = 1;
+	allowed();
 	if (active) {
 		g.resets++;
 		g.on = 0;
@@ -174,10 +219,38 @@ static void print(int width, int height, int first, int mirrored)
 	}
 }
 
+static int find(void)
+{
+	const char *name;
+	int alpha, shown;
+
+	/* Without the first question, nothing is touched. */
+	if (strcmp(screen_search(), "none") || touched)
+		bad("searched too early");
+	alpha = screen_look_alpha();
+	printf("alpha %d, %lu us\n", alpha, now_us);
+	now_us += 1000000;
+	last_edge = now_us;
+	name = screen_search();
+	printf("display %s, %lu us\n", name, now_us - 1000000);
+	expected = strcmp(name, "pcie") ? 0x3d : 0x3c;
+	shown = !screen_show(name, "starting", 0);
+	/* Also with the wrong name in the settings */
+	if (alpha && !screen_show("cube", "starting", 0))
+		bad("shown on an alpha board");
+	printf("shown %d\n", shown && g.on);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	int i, cube, result, all = 0;
 
+	if (argc == 4 && !strcmp(argv[1], "find")) {
+		board = argv[2];
+		fault = argv[3];
+		return find();
+	}
 	if (argc < 4)
 		return 2;
 	cube = !strcmp(argv[1], "cube");

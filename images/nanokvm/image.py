@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Complete system for the NanoKVM Cube and PCIe. See README.md. The images for each device are made from this one."""
+"""Complete system for the NanoKVM Cube and PCIe. See README.md. The image for the Lite is made from this one."""
 import fit
 from define import MB, SECTOR, Empty, Extended, Fat, Firmware, Image, Input, Raw, Squash
 
@@ -79,14 +79,14 @@ def settings_of_server(b):
 
 def boot_commands(b, screen):
     """card/uEnv.txt with the display of the device. U-Boot takes the file up to a zero byte, or what is behind it in memory."""
-    text, line = b.own("card/uEnv.txt"), b"\ngluur_screen=none\n"
+    text, line = b.own("card/uEnv.txt"), b"\ngluur_screen=auto\n"
     if text.count(line) != 1:
-        b.fail("card/uEnv.txt needs one line gluur_screen=none")
+        b.fail("card/uEnv.txt needs one line gluur_screen=auto")
     return text.replace(line, b"\ngluur_screen=%s\n" % screen.encode()) + b"\0"
 
 
-def assemble(b, screen="none"):
-    """screen: the display that the boot loader uses, cube or pcie. It cannot find out by itself, and with none it touches no pin."""
+def assemble(b, screen="auto"):
+    """screen: the display for the boot loader. With auto it looks for one, with none it touches no pin."""
     system = b.system
     b.add_modules()
     video_encryption(b)

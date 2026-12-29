@@ -52,12 +52,24 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 
 | Command | What it does |
 |---|---|
+| `gluur find` | Looks for the display, and puts `cube`, `pcie` or `none` into `gluur_screen` |
 | `gluur show DISPLAY SCREEN` | Draws a screen: `starting`, `trial`, `previous`, `other`, `nothing`, `hold`, `release` or `drive` |
 | `gluur button DISPLAY` | True if the button was held for 10 seconds, and then let go within a minute. Without a press it takes no time |
 | `gluur drive DISPLAY` | Gives the whole SD card to the computer on the USB port, to read and to write. The device restarts after an eject, or after 60 minutes without a transfer |
 
-`DISPLAY` is `cube` (128x64) or `pcie` (64x32). U-Boot never looks for a display by itself: on other boards the same lines are free, or go to the reset
-button of the attached computer. With any other name it touches no pin. A display that does not answer costs less than 0.2 ms, one that does about 40 ms,
+`DISPLAY` is `cube` (128x64) or `pcie` (64x32). With any other name no pin is touched.
+
+The search asks the same questions as the system does later, in the same order. They are only an address on the I2C lines, without a command:
+
+1. Is there a display at 0x3D on the lines of the first series ("alpha")? Then the board is one of those, and gets no picture. The data line of the later
+   boards goes to the reset button of the attached computer there, so it is not touched. On the later boards the lines of the alpha go to the Wi-Fi chip.
+   So U-Boot asks at its very start, while that chip is off for 60 ms anyway.
+2. On the lines of the later boards: 0x3D is the Cube, 0x3C the PCIe. If nobody answers, there is no display.
+
+If the display of an alpha board is broken, U-Boot takes it for a later one, as the system does. The line to the reset button is then pulled low for some
+microseconds, and low is the level that lets go of the button. U-Boot never drives it high.
+
+The search takes 0.8 ms in all. A display that does not answer costs less than 0.2 ms, one that does about 40 ms,
 by calculation from the waits in the code.
 
 The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), and [`board/screen.c`](board/screen.c) sends them to the display.

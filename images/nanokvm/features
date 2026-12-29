@@ -27,3 +27,4 @@ time: The clock is set over the network, from time servers of your choice
 look: The part of the server that looks for updates reaches only DNS and HTTPS
 serial: The messages of the start on the serial port UART1, and then a login for root with its password
 versions: The manifest on the card names the version of each part
+boot-screen: The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has

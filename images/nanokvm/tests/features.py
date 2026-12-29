@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Does a finished image have everything that images/nanokvm/features promises, or that of the image for one device, such as images/nanokvm-lite/features?
+"""Does a finished image have everything that images/nanokvm/features promises, or for the NanoKVM Lite images/nanokvm-lite/features?
 
     images/nanokvm/tests/features.py IMAGE                 looks at the files in the image
     images/nanokvm/tests/features.py IMAGE KERNEL WORK     also starts it once in QEMU; KERNEL and WORK as for start.py
@@ -58,7 +58,7 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-SLUGS = {"nanokvm": b"none", "nanokvm-cube": b"cube", "nanokvm-pcie": b"pcie", "nanokvm-lite": b"none"}  # and the display for the boot loader
+SLUGS = {"nanokvm": b"auto", "nanokvm-lite": b"none"}  # and the display for the boot loader
 
 
 def lines(path):
@@ -88,7 +88,6 @@ class Card:
         found = [s for s in SLUGS if "\nfor: %s\n" % ", ".join(define.load(s).IMAGE.boards) in self.manifest]
         need(len(found) == 1 and (found[0] == "nanokvm-lite") == bool(mark), "the manifest is for another board than the system")
         self.definition = define.load(found[0])
-        # Only the image for one device with a display may name it.
         screens = [line for line in self.boot.get("uEnv.txt", b"").split(b"\n") if line.startswith(b"gluur_screen=")]
         need(screens == [b"gluur_screen=" + SLUGS[found[0]]], "the boot loader gets another display: %s" % screens)
 
@@ -251,7 +250,7 @@ def screen(card, seen):
 @check("boot-screen")
 def boot_screen(card):
     text = card.boot.get("uEnv.txt", b"")
-    need(b"gluur show ${gluur_screen} starting" in text, "the boot loader shows nothing")
+    need(b"gluur find" in text and b"gluur show ${gluur_screen} starting" in text, "the boot loader shows nothing")
     need(sha256(card.boot.get("fip.bin", b"")) == card.sums["fip.bin"], "another boot loader, maybe without screens")
 
 

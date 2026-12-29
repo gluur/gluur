@@ -9,10 +9,6 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 > - **NanoKVM PCIe:** the page is back 32 to 37 seconds after a restart. The clock, the login on UART1, the keyboard, and the virtual drive and CD work.
 > - **NanoKVM Cube:** the page is back after 32 to 33 seconds. The picture has 1920x1080 with 60 pictures a second, or 30 for each of three viewers at once.
 
-> [!NOTE]
-> For a card, take the image of your device: [`nanokvm-cube`](../nanokvm-cube/README.md) or [`nanokvm-pcie`](../nanokvm-pcie/README.md). They are
-> made from this one, and their boot loader knows the display. This page describes what they have in common.
-
     ./build-image.sh INPUTS nanokvm
 
 This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update, see
@@ -49,6 +45,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The part of the server that looks for updates reaches only DNS and HTTPS
 - The messages of the start on the serial port UART1, and then a login for root with its password
 - The manifest on the card names the version of each part
+- The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
 real board; the note at the top says what does.
@@ -198,9 +195,10 @@ Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
 ### The small display
 
-U-Boot shows what it does on the small display, if it knows which one is there. It never searches: on other boards the same lines go elsewhere. The line
-`gluur_screen=` in `uEnv.txt` says it: `cube` and `pcie` in the images for these devices, and `none` here and in the image for the Lite. With `none` it touches
-no pin, and the display stays dark until Linux runs. Linux gets `gluur.screen=NAME` if there is a picture.
+U-Boot shows what it does on the small display. The line `gluur_screen=` in `uEnv.txt` says which one: `auto` looks for it, `cube` or `pcie` takes that one,
+and `none`, in the image for the Lite, uses none. The search is that of the system, in the same order, see
+[the page of the boot loader](../../soc/sg200x/boot/README.md#display-button-and-usb-drive). Without a display that answers, it stays dark until Linux runs.
+Linux gets `gluur.screen=NAME` if there is a picture.
 
 ### The SD card as a USB drive
 
@@ -261,7 +259,7 @@ First [check the image](../../BUILDING.md#checking-a-release): the signature, an
 
     diskutil list external                    # find the card by its size
     diskutil unmountDisk /dev/diskN
-    sudo dd if=gluur-nanokvm-cube-0.1.0.img of=/dev/rdiskN bs=4m
+    sudo dd if=gluur-nanokvm-0.1.0.img of=/dev/rdiskN bs=4m
     sync
     diskutil eject /dev/diskN
 

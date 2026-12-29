@@ -16,7 +16,7 @@ import fat16  # noqa: E402
 
 V = "0.1.0-rc.9"
 LIST = "gluur-%s.sha256" % V
-IMAGE = "gluur-nanokvm-cube-%s.img" % V
+IMAGE = "gluur-nanokvm-%s.img" % V
 with open(os.path.join(TOP, "firmware/sg2002/fip.bin"), "rb") as f:
     BOOT_LOADER = f.read()
 
@@ -35,9 +35,8 @@ class Release(unittest.TestCase):
         for name in "right", "other":
             self.call("openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-384", "-out", self.work + "/" + name)
             self.call("openssl", "pkey", "-in", self.work + "/" + name, "-pubout", "-out", self.work + "/" + name + ".pub")
-        for device in "nanokvm-cube", "nanokvm-pcie", "nanokvm-lite":
-            self.put("gluur-%s-%s.img" % (device, V), image())
         for device in "nanokvm", "nanokvm-lite":
+            self.put("gluur-%s-%s.img" % (device, V), image())
             self.put("gluur-%s-%s.update" % (device, V), device.encode() * 99)
         self.put("gluur-boot-sg200x-%s-source.tar.gz" % V, b"source")
 

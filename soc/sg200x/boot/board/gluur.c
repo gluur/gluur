@@ -3,17 +3,19 @@
  * The command "gluur" of U-Boot, for uEnv.txt: the small display, the button, and the SD
  * card as a USB drive.
  *
+ *     gluur find                   looks for the display, and puts its name into gluur_screen
  *     gluur show DISPLAY SCREEN    a screen of screen.c
  *     gluur button DISPLAY         true if a person held the button for 10 seconds, and let go
  *     gluur drive DISPLAY          the whole card as a USB drive. Then the device restarts
  *
- * DISPLAY is "cube" or "pcie". With anything else, no pin of the board is touched: on
- * other boards these lines are free, or go to the reset button of the attached computer.
+ * DISPLAY is "cube" or "pcie". With anything else, no pin of the board is touched. How it is
+ * found, and why that is safe: screen.h.
  *
  * Copyright (c) 2026, The Gluur authors
  */
 #include <common.h>
 #include <command.h>
+#include <env.h>
 #include <time.h>
 #include <linux/delay.h>
 #include "screen.h"
@@ -28,13 +30,20 @@ static int known(const char *name)
 
 #ifdef CONFIG_TARGET_QEMU_VIRT
 /* For the tests: a machine without a display, without a button and without a USB port. */
-#include <env.h>
-
+void screen_lines(enum screen_lines which) {}
 void screen_pull(enum screen_line line, int low) {}
 void screen_reset(int active) {}
 void screen_wait_us(unsigned int us) { udelay(us); }
 int screen_high(enum screen_line line) { return 1; }
 static void light(int on) {}
+
+/* test_found: the display that the search finds. */
+static const char *find(void)
+{
+	const char *name = env_get("test_found");
+
+	return name ? name : "none";
+}
 
 /* test_display: "show" answers as if there was a display. */
 static int show(const char *name, const char *what)
@@ -69,12 +78,18 @@ static int drive(const char *name)
 #include <mmc.h>
 #include <usb.h>
 #include <usb_mass_storage.h>
+#include <asm/csr.h>
 #include <asm/io.h>
 #include "mmio.h"
 
 static int show(const char *name, const char *what)
 {
 	return screen_show(name, what, 0);
+}
+
+static const char *find(void)
+{
+	return screen_search();
 }
 
 #define GPIOA		0x03020000
@@ -88,36 +103,70 @@ static int show(const char *name, const char *what)
 #define BUTTON		BIT(30)
 #define BUTTON_PIN	0x03001078
 
-/* cvi_board_init.c made GPIO of these pins, as inputs. The chip never drives a line high. */
+/* The display of an alpha board, at lines that go to the Wi-Fi chip on the later boards */
+#define PWR_GPIO	0x05021000
+#define ALPHA_CLOCK	BIT(18)
+#define ALPHA_RESET	BIT(19)
+#define ALPHA_DATA	BIT(21)
+static const u32 alpha_pins[] = { 0x030010d0, 0x030010d4, 0x030010dc };
+
+static u32 gpio = GPIOA, clock = CLOCK, data = DATA, reset = RESET;
+
+/* The pins of the alpha are GPIO only during the question. */
+void screen_lines(enum screen_lines which)
+{
+	static u32 before[ARRAY_SIZE(alpha_pins)];
+	int i, other = which == SCREEN_ALPHA;
+
+	if (other)
+		mmio_clrbits_32(PWR_GPIO + DIRECTION, ALPHA_CLOCK | ALPHA_DATA | ALPHA_RESET);
+	for (i = 0; i < ARRAY_SIZE(alpha_pins); i++) {
+		if (other)
+			before[i] = mmio_read_32(alpha_pins[i]);
+		mmio_write_32(alpha_pins[i], other ? 3 : before[i]);
+	}
+	if (!other)
+		mmio_clrbits_32(PWR_GPIO + DIRECTION, ALPHA_CLOCK | ALPHA_DATA | ALPHA_RESET);
+	gpio = other ? PWR_GPIO : GPIOA;
+	clock = other ? ALPHA_CLOCK : CLOCK;
+	data = other ? ALPHA_DATA : DATA;
+	reset = other ? ALPHA_RESET : RESET;
+}
+
+/* cvi_board_init.c made GPIO of the shared pins, as inputs. The chip never drives a line high. */
 void screen_pull(enum screen_line line, int low)
 {
-	u32 pin = line == SCREEN_CLOCK ? CLOCK : DATA;
+	u32 pin = line == SCREEN_CLOCK ? clock : data;
 
 	if (low) {
-		mmio_clrbits_32(GPIOA + LEVEL, pin);
-		mmio_setbits_32(GPIOA + DIRECTION, pin);
+		mmio_clrbits_32(gpio + LEVEL, pin);
+		mmio_setbits_32(gpio + DIRECTION, pin);
 	} else {
-		mmio_clrbits_32(GPIOA + DIRECTION, pin);
+		mmio_clrbits_32(gpio + DIRECTION, pin);
 	}
 }
 
 int screen_high(enum screen_line line)
 {
-	return !!(mmio_read_32(GPIOA + INPUT) & (line == SCREEN_CLOCK ? CLOCK : DATA));
+	return !!(mmio_read_32(gpio + INPUT) & (line == SCREEN_CLOCK ? clock : data));
 }
 
 void screen_reset(int active)
 {
 	if (active)
-		mmio_clrbits_32(GPIOA + LEVEL, RESET);
+		mmio_clrbits_32(gpio + LEVEL, reset);
 	else
-		mmio_setbits_32(GPIOA + LEVEL, RESET);
-	mmio_setbits_32(GPIOA + DIRECTION, RESET);
+		mmio_setbits_32(gpio + LEVEL, reset);
+	mmio_setbits_32(gpio + DIRECTION, reset);
 }
 
 void screen_wait_us(unsigned int us)
 {
-	udelay(us);
+	/* Also before the timer of U-Boot runs. One tick more, because the first one is not whole. */
+	u64 end = csr_read(CSR_TIME) + (u64)us * (SYS_COUNTER_FREQ_IN_SECOND / 1000000) + 1;
+
+	while (csr_read(CSR_TIME) < end)
+		;
 }
 
 static void light(int on)
@@ -261,6 +310,11 @@ static int do_gluur(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[
 {
 	const char *name = argc > 2 ? argv[2] : "";
 
+	if (argc == 2 && !strcmp(argv[1], "find")) {
+		name = find();
+		printf("gluur: display %s\n", name);
+		return env_set("gluur_screen", name) ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
+	}
 	if (argc == 4 && !strcmp(argv[1], "show"))
 		return show(name, argv[3]) ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
 	if (argc == 3 && !strcmp(argv[1], "button"))
@@ -274,6 +328,7 @@ static int do_gluur(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[
 }
 
 U_BOOT_CMD(gluur, 4, 0, do_gluur, "display, button and USB drive of the board",
-	   "show DISPLAY SCREEN\n"
+	   "find\n"
+	   "gluur show DISPLAY SCREEN\n"
 	   "gluur button DISPLAY\n"
 	   "gluur drive DISPLAY");

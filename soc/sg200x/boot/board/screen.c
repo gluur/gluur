@@ -31,7 +31,11 @@ struct panel {
 	u8 mirror_columns, mirror_lines;	/* the commands for it */
 };
 
-/* Never searched for: on other boards these lines have other uses. */
+/* The first series of the board has it at this address too, but at other lines. */
+#define ALPHA_ADDRESS 0x3d
+/* No board has anything here. Who answers, is no display but a line that stays low. */
+#define NOBODY 0x3b
+
 static const struct panel panels[] = {
 	{ "cube", 0x3d, 128, 64, 0, 0xa1, 0xc8 },
 	/* It shows columns 32 to 95 and pages 0 to 3 this way round, seen on the card. */
@@ -46,6 +50,8 @@ static const struct panel panels[] = {
 #define RISE_US 50
 
 static int failed;
+static int patient;	/* a slow line is not an answer */
+static int alpha = -1;	/* not asked yet */
 
 static void let_go(enum screen_line line)
 {
@@ -77,14 +83,14 @@ static void send_byte(u8 b)
 	screen_pull(SCREEN_DATA, 0);
 	screen_wait_us(HALF_US);
 	let_go(SCREEN_CLOCK);
-	screen_wait_us(HALF_US);
+	screen_wait_us(patient ? RISE_US : HALF_US);
 	if (screen_high(SCREEN_DATA))
 		failed = 1;
 	screen_pull(SCREEN_CLOCK, 1);
 }
 
-/* KIND is 0 for commands and 0x40 for a part of the picture. */
-static void transfer(const struct panel *p, u8 kind, const u8 *bytes, int n)
+/* KIND is 0 for commands, 0x40 for a part of the picture, and -1 for the address alone. */
+static void transfer(const struct panel *p, int kind, const u8 *bytes, int n)
 {
 	if (failed)
 		return;
@@ -92,7 +98,7 @@ static void transfer(const struct panel *p, u8 kind, const u8 *bytes, int n)
 	screen_wait_us(HALF_US);
 	screen_pull(SCREEN_CLOCK, 1);
 	send_byte(p->address << 1);
-	if (!failed)
+	if (!failed && kind >= 0)
 		send_byte(kind);
 	while (n-- > 0 && !failed)
 		send_byte(*bytes++);
@@ -103,6 +109,65 @@ static void transfer(const struct panel *p, u8 kind, const u8 *bytes, int n)
 	screen_wait_us(HALF_US);
 	screen_pull(SCREEN_DATA, 0);
 	screen_wait_us(HALF_US);
+}
+
+/* ---- Which display? ---- */
+
+static void reset(void)
+{
+	screen_pull(SCREEN_CLOCK, 0);
+	screen_pull(SCREEN_DATA, 0);
+	screen_reset(1);
+	screen_wait_us(10);
+	screen_reset(0);
+	screen_wait_us(100);
+}
+
+static int lines_are_free(void)
+{
+	return screen_high(SCREEN_CLOCK) && screen_high(SCREEN_DATA);
+}
+
+/* The address alone, and no command. Both lines have to be free before and after. */
+static int answers(u8 address)
+{
+	const struct panel p = { .address = address };
+	int answer;
+
+	if (!lines_are_free())
+		return 0;
+	failed = 0;
+	patient = 1;
+	transfer(&p, -1, 0, 0);
+	answer = !failed;
+	failed = patient = 0;
+	screen_wait_us(RISE_US);
+	return answer && lines_are_free();
+}
+
+int screen_look_alpha(void)
+{
+	screen_lines(SCREEN_ALPHA);
+	reset();
+	alpha = answers(ALPHA_ADDRESS) && !answers(NOBODY);
+	screen_lines(SCREEN_SHARED);
+	return alpha;
+}
+
+const char *screen_search(void)
+{
+	const char *found = "none";
+	unsigned int i;
+
+	if (alpha)
+		return found;
+	reset();
+	if (answers(NOBODY))
+		return found;
+	for (i = 0; i < ARRAY_SIZE(panels); i++)
+		if (answers(panels[i].address))
+			found = panels[i].name;
+	return found;
 }
 
 /* ---- The display ---- */
@@ -121,13 +186,8 @@ static void begin(const struct panel *p)
 		0x8d, 0x14,	/* it makes the voltage for the glass itself */
 	};
 
-	screen_pull(SCREEN_CLOCK, 0);
-	screen_pull(SCREEN_DATA, 0);
-	screen_reset(1);
-	screen_wait_us(10);
-	screen_reset(0);
-	screen_wait_us(100);
-	if (!screen_high(SCREEN_CLOCK) || !screen_high(SCREEN_DATA))
+	reset();
+	if (!lines_are_free())
 		failed = 1;
 	transfer(p, 0, all, sizeof(all));
 }
@@ -163,7 +223,7 @@ int screen_show(const char *name, const char *what, unsigned int step)
 		if (!strcmp(name, panels[i].name))
 			p = &panels[i];
 	/* Nobody changes the display while the device runs. */
-	if (!p || !s || failed || (running && running != p))
+	if (!p || !s || failed || alpha > 0 || (running && running != p))
 		return -1;
 	picture_draw(p->width, p->height, s, step);
 	if (!running)

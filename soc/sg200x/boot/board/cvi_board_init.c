@@ -8,6 +8,8 @@
  * choose most pins again, but some seconds later: until then no line to the buttons of
  * the attached computer may be anything but an input.
  */
+#include "screen.h"
+
 static const struct {
 	u16 pin;	/* at 0x03001000 */
 	u8 function;
@@ -67,6 +69,8 @@ int cvi_board_init(void)
 
 	/* Start the Wi-Fi chip from the beginning, also after a restart. */
 	nanokvm_wait_ms(60);
+	/* While it is off, its lines are free for this question. */
+	screen_look_alpha();
 	mmio_setbits_32(GPIOA + LEVEL, WIFI_ON);
 	return 0;
 }
