@@ -130,7 +130,9 @@
 	};
 };
 
+/* The PWM driver of Linux does not know the name "active" of rv1106.dtsi */
 &pwm5 {
+	pinctrl-names = "default";
 	pinctrl-0 = <&pwm5m1_pins>;
 	status = "okay";
 };

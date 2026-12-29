@@ -2,8 +2,8 @@
 /*
  * Luckfox PicoKVM and PicoKVM Base: the Lite with 8 GB of eMMC.
  *
- * Only a test board for us, and never started yet. The wiring of the display,
- * its backlight, the reset line of the HDMI receiver and the 8 lines of the
+ * Only a test board for us. The wiring of the display, its backlight, the
+ * power and the reset line of the HDMI receiver and the 8 lines of the
  * eMMC are those in the device tree of Luckfox's system 0.1.10. That one does
  * not name the pins of the eMMC, so they are those of the JetKVM.
  */
@@ -13,6 +13,25 @@
 / {
 	model = "Luckfox PicoKVM";
 	compatible = "luckfox,picokvm", "rockchip,rv1106g3", "rockchip,rv1106";
+
+	/*
+	 * The power of the HDMI receiver. Its driver knows no supplies, so it is
+	 * always on, and on before that driver starts.
+	 */
+	vcc_hdmiin: regulator-vcc-hdmiin {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_hdmiin";
+		regulator-always-on;
+		regulator-boot-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		startup-delay-us = <20000>;
+		enable-active-high;
+		gpio = <&gpio3 RK_PD2 GPIO_ACTIVE_HIGH>;
+		vin-supply = <&vcc_3v3>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&hdmiin_power>;
+	};
 };
 
 #include "rv1106-gluur-display.dtsi"
@@ -42,7 +61,9 @@
 	};
 };
 
+/* The PWM driver of Linux does not know the name "active" of rv1106.dtsi */
 &pwm9 {
+	pinctrl-names = "default";
 	pinctrl-0 = <&pwm9m1_pins>;
 	status = "okay";
 };
@@ -50,6 +71,33 @@
 /* As in Luckfox's system 0.1.10. The tree of the Lite in Linux has GPIO3 PC5 */
 &hdmi_rx {
 	reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
+	pinctrl-0 = <&mipi_refclk_out0 &hdmiin_reset>;
+};
+
+&i2c4 {
+	/* As in Luckfox's system */
+	clock-frequency = <100000>;
+
+	/* The Lite has the reset line of this chip where the power is here */
+	touchscreen@15 {
+		/delete-property/ reset-gpios;
+	};
+};
+
+&touch_pins {
+	rockchip,pins = <3 RK_PD1 RK_FUNC_GPIO &pcfg_pull_none>;
+};
+
+&pinctrl {
+	hdmiin {
+		hdmiin_power: hdmiin-power {
+			rockchip,pins = <3 RK_PD2 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		hdmiin_reset: hdmiin-reset {
+			rockchip,pins = <2 RK_PA3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
 };
 
 /*

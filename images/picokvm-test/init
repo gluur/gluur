@@ -36,6 +36,8 @@ report() {
     part network ip addr; part route ip route
     part video files /sys/class/video4linux/*/name /sys/bus/media/devices/*/model
     part display files /sys/class/graphics/fb0/name /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/bits_per_pixel /sys/class/backlight/*/brightness /sys/class/input/event*/device/name
+    part "pins and light" cat /sys/kernel/debug/gpio /sys/kernel/debug/pwm
+    part "chips on I2C bus 4: 0f is HDMI, 15 the touch panel, 50 another HDMI chip; UU has a driver" i2cdetect -y -r 4
     part USB files /sys/class/udc/*/state /sys/class/udc/*/maximum_speed
     part "waiting for a driver" cat /sys/kernel/debug/devices_deferred
     part interrupts cat /proc/interrupts
