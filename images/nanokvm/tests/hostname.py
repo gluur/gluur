@@ -42,12 +42,14 @@ class Network(clock.Network):
         super().__init__()
 
     def meet(self, other):
-        """What one device says with mDNS reaches the other. Both have 10.0.2.15 and the same address of Ethernet, so the packets change on the way."""
+        """What one device says with mDNS reaches the other. Both have the same addresses, so the packets change on the way."""
         self.other, other.other = other, self
 
     def pass_on(self, f):
         data = f[14 + (f[14] & 15) * 4 + 8:]
         data = data.replace(bytes((10, 0, 2, 15)), bytes((10, 0, 2, 16))).replace(b"\x0215\x012\x010\x0210\x07in-addr", b"\x0216\x012\x010\x0210\x07in-addr")
+        # The IPv6 address too, and its name for the way back, which begins with the last digit
+        data = data.replace(b"\x54\0\xff\xfe\x12\x34\x56", b"\x54\0\xff\xfe\x12\x34\x57").replace(b"\x016\x015\x014\x013\x012\x011", b"\x017\x015\x014\x013\x012\x011")
         to = b"\x01\0\x5e\0\0\xfb"
         self.other.device[0].sendto(to + OTHER + b"\x08\0" + clock.ip(bytes((10, 0, 2, 16)), GROUP, 5353, 5353, data), self.other.device[1])
 
