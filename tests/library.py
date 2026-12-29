@@ -190,6 +190,39 @@ class Example(unittest.TestCase):
                 self.make(change)
 
 
+class Inside(unittest.TestCase):
+    """The manifest inside the system: a new boot file or a new date does not change it, a new kernel does."""
+
+    def build(self, boot=b"BOOT" + bytes(50), release="6.1", date=1800000000):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, data in {"boot.bin": boot, "server/gluur": ELF, "modules/%s/extra.txt" % release: b"x"}.items():
+            os.makedirs(os.path.dirname(os.path.join(folder.name, name)), exist_ok=True)
+            with open(os.path.join(folder.name, name), "wb") as f:
+                f.write(data)
+        module = define.load("example", HERE)
+        inputs = (define.Input("modules", "kernel modules", required=False, folder=True),)
+        image = dataclasses.replace(module.IMAGE, boot=("boot.bin",), inputs=module.IMAGE.inputs + inputs)
+        with unittest.mock.patch.object(module, "IMAGE", image), unittest.mock.patch.object(build, "date", return_value=date):
+            return build.Build(module, folder.name, "example")
+
+    def test_boot_file_and_date(self):
+        a = self.build(boot=b"BOOT" + bytes(50), date=1800000000)
+        b = self.build(boot=b"BOOT" + bytes([1]) * 50, date=1800000999)
+        self.assertNotEqual(a.manifest, b.manifest)
+        self.assertEqual(a.system_manifest, b.system_manifest)
+        self.assertEqual(a.system_id, b.system_id)
+        self.assertNotIn(b"boot.bin", a.system_manifest)
+        self.assertNotIn(b"date: ", a.system_manifest)
+        self.assertIn(b"date: ", a.manifest)
+
+    def test_kernel(self):
+        a = self.build(release="6.1")
+        b = self.build(release="6.2")
+        self.assertIn(b"kernel: 6.2", b.system_manifest)
+        self.assertNotEqual(a.system_id, b.system_id)
+
+
 class Parts(unittest.TestCase):
     """The list of parts, and tools/parts.py without a network"""
     INPUTS = {"boot.bin": b"BOOT" + bytes(500), "server/gluur": ELF + b"0.1.0-dev.3+2.g1234567 "}

@@ -379,7 +379,9 @@ def versions(card):
         need(re.search("^  %s: .+  %s$" % (re.escape(name), re.escape(part["repository"])), card.manifest, re.M), "nothing about " + name)
     listed = parts.load(os.path.join(HERE, "..", parts.NAME))["alpine"]["version"]
     need(card.file("/usr/share/gluur/alpine-version").decode().strip() == listed, "the system is not alpine %s" % listed)
-    need(card.file("/usr/share/gluur/manifest.txt").decode() == card.manifest, "another manifest in the system")
+    # Inside the system there is no date and no boot loader line, see lib/build.py
+    inner = "\n".join(line for line in card.manifest.split("\n") if not line.startswith("date: ") and not re.search(r"  (\S+/)?fip\.bin$", line))
+    need(card.file("/usr/share/gluur/manifest.txt").decode() == inner, "another manifest in the system")
     for name in "/etc/motd", "/etc/issue":
         text = card.file(name).decode("ascii").lower()
         need("gluur" in text and "welcome to alpine" not in text and "setup-alpine" not in text, name + " is not ours")
