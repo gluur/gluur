@@ -82,8 +82,7 @@ faster. In the second case write the image again.
 
 ## Inputs
 
-[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others. The version of
-`gluur/server` in it is newer than the public one, so only their owner can make a complete image.
+[`parts.lock`](parts.lock) lists the parts: version, commit, checksum and origin. The builder takes no others.
 
     tools/parts.py fetch nanokvm INPUTS        # gets the public parts, and says what is missing
     tools/kernel.py nanokvm INPUTS             # builds the kernel on x86-64 Linux, or takes a finished one: add its folder "pkg"
@@ -233,9 +232,9 @@ to go back. Images in `/data` from an earlier card of this layout come back
 at the first start. To give a card away, erase all of it. Data of
 other systems, such as the stock one, is overwritten.
 
-On a Mac (on Linux: `lsblk`, `/dev/sdX`, `bs=4M conv=fsync`):
+First [check the image](../../BUILDING.md#checking-a-release): the signature, and then the checksum. On a Mac (on Linux: `lsblk`, `/dev/sdX`,
+`bs=4M conv=fsync`):
 
-    shasum -a 256 -c gluur-nanokvm-0.1.0.img.sha256
     diskutil list external                    # find the card by its size
     diskutil unmountDisk /dev/diskN
     sudo dd if=gluur-nanokvm-0.1.0.img of=/dev/rdiskN bs=4m
