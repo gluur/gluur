@@ -83,7 +83,15 @@ the clocks, the PHY and the controller: before the drive opens, right after that
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
 > your settings.
 
-[The table of tests](#tests) says how the display, the button and the USB port were checked.
+Tried on devices on 2026-12-29:
+
+| Part | Device | Result |
+|---|---|---|
+| Search and picture | Cube and PCIe | The right display was found, and shows the picture before Linux starts |
+| USB drive, asked for with the file | PCIe, after a restart, with a Mac | Found at high speed. 20 MB written and read back without a difference. After the eject the device started normally |
+
+Not tried on a device yet: the USB drive on the Cube and after a start from power-off, its end after 60 minutes, a cable that is pulled out and plugged in again, and the button.
+[The table of tests](#tests) says what is checked without a device.
 
 ## What the boot loader decides
 
