@@ -4,7 +4,7 @@ The complete system of the [image for the Cube and PCIe](../nanokvm/README.md), 
 hardware of the Cube but not these two parts, and no program can tell the boards apart. So the image says it, in the file `/etc/gluur-board`.
 
 > [!WARNING]
-> This is a test version. The boot loader and the system were tested on a NanoKVM Cube and a NanoKVM PCIe. Keep the card that works now as the way back.
+> This is a test version. Its system is that of the image for the NanoKVM Cube and NanoKVM PCIe. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm-lite
 
@@ -16,6 +16,7 @@ same as for the other image; its page describes them.
 - No power and reset buttons: not in the web page, not for programs, and the pins stay alone
 - Not: The display shows the name that is announced now, such as `gluur-2.local`
 - Not: The small display, with address and state
+- Not: The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
 All others are [those of the other image](../nanokvm/README.md#features).
 

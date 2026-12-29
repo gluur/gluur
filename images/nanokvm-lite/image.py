@@ -10,6 +10,6 @@ prepare = BASE.prepare
 
 
 def assemble(b):
-    BASE.assemble(b)
+    BASE.assemble(b, "none")
     # The hardware looks like that of a Cube, so this file says what it is: `marked_board` in the `alpine` repository.
     b.system.add("/etc/gluur-board", b"nanokvm-lite\n")

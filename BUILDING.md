@@ -4,7 +4,7 @@ Puts the boot loader, kernel, system, server and firmware together into one imag
 people who want to build an image themselves. The [main page](README.md) says what Gluur is.
 
 > [!WARNING]
-> This is in development. The system 0.1.0-rc.6 was tested on a NanoKVM Cube and a NanoKVM PCIe on 2026-12-29.
+> This is in development.
 
 | Image | Boards | What it is |
 |---|---|---|

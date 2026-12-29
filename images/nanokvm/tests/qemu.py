@@ -145,7 +145,8 @@ class Machine:
         self.started, self.waited = time.time(), False
         drive = "driver=raw,file.driver=file,file.filename=" + disk
         if log:
-            drive = "driver=blklogwrites,file.%s,log-super-update-interval=1,log.driver=file,log.filename=%s" % (drive.replace(",file.", ",file.file."), log)
+            # The cards after a cut are made from this list, so the disk of this computer need not confirm each of the 150,000 writes.
+            drive = "cache=unsafe,driver=blklogwrites,file.%s,log-super-update-interval=1,log.driver=file,log.filename=%s" % (drive.replace(",file.", ",file.file."), log)
         qemu = os.environ.get("QEMU", "qemu-system-riscv64").split()
         self.process = subprocess.Popen(
             qemu + ["-M", "virt", "-cpu", "thead-c906", "-m", "512", "-smp", "1", "-display", "none", "-monitor", "none",

@@ -27,3 +27,5 @@ sed "s/@BOARD@/$BOARD/g" "$here/kernel/boot.its.in" > "$o/boot.its"
 q=$W/boot-qemu
 LD_LIBRARY_PATH=$q/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH \
 	python3 -B "$t/start.py" "$o" "$q/usr/bin/qemu-system-riscv64" "$q/usr/share/qemu"
+LD_LIBRARY_PATH=$q/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH \
+	python3 -B "$t/card.py" "$o" "$q/usr/bin/qemu-system-riscv64" "$q/usr/share/qemu"

@@ -2,10 +2,10 @@
 
 [boot-loader]
 version = v0.1.0-rc.6
-commit = e63d09cbd8adb7be38818358d46373eba62f2bed
+commit = 23f4935cc1ec7196fa49d24b549dd8c81cf437cf
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fip.bin
-sha256 = f8ea7068cfb4e524207256f1e47fbef14514787d4ceaf17c2b1d382bfca2f71c
+sha256 = 2eecaefa45a1a46bf9fddef0a0a37d250c4e9ab973e17e3d20b6f4b0815d7003
 note = built from soc/sg200x/boot there, by soc/build.sh
 
 [kernel]
@@ -34,21 +34,21 @@ note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
 version = v0.1.0-rc.6
-commit = 5c9cfef43fb5966618c2f6f49058278370916aee
+commit = e706201185a451dcbe1425c19074810a4a8c529f
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = 02a54aa4e71a2e85c3b5a972bb49cc04cf809c48730a2c176bb1db435f11dda0
+sha256 = 4f0cb2f7d2d2b72a33acbe78002dd46b3b33c2f6e6c433a69691d28373ab3ace
 
 [server]
 version = v0.1.0-rc.6
-commit = 2aabd612b6fcb9726c889c174b406d2e90d5661c
+commit = 5707c101cbcbcde95a8e1971d96ea16ffd701503
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = 92c05ea0114f055023873765bb58a9879c304eee7cb82ea570b7abc61a15cc03
+sha256 = 7488b116d1a0b5aab048968ff511525f8cdc106c2d323b68e97b862d831394c5
 
 [licences]
 version = v0.1.0-rc.6
-commit = 2aabd612b6fcb9726c889c174b406d2e90d5661c
+commit = 5707c101cbcbcde95a8e1971d96ea16ffd701503
 repository = https://github.com/gluur/server
 file = licences/
 sha256 = b143c295423b09b55c05e02b6c84be024a537d671ed6d9478d8a3cf9469a5972

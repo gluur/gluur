@@ -58,6 +58,9 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+SLUGS = {"nanokvm": b"auto", "nanokvm-lite": b"none"}  # and the display for the boot loader
+
+
 def lines(path):
     with open(path, encoding="utf-8") as f:
         return [line.rstrip("\n") for line in f if line.strip() and not line.startswith("#")]
@@ -82,8 +85,11 @@ class Card:
         self.modules = "/lib/modules/%s/" % found.group(1)
         mark = self.file("/etc/gluur-board")
         need(mark in (b"", b"nanokvm-lite\n") and bool(mark) == ("/etc/gluur-board" in self.system), "an unknown board in /etc/gluur-board")
-        self.definition = define.load(mark.decode().strip() or "nanokvm")
-        need("\nfor: %s\n" % ", ".join(self.definition.IMAGE.boards) in self.manifest, "the manifest is for another board than the system")
+        found = [s for s in SLUGS if "\nfor: %s\n" % ", ".join(define.load(s).IMAGE.boards) in self.manifest]
+        need(len(found) == 1 and (found[0] == "nanokvm-lite") == bool(mark), "the manifest is for another board than the system")
+        self.definition = define.load(found[0])
+        screens = [line for line in self.boot.get("uEnv.txt", b"").split(b"\n") if line.startswith(b"gluur_screen=")]
+        need(screens == [b"gluur_screen=" + SLUGS[found[0]]], "the boot loader gets another display: %s" % screens)
 
     def file(self, path):
         return self.system.get(path, (0, b""))[1]
@@ -139,6 +145,14 @@ def name_in_network(card, seen):
 def shown_name(card):
     need("--name-file /run/gluur-name" in card.file("/usr/lib/gluur/server-run").decode(), "the server does not know the name")
     need("NAME=/run/gluur-name" in card.file("/usr/lib/gluur/mdns").decode(), "nobody writes the name")
+
+
+@check("own-name")
+def own_name(card):
+    need("--hostname-file /run/gluur-hostname-default" in card.file("/usr/lib/gluur/server-run").decode(), "the server does not offer it")
+    need(b"DEFAULT=/run/gluur-hostname-default" in card.file("/usr/lib/gluur/identity"), "nobody writes the name that the device has by itself")
+    need("identity name" in card.file("/usr/lib/gluur/system-apply").decode(), "the system does not take another name")
+    need(b"/api/hostname" in card.file("/usr/bin/gluur"), "the server has no such setting")
 
 
 @check("ssh-off", live=True)
@@ -239,6 +253,13 @@ def screen(card, seen):
     if seen:
         status, text = seen["ask"]["/api/screen"]
         need(status == 200 and json.loads(text)["possible"], "the page has no settings for the display: %d %s" % (status, text))
+
+
+@check("boot-screen")
+def boot_screen(card):
+    text = card.boot.get("uEnv.txt", b"")
+    need(b"gluur find" in text and b"gluur show ${gluur_screen} starting" in text, "the boot loader shows nothing")
+    need(sha256(card.boot.get("fip.bin", b"")) == card.sums["fip.bin"], "another boot loader, maybe without screens")
 
 
 @check("no-power")
@@ -367,7 +388,7 @@ def versions(card):
 def main():
     if len(sys.argv) not in (2, 4):
         sys.exit(__doc__)
-    known = {name for slug in ("nanokvm", "nanokvm-lite") for name in define.features(define.load(slug))}
+    known = {name for slug in SLUGS for name in define.features(define.load(slug))}
     if known != set(CHECKS):
         sys.exit("FAIL: features and checks are not the same: %s" % sorted(known ^ set(CHECKS)))
     try:

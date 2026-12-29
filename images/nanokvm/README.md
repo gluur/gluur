@@ -3,11 +3,7 @@
 A complete system for these boards, which have the chip SG2002: boot loader, kernel, Alpine Linux, the Gluur server and all firmware.
 
 > [!WARNING]
-> This is a test version. 0.1.0-rc.6 was tested on two devices on 2026-12-29. Each got the system beside its old one, and then restarted
-> 12 times of 12. Its boot loader also started both after the power was off. Keep the card that works now as the way back.
->
-> - **NanoKVM PCIe:** the page is back 32 to 37 seconds after a restart. The clock, the login on UART1, the keyboard, and the virtual drive and CD work.
-> - **NanoKVM Cube:** the page is back after 32 to 33 seconds. The picture has 1920x1080 with 60 pictures a second, or 30 for each of three viewers at once.
+> This is a test version. Keep the card that works now as the way back.
 
     ./build-image.sh INPUTS nanokvm
 
@@ -22,6 +18,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The first visitor chooses name and password of the administrator; nobody after that can
 - The name `gluur.local` in the local network
 - The display shows the name that is announced now, such as `gluur-2.local`
+- The name of the device can be chosen in the web page, and counts at once
 - SSH is off in a new device
 - SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The volume `GLUUR` for settings, which nobody has to use
@@ -45,9 +42,10 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The part of the server that looks for updates reaches only DNS and HTTPS
 - The messages of the start on the serial port UART1, and then a login for root with its password
 - The manifest on the card names the version of each part
+- The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
 This is the list in [`features`](features). A test looks for each of them in a finished image. That does not prove that they work on a
-real board; the note at the top says what does.
+real board.
 
 ## What is ours, and what is closed
 
@@ -192,6 +190,33 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
+### The small display
+
+U-Boot shows what it does on the small display. The line `gluur_screen=` in `uEnv.txt` says which one: `auto` looks for it, `cube` or `pcie` takes that one,
+and `none`, in the image for the Lite, uses none. The search is that of the system, in the same order, see
+[the page of the boot loader](../../soc/sg200x/boot/README.md#display-button-and-usb-drive). Without a display that answers, it stays dark until Linux runs.
+Linux gets `gluur.screen=NAME` if there is a picture.
+
+### The SD card as a USB drive
+
+U-Boot can give the whole card to the computer on the USB port. It erases nothing, and starts only in three ways:
+
+- The file `usb-drive` on partition 1. U-Boot removes it first, and looks whether it is gone, so it counts once.
+- `gluur_once=usb` in the mark. It is also taken out first. The web page has no button for this.
+- The button, held for 10 seconds from the start. Only with a known display, because only then it is known that there is a button.
+
+If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 60 minutes without a
+transfer. Then the device restarts.
+
+> [!WARNING]
+> The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
+> your settings.
+
+### Cards that were written before 0.1.0-rc.6
+
+An update changes neither `fip.bin` nor `uEnv.txt`. With an older card, the display stays dark until Linux runs, and there is no USB drive, also after an update to this version.
+For both, write the image to the card again. That erases the card.
+
 Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
 seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
 trial, the kept system starts then. The guard also restarts the device in order, once, if the server of the kept system runs but has not answered for
@@ -313,10 +338,12 @@ The server shows the web page, defines the USB device and manages the network; t
   the warning in `/etc/conf.d/gluur`.
 - The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. Without one there is no keyboard,
   mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
+- The name of the device is `gluur.local`, or the one from the web page or from `gluur.toml`. A new name counts at once. The router gets it when the device connects
+  the next time, at the latest after a restart.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
 - The small display shows the address and the state. The button of the device wakes it
-  and shows the next page. That works on a NanoKVM PCIe. On older
-  Cubes, where the display is on another bus, it stays dark.
+  and shows the next page. The display was seen working on a NanoKVM PCIe and a NanoKVM Cube. On the board version that the system calls
+  `alpha`, see `/etc/kvm/hw`, it is on I²C bus 1, where the server does not look, so it stays dark.
 - If the server does not start, Ethernet comes up with DHCP after about a minute.
 
 ## If it does not come up
@@ -346,6 +373,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/by_hand.py UBOOT KERNEL OLD.IMG NEW WORK     # tools/install-over-ssh.sh
     images/nanokvm/tests/from_release.py UBOOT KERNEL IMAGE PROGRAMS OLD OLDPROGRAM WORK   # the update from an older version, and back
     images/nanokvm/tests/clock.py UBOOT KERNEL IMAGE KEY WORK   # time servers, from the page and the card, with an answer and without
+    images/nanokvm/tests/hostname.py UBOOT KERNEL IMAGE KEY WORK   # the name of the device, from the page and the card, also when another device has it
     images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back

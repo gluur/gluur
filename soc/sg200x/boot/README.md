@@ -1,7 +1,7 @@
 # Boot loader of the SG200x
 
-This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One file serves the NanoKVM Cube, Lite and PCIe. It was tested on a
-NanoKVM Cube and a NanoKVM PCIe, on 2026-12-29: start from full power-off, restart, and Ethernet.
+This builds `fip.bin`, the first file that an SG2002 reads from the SD card. One file serves the NanoKVM Cube, Lite and PCIe.
+The [tests](#tests) say what was checked.
 
     soc/build.sh sg200x boot              # the result is out/sg200x/boot/pkg/fip.bin
     soc/test.sh sg200x boot               # its tests
@@ -28,7 +28,7 @@ The first stage is Sophgo's, the other two are the versions of scpcom. All are n
 
 - No code that writes fuses, see below.
 - OpenSBI has only the drivers for this chip, and no suspend to memory.
-- U-Boot has no code for a screen, the small display and USB. The small display stays dark until Linux runs.
+- U-Boot has a command of our own, `gluur`: the small display, the button, and the SD card as a USB drive. See below. There is no fastboot, and no code for a screen.
 - U-Boot has no network. It only switches on the network chip inside the SG2002, and Linux sets up the rest and gives it its address.
 - The files for the board are our own, in [`board`](board): device tree, pins, places in the memory, and the options of U-Boot and OpenSBI.
 - No program for the second core, and 75 MB of memory for video. Both are like on the original cards.
@@ -45,6 +45,53 @@ A fuse can be written once. Some of them make the chip refuse every card without
 
 The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The test `boot-fuses` looks for such code in the finished programs, and fails if there is any. It does fail for
 `VARIANT=vendor`. The command `mw` of U-Boot can still write any register by hand.
+
+## Display, button and USB drive
+
+`uEnv.txt` of the image uses these commands. An older `fip.bin` answers `Unknown command` and starts as before.
+
+| Command | What it does |
+|---|---|
+| `gluur find` | Looks for the display, and puts `cube`, `pcie` or `none` into `gluur_screen` |
+| `gluur show DISPLAY SCREEN` | Draws a screen: `starting`, `trial`, `previous`, `other`, `nothing`, `hold`, `release` or `drive` |
+| `gluur button DISPLAY` | True if the button was held for 10 seconds, and then let go within a minute. Without a press it takes no time |
+| `gluur drive DISPLAY` | Gives the whole SD card to the computer on the USB port, to read and to write. The device restarts after an eject, or after 60 minutes without a transfer |
+
+`DISPLAY` is `cube` (128x64) or `pcie` (64x32). With any other name no pin is touched.
+
+The search asks the same questions as the system does later, in the same order. They are only an address on the I2C lines, without a command:
+
+1. Is there a display at 0x3D on the lines of the first series ("alpha")? Then the board is one of those, and gets no picture. The data line of the later
+   boards goes to the reset button of the attached computer there, so it is not touched. On the later boards the lines of the alpha go to the Wi-Fi chip.
+   So U-Boot asks at its very start, while that chip is off for 60 ms anyway.
+2. On the lines of the later boards: 0x3D is the Cube, 0x3C the PCIe. If nobody answers, there is no display.
+
+If the display of an alpha board is broken, U-Boot takes it for a later one, as the system does. The line to the reset button is then pulled low for some
+microseconds, and low is the level that lets go of the button. U-Boot never drives it high.
+
+The search takes 0.8 ms in all. A display that does not answer costs less than 0.2 ms, one that does about 40 ms,
+by calculation from the waits in the code.
+
+The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), and [`board/screen.c`](board/screen.c) sends them to the display.
+
+The USB drive changes nothing on the card by itself. Its number is `1d6b:0104` and its name "Gluur SD card".
+
+When a computer has found the drive, the serial line says `gluur: the computer found the drive`. The lines that begin with `gluur: usb` show registers of
+the clocks, the PHY and the controller: before the drive opens, right after that, and 5 and 10 seconds later. They are for the case that no computer finds it.
+
+> [!WARNING]
+> The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
+> your settings.
+
+Tried on devices on 2026-12-29:
+
+| Part | Device | Result |
+|---|---|---|
+| Search and picture | Cube and PCIe | The right display was found, and shows the picture before Linux starts |
+| USB drive, asked for with the file | PCIe, after a restart, with a Mac | Found at high speed. 20 MB written and read back without a difference. After the eject the device started normally |
+
+Not tried on a device yet: the USB drive on the Cube and after a start from power-off, its end after 60 minutes, a cable that is pulled out and plugged in again, and the button.
+[The table of tests](#tests) says what is checked without a device.
 
 ## What the boot loader decides
 
@@ -76,7 +123,8 @@ The two patches in [`patches/no-fuses`](patches/no-fuses) remove all of it. The 
 | `boot-checksum` | `fip.bin` is the one in [`sha256sums`](sha256sums) |
 | `boot-format` | Places, sizes and checksums in `fip.bin`. [`fipinfo.py`](../scripts/fipinfo.py) also checks other files |
 | `boot-fuses` | No code that writes fuses |
-| `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. The first stage and our OpenSBI need the real chip |
+| `boot-screen` | The screens on a display made of software, which checks every signal: the pictures, the time, and a display that is missing, broken or stops. The pictures are in `out/sg200x/boot/screens` |
+| `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. It also runs `uEnv.txt` of the image, with every way to the USB drive and with a card that takes no writes. The USB drive itself is not in it. The first stage and our OpenSBI need the real chip |
 
 The build of the makers' sources gives warnings, 39 at the moment, all in U-Boot. They are in `out/sg200x/boot/*.log`. None stops the build.
 
@@ -95,7 +143,7 @@ The result is in `out/sg200x/boot-VARIANT/pkg`.
 |---|---|
 | `boot.sh`, the lists and `board` | BSD-3-Clause, like all of our own files. The device tree also GPL-2.0-or-later |
 | `patches/0001-opensbi-no-suspend.patch` | BSD-2-Clause, like OpenSBI |
-| `patches/no-fuses/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
+| `patches/0003-u-boot-usb-drive.patch`, `patches/no-fuses/0002-u-boot-no-fuse-commands.patch` | GPL-2.0-or-later, like U-Boot |
 | `patches/no-fuses/0001-fsbl-never-write-fuses.patch` | GPL-2.0-or-later, like the first stage |
 
 No source and no finished `fip.bin` of others is in this repository. A finished `fip.bin` contains programs under the GPL: who gives it to others also

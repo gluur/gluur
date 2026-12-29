@@ -4,6 +4,7 @@ page: The web page, over HTTPS with a certificate that the device makes itself
 first-administrator: The first visitor chooses name and password of the administrator; nobody after that can
 name: The name `gluur.local` in the local network
 shown-name: The display shows the name that is announced now, such as `gluur-2.local`
+own-name: The name of the device can be chosen in the web page, and counts at once
 ssh-off: SSH is off in a new device
 ssh-login: SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 settings: The volume `GLUUR` for settings, which nobody has to use
@@ -27,3 +28,4 @@ time: The clock is set over the network, from time servers of your choice
 look: The part of the server that looks for updates reaches only DNS and HTTPS
 serial: The messages of the start on the serial port UART1, and then a login for root with its password
 versions: The manifest on the card names the version of each part
+boot-screen: The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has

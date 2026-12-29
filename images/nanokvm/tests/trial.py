@@ -139,6 +139,16 @@ class Device:
                 copies.append(mark.unpack(f.read(512)))
         return max((c for c in copies if c), key=lambda c: c[0])[1:]
 
+    def tried(self):
+        """Whether the mark that counts says that the other system was started once: then U-Boot shows that an update did not stay"""
+        with open(self.disk, "rb") as f:
+            copies = []
+            for sector in mark.FIRST, mark.SECOND:
+                f.seek(sector * 512)
+                data = f.read(512)
+                copies.append((mark.unpack(data), b"\0gluur_tried=yes\0" in data))
+        return max((c for c in copies if c[0]), key=lambda c: c[0][0])[1]
+
     def is_mark(self, what, *want):
         got = self.mark()
         if got != want:
@@ -259,10 +269,22 @@ def main():
         device.is_mark("during the trial", "a", False)
         if device.run("cat /var/lib/gluur/ssh/*.pub") != keys or device.run("cat /data/file /var/lib/gluur/file") != "kept\nkept\n":
             fail("the second system has other settings")
-        took = device.starts("not confirmed", "a", "kept", TRIAL + 300)
+        if not device.tried():
+            fail("the mark does not say that the other system was started")
+        device.starts("not confirmed, for a moment", "a", "kept", TRIAL + 300, page=False)
+        time.sleep(4)
+        if not device.tried():
+            fail("U-Boot says only once that the update did not stay, but nobody could see it")
+        device.off()
+        end, device = device.end, Device(program, disk, key)
+        took = device.starts("not confirmed", "a", "kept")
+        device.end = end
+        if device.tried():
+            fail("U-Boot would say at each start that the update did not stay")
+        device.is_mark("after the trial", "a", False)
         if "Requesting system reboot" not in device.end or "ERROR" in device.end:
             fail("the restart was not in order: " + device.end[-3000:])
-        ok("a trial that the server does not confirm: back in the kept system after %d s; both have the same settings, keys and /data" % took)
+        ok("a trial that the server does not confirm: back in the kept system, also when the plug is pulled then. The mark says so until the server starts. Both systems have the same settings, keys and /data")
 
         device.restart("gluur-card mark a yes")
         device.starts("second trial", "b", "trial", page="ssh")
