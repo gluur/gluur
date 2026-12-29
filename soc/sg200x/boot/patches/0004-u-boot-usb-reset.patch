@@ -1,10 +1,14 @@
 USB port: end the reset of the controller, and 16 bits to the PHY
 
 The computer saw no device. The driver starts the reset of the controller and goes on at
-once. That is right for older versions of this DWC2 core. From version 4.20a on, the core
-stays in reset until the program clears the bit, and what is written before is lost: also
-that the device connects. The driver of Linux, U-Boot since 2025, and the maker's own
-driver in this tree wait for it. All of them also use 16 bits to the PHY on this chip.
+once. That is right for older versions of this DWC2 core. This chip has version 4.20a.
+From that one on, the core stays in reset until the program clears the bit, and what is
+written before is lost: also that the device connects. The driver of Linux, U-Boot since
+2025, and the maker's own driver in this tree wait for it. All of them also use 16 bits to
+the PHY on this chip. If the reset does not end, or the port does not connect, there is an
+error now, and no drive.
+
+The memory for the packets has 3072 words, and the sizes added up to 4096.
 
 Two more things are as in the maker's driver: an endpoint that does not run is not told to
 stop, so that this bit cannot reach the next transfer; and the number of SETUP packets is
@@ -16,9 +20,11 @@ these bits at zero on the NanoKVM Cube and PCIe, and reads the right state from 
 The board switches the clocks of the port on, as Linux does. It no longer writes the
 register at 0x030000b4, which neither Linux nor the maker's driver changes.
 
+No turning line on the serial port while the drive waits.
+
 --- a/u-boot-2021.10/board/cvitek/mars/board.c
 +++ b/u-boot-2021.10/board/cvitek/mars/board.c
-@@ -300,7 +300,7 @@
+@@ -300,32 +300,30 @@
  #ifdef CONFIG_USB_GADGET_DWC2_OTG
  struct dwc2_plat_otg_data cv182x_otg_data = {
  	.regs_otg = USB_BASE,
@@ -26,8 +32,11 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
 +	.usb_gusbcfg    = 0x40081408,	/* 16 bits to the PHY */
  	.rx_fifo_sz     = 512,
  	.np_tx_fifo_sz  = 512,
- 	.tx_fifo_sz     = 512,
-@@ -310,22 +310,20 @@
+-	.tx_fifo_sz     = 512,
++	.tx_fifo_sz     = 256,	/* six of them; all have to fit into 3072 words */
+ };
+ 
+ int board_usb_init(int index, enum usb_init_type init)
  {
  	u32 value;
  
@@ -58,46 +67,84 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  }
 --- a/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg.c
 +++ b/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg.c
-@@ -450,19 +450,47 @@
+@@ -114,7 +114,7 @@
+ 			  struct usb_gadget_driver *driver);
+ static int udc_enable(struct dwc2_udc *dev);
+ static void udc_set_address(struct dwc2_udc *dev, unsigned char address);
+-static void reconfig_usbd(struct dwc2_udc *dev);
++static int reconfig_usbd(struct dwc2_udc *dev);
+ static void set_max_pktsize(struct dwc2_udc *dev, enum usb_device_speed speed);
+ static void nuke(struct dwc2_ep *ep, int status);
+ static int dwc2_udc_set_halt(struct usb_ep *_ep, int value);
+@@ -221,10 +221,14 @@
+  */
+ static int udc_enable(struct dwc2_udc *dev)
+ {
++	int ret;
++
+ 	debug_cond(DEBUG_SETUP != 0, "%s: %p\n", __func__, dev);
+ 
+ 	otg_phy_init(dev);
+-	reconfig_usbd(dev);
++	ret = reconfig_usbd(dev);
++	if (ret)
++		return ret;
+ 
+ 	debug_cond(DEBUG_SETUP != 0,
+ 		   "DWC2 USB 2.0 OTG Controller Core Initialized : 0x%x\n",
+@@ -278,9 +282,12 @@
+ 
+ 	debug_cond(DEBUG_SETUP != 0,
+ 		   "Registered gadget driver %s\n", dev->gadget.name);
+-	udc_enable(dev);
+-
+-	return 0;
++	retval = udc_enable(dev);
++	if (retval) {
++		driver->unbind(&dev->gadget);
++		dev->driver = 0;
++	}
++	return retval;
+ }
+ 
+ /*
+@@ -450,19 +457,44 @@
  	udc_reinit(dev);
  }
  
-+static int wait_reset(u32 bit, int set)
-+{
-+	int i;
-+
+-static void reconfig_usbd(struct dwc2_udc *dev)
++/*
++ * Up to version 4.10a the core ends its reset by itself, and clears the bit. From 4.20a on it
++ * says that it is done, and stays in reset until we clear the bit. What is written before that
++ * is lost, and the version reads as something else. So go by what the core does.
++ */
++static int core_reset(void)
+ {
+-	/* 2. Soft-reset OTG Core and then unreset again. */
++	u32 state;
+ 	int i;
+-	unsigned int uTemp = CORE_SOFT_RESET;
+ 
+-	writel(uTemp, &reg->grstctl);
++	writel(CORE_SOFT_RESET, &reg->grstctl);
 +	for (i = 0; i < 10000; i++) {
-+		if (!(readl(&reg->grstctl) & bit) == !set)
-+			return 0;
 +		udelay(1);
++		state = readl(&reg->grstctl);
++		if (state & CORE_SOFT_RESET) {
++			if (state & CORE_SOFT_RESET_DONE)
++				writel(CORE_SOFT_RESET_DONE, &reg->grstctl);
++		} else if (state & AHB_MASTER_IDLE) {
++			return 0;
++		}
 +	}
-+	printf("USB: reset of the controller, GRSTCTL %08x\n", readl(&reg->grstctl));
++	printf("USB: the reset of the controller does not end, GRSTCTL %08x\n", state);
 +	return -ETIMEDOUT;
 +}
 +
-+/*
-+ * Up to version 4.10a the core ends its reset by itself. From 4.20a on it says that it is
-+ * done, and stays in reset until the bit is cleared. What is written before that is lost.
-+ */
-+static void core_reset(void)
++static int reconfig_usbd(struct dwc2_udc *dev)
 +{
-+	writel(CORE_SOFT_RESET, &reg->grstctl);
-+	if ((readl(&reg->gsnpsid) & 0xffff) < 0x420a) {
-+		wait_reset(CORE_SOFT_RESET, 0);
-+	} else {
-+		wait_reset(CORE_SOFT_RESET_DONE, 1);
-+		writel(CORE_SOFT_RESET_DONE, &reg->grstctl);
-+	}
-+	wait_reset(AHB_MASTER_IDLE, 1);
-+}
-+
- static void reconfig_usbd(struct dwc2_udc *dev)
- {
- 	/* 2. Soft-reset OTG Core and then unreset again. */
- 	int i;
--	unsigned int uTemp = CORE_SOFT_RESET;
--
--	writel(uTemp, &reg->grstctl);
++	/* 2. Soft-reset OTG Core and then unreset again. */
++	int i;
 +	unsigned int uTemp;
  	uint32_t dflt_gusbcfg;
  	uint32_t rx_fifo_sz, tx_fifo_sz, np_tx_fifo_sz;
@@ -105,11 +152,12 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  	int pdata_hw_ep;
  
  	debug("Reseting OTG controller\n");
-+	core_reset();
++	if (core_reset())
++		return -ETIMEDOUT;
  
  	dflt_gusbcfg =
  		0<<15		/* PHY Low Power Clock sel*/
-@@ -507,12 +535,12 @@
+@@ -507,12 +539,12 @@
  	writel(GINTMSK_INIT, &reg->gintmsk);
  
  	/* 7. Set NAK bit of EP0, EP1, EP2*/
@@ -126,7 +174,7 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  	}
  
  	/* 8. Unmask EPO interrupts*/
-@@ -574,7 +602,7 @@
+@@ -574,11 +606,17 @@
  	/* 13. Clear NAK bit of EP0, EP1, EP2*/
  	/* For Slave mode*/
  	/* EP0: Control OUT */
@@ -135,20 +183,19 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  	       &reg->out_endp[EP0_CON].doepctl);
  
  	/* 14. Initialize OTG Link Core.*/
+ 	writel(GAHBCFG_INIT, &reg->gahbcfg);
++
++	if (readl(&reg->dctl) & SOFT_DISCONNECT) {
++		printf("USB: the port does not connect, DCTL %08x\n", readl(&reg->dctl));
++		return -EIO;
++	}
++	return 0;
+ }
+ 
+ static void set_max_pktsize(struct dwc2_udc *dev, enum usb_device_speed speed)
 --- a/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg_regs.h
 +++ b/u-boot-2021.10/drivers/usb/gadget/dwc2_udc_otg_regs.h
-@@ -63,7 +63,9 @@
- 	u32 gnptxfsiz; /* Non-Periodic Transmit FIFO Size */
- 	u8  res0[12];
- 	u32 ggpio;     /* 0x038 */
--	u8  res1[20];
-+	u8  res1[4];
-+	u32 gsnpsid; /* 0x040: version of the core */
-+	u8  res7[12];
- 	u32 ghwcfg4; /* User HW Config4 */
- 	u8  res2[176];
- 	u32 dieptxf[15]; /* Device Periodic Transmit FIFO size register */
-@@ -118,6 +120,7 @@
+@@ -118,6 +118,7 @@
  /* DWC2_UDC_OTG_GRSTCTL */
  #define AHB_MASTER_IDLE		(1u<<31)
  #define CORE_SOFT_RESET		(0x1<<0)
@@ -156,7 +203,7 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  
  /* DWC2_UDC_OTG_GINTSTS/DWC2_UDC_OTG_GINTMSK core interrupt register */
  #define INT_RESUME			(1u<<31)
-@@ -273,6 +276,7 @@
+@@ -273,6 +274,7 @@
  
  /* Device OUT Endpoint X Transfer Size Register (DOEPTSIZX) */
  #define DOEPT_SIZ_PKT_CNT(x)                      (x << 19)
@@ -232,3 +279,48 @@ register at 0x030000b4, which neither Linux nor the maker's driver changes.
  	       &reg->in_endp[EP0_CON].diepctl);
  	dev->ep0state = WAIT_FOR_NULL_COMPLETE;
  
+--- a/u-boot-2021.10/drivers/usb/gadget/f_mass_storage.c
++++ b/u-boot-2021.10/drivers/usb/gadget/f_mass_storage.c
+@@ -624,34 +624,6 @@
+ #define START_TRANSFER(common, ep_name, req, pbusy, state)		\
+ 	START_TRANSFER_OR(common, ep_name, req, pbusy, state) (void)0
+ 
+-static void busy_indicator(void)
+-{
+-	static int state;
+-
+-	switch (state) {
+-	case 0:
+-		puts("\r|"); break;
+-	case 1:
+-		puts("\r/"); break;
+-	case 2:
+-		puts("\r-"); break;
+-	case 3:
+-		puts("\r\\"); break;
+-	case 4:
+-		puts("\r|"); break;
+-	case 5:
+-		puts("\r/"); break;
+-	case 6:
+-		puts("\r-"); break;
+-	case 7:
+-		puts("\r\\"); break;
+-	default:
+-		state = 0;
+-	}
+-	if (state++ == 8)
+-		state = 0;
+-}
+-
+ static int sleep_thread(struct fsg_common *common)
+ {
+ 	int	rc = 0;
+@@ -663,7 +635,6 @@
+ 			break;
+ 
+ 		if (++i == 20000) {
+-			busy_indicator();
+ 			i = 0;
+ 			k++;
+ 		}
