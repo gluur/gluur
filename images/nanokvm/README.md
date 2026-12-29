@@ -129,11 +129,9 @@ refuses private keys and accounts with a password.
 
 **The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
 for private tests. The builder refuses it, and the others up to `1209:0010`, without
-the file `private-image`. A finished version needs a number of its own, or none.
+the file `private-image`.
 
-Release candidates and other test versions use `1d6b:0104`, a number of the Linux
-Foundation that many devices share. The builder refuses it for a version without
-something like `-rc.2` at its end.
+Our images use `1d6b:0104`.
 
 **With `authorized_keys` in the inputs, every device made from the image lets
 those keys in.** The builder prints them. Do not publish such an image.

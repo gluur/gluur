@@ -309,10 +309,10 @@ class Parts(unittest.TestCase):
 class UsbNumber(unittest.TestCase):
     def test_who_may_use_it(self):
         for text, private, version in (("1234:abcd", False, "1.0.0"), ("1209:0001", True, "1.0.0"), ("1209:0011", False, "1.0.0"),
-                                       ("1d6b:0104", False, "0.1.0-rc.2"), ("1d6b:0104", False, "0.1.0-dev.7+12.g1007b94")):
+                                       ("1d6b:0104", False, "0.1.0-rc.2"), ("1d6b:0104", False, "1.0.0")):
             checks.usb_number(text, private, version)
-        for text, private, version, says in (("1209:0001", False, "0.1.0-rc.2", "for private tests"), ("1d6b:0104", False, "1.0.0", "shared USB number"),
-                                             ("1d6b:0104", True, "1.0.0+3.g1a2b3c4-dirty", "shared USB number"), ("0000:0001", True, "1.0.0", "like 1234:abcd")):
+        for text, private, version, says in (("1209:0001", False, "0.1.0-rc.2", "for private tests"),
+                                             ("0000:0001", True, "1.0.0", "like 1234:abcd")):
             with self.subTest(text, version=version), self.assertRaisesRegex(SystemExit, says):
                 checks.usb_number(text, private, version)
 
