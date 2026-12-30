@@ -9,7 +9,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM and the Jet
     soc/test.sh rv1106 boot-source        # builds it from that archive, and compares
 
 > [!WARNING]
-> This is in development, and was not tried on a device yet.
+> This is in development. It starts on a PicoKVM; nobody tried it on a JetKVM yet.
 
 ## Where it goes
 
@@ -46,7 +46,12 @@ After a start from a card, the start command does not use the eMMC, and Linux ge
 The first stage and U-Boot do initialise it and may read it. We found no write to it on this way, but did not check all of U-Boot. After a start from the
 eMMC, U-Boot switches it on in the device tree for Linux. Linux finds `gluur.storage=0` (eMMC) or `1` (card) in its command line.
 
-Where the chip itself looks first, the card or the eMMC, is not documented, and was not tried yet.
+The chip looks at the eMMC first. On a PicoKVM with the original system on its eMMC, that first stage finds our U-Boot on the card and starts it.
+
+`bootm` of this version has two traps, which `card/uenv.txt` of the images avoids:
+
+- With only one argument, code of Rockchip takes over, which does not know the name of a configuration after the `#`. A `-` for "no ramdisk" prevents that.
+- The device tree stays where it is in the package, unless `fdt_high` has an address. Linux wants an address divisible by 8 and stops without a word otherwise.
 
 ## Tests
 

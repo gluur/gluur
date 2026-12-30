@@ -31,7 +31,7 @@ IMAGE = Image(
     ),
     firmware=(Firmware(MEMORY),),
     options=("usb-id", "authorized_keys"),
-    modules=("tc358743.ko", "phy-rockchip-inno-csidphy.ko", "dw-mipi-csi2rx.ko", "rockchip-cif.ko", "rockchip-vepu540c.ko", "rockchip-rga.ko",
+    modules=("tc358743.ko", "rk628-csi.ko", "hdmi-bridge-prober.ko", "phy-rockchip-inno-csidphy.ko", "dw-mipi-csi2rx.ko", "rockchip-cif.ko", "rockchip-vepu540c.ko", "rockchip-rga.ko",
              "rk3_crypto.ko", "panel-mipi-dbi.ko"),
     disk=(
         Raw("first stage", start=rockchip.START, size=8 * MB - rockchip.START),
@@ -40,7 +40,7 @@ IMAGE = Image(
         Fat("boot", number=1, start=16 * MB, size=16 * MB, label="boot", kind=0x0c, active=True),
     ) + tuple(part for part in NANOKVM.IMAGE.disk if part.name != "boot"),
     update=("kernel", "system"),
-    warning="this image has never started on a real board",
+    warning="this image was only started from a card, never from the eMMC of a board",
 )
 
 
@@ -74,6 +74,10 @@ def assemble(b):
     b.file("boot", "manifest.txt", b.manifest)
     if b.keys:
         b.file("boot", "authorized_keys", b.keys)
+    # macOS then leaves these two alone: no index for its search, and no list of changes.
+    for part in "boot", "settings":
+        b.file(part, ".metadata_never_index", b"")
+        b.file(part, ".fseventsd/no_log", b"")
     with open(define.own(NANOKVM, "card/gluur.toml.example"), "rb") as f:
         example = f.read()
     for name, data in ("README.txt", b.own("card/README.txt")), ("gluur.toml.example", example):

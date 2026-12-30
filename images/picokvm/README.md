@@ -4,8 +4,8 @@ A complete system for this board, which has the chip RV1106 of Rockchip and stor
 and the Gluur server.
 
 > [!WARNING]
-> **This was not tried on a device yet.** It is only for people who have a serial cable
-> and can put the original software back. Begin with the [test card](../picokvm-test/README.md).
+> **This is in development.** It was only started from a card, never from the eMMC of the board. It is for people who
+> can put the original software back. Begin with the [test card](../picokvm-test/README.md).
 
     images/picokvm/inputs.sh ALPINE GLUUR
     ./build-image.sh out/rv1106/inputs picokvm

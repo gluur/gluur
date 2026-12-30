@@ -42,7 +42,8 @@
 
 &panel {
 	dc-gpios = <&gpio1 RK_PC4 GPIO_ACTIVE_HIGH>;
-	reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
+	/* The display driver of Linux takes "active" for a panel that works */
+	reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_HIGH>;
 	/* Luckfox uses 50 MHz. Slower is enough, and safe for the first start */
 	spi-max-frequency = <40000000>;
 	width-mm = <28>;
@@ -68,30 +69,107 @@
 	status = "okay";
 };
 
-/* As in Luckfox's system 0.1.10. The tree of the Lite in Linux has GPIO3 PC5 */
+/*
+ * The board comes with one of two HDMI receivers, a TC358743 or an RK628F, with
+ * the same clock, reset line and data lanes. The prober enables the one that
+ * answers. The pins that both need belong to the bus, for as long as it is not
+ * known which one it is.
+ */
+/ {
+	hdmi-bridge-prober {
+		compatible = "gluur,hdmi-bridge-prober";
+		clocks = <&cru MCLK_REF_MIPI0>;
+		reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&csi_in {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	/*
+	 * Four lanes give no picture with this chip, two do. Two are enough for
+	 * 1920x1200 at 60 Hz.
+	 */
+	csi_input_rk628: endpoint@1 {
+		reg = <1>;
+		bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+		data-lanes = <1 2>;
+		remote-endpoint = <&hdmi_rk628_out>;
+	};
+};
+
+/* The reset line as in Luckfox's system 0.1.10. The tree of the Lite in Linux has GPIO3 PC5 */
 &hdmi_rx {
+	/delete-property/ pinctrl-names;
+	/delete-property/ pinctrl-0;
 	reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
-	pinctrl-0 = <&mipi_refclk_out0 &hdmiin_reset>;
+	status = "fail-needs-probe";
 };
 
 &i2c4 {
 	/* As in Luckfox's system */
 	clock-frequency = <100000>;
+	pinctrl-0 = <&i2c4m2_xfer &mipi_refclk_out0 &hdmiin_reset>;
 
-	/* The Lite has the reset line of this chip where the power is here */
+	hdmi-bridge@50 {
+		compatible = "rockchip,rk628-csi-v4l2";
+		reg = <0x50>;
+		clocks = <&cru MCLK_REF_MIPI0>;
+		clock-names = "soc_24M";
+		interrupt-parent = <&gpio2>;
+		interrupts = <RK_PA4 IRQ_TYPE_LEVEL_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&hdmiin_irq &hdmiin_plug>;
+		reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
+		plugin-det-gpios = <&gpio3 RK_PD1 GPIO_ACTIVE_LOW>;
+		i2s-enable-default;
+		status = "fail-needs-probe";
+
+		port {
+			hdmi_rk628_out: endpoint {
+				clock-lanes = <0>;
+				data-lanes = <1 2>;
+				remote-endpoint = <&csi_input_rk628>;
+			};
+		};
+	};
+
+	/*
+	 * The Lite has the reset line of this chip where the power of the HDMI
+	 * receiver is here, and its interrupt line where the plug of the HDMI
+	 * cable is. Luckfox names neither for this board, so the driver asks.
+	 */
 	touchscreen@15 {
+		/delete-property/ interrupt-parent;
+		/delete-property/ interrupts;
+		/delete-property/ pinctrl-names;
+		/delete-property/ pinctrl-0;
 		/delete-property/ reset-gpios;
 	};
 };
 
-&touch_pins {
-	rockchip,pins = <3 RK_PD1 RK_FUNC_GPIO &pcfg_pull_none>;
+/* The lights of the network socket: green for the network, yellow for storage */
+&{/leds/led-green} {
+	linux,default-trigger = "netdev";
+};
+
+&{/leds/led-yellow} {
+	linux,default-trigger = "disk-activity";
 };
 
 &pinctrl {
 	hdmiin {
 		hdmiin_power: hdmiin-power {
 			rockchip,pins = <3 RK_PD2 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		hdmiin_irq: hdmiin-irq {
+			rockchip,pins = <2 RK_PA4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		hdmiin_plug: hdmiin-plug {
+			rockchip,pins = <3 RK_PD1 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 
 		hdmiin_reset: hdmiin-reset {

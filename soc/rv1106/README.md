@@ -3,7 +3,7 @@
 Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development, and was not tried on a device yet.
+> This is in development. It starts on a PicoKVM; nobody tried it on a JetKVM yet.
 
 ## What comes from where
 
@@ -12,7 +12,8 @@ Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for th
 | Processor, SD card and eMMC, USB, GPIO, serial | Linux | GPL-2.0 |
 | Clocks, network, camera interface, encoder, scaler, sound, encryption, NPU, temperature, clock and the device tree of the chip | [NanoKVM-OS, pull request 1552](sources.conf): 41 patches. Four of them are for Linux 7.4; `kernel/adapted` has them for 7.3, with the same changes | GPL-2.0 |
 | Configuration | The one of NanoKVM-OS, with what our boards need (`kernel/config`) | GPL-2.0 |
-| Two corrections: a division in the encoder driver, and room for the six clocks of the camera interface | Ours, `kernel/patches` | GPL-2.0 |
+| Driver for the RK628 HDMI receiver, which some PicoKVMs have | [Rockchip](https://github.com/rockchip-linux/kernel), adapted, `kernel/patches/0047` and `0051` | GPL-2.0 |
+| Corrections for the encoder, the camera interface, the touch panel and the USB clock, the choice of the HDMI receiver, and the light for storage | Ours, `kernel/patches` | GPL-2.0 |
 | Sound from HDMI still works after the source was silent | Linux 7.4, `../common/linux/patches/backport/0002` | GPL-2.0 |
 | Device trees of the JetKVM and the PicoKVM | Ours. Each file names its sources | GPL-2.0 or MIT |
 | Commands that start the display | Ours, `firmware/make-st7789v.py` | BSD-3-Clause |
@@ -46,5 +47,5 @@ USB, the SD card, DMA, sound and the display do not start there; `tests/vm/init.
   the original kernel (`/sys/class/regulator`) first.
 - **eMMC** of the JetKVM runs at 52 MHz at most, the careful choice.
 - The EEPROM of the JetKVM is read-only here, because we do not know what is in it.
-- **Display.** The picture, its direction, the colours, the backlight and the touch panel were not tried on a device yet.
+- **Display.** The picture, its direction, the colours, the backlight and the touch panel work on a PicoKVM. The JetKVM was not tried yet.
 - The boot loader is in [`boot`](boot/README.md).

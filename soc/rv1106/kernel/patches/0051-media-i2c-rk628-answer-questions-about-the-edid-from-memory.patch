@@ -1,0 +1,63 @@
+Subject: [PATCH] media: i2c: rk628: answer questions about the EDID from memory
+
+The source reads the EDID from the memory of the chip, and gets garbage while the
+driver reads there. A computer that looked just when a program asked for the EDID
+found "EDID has corrupt header" and fell back to 1024x768, until the next change of
+the EDID. The driver now keeps a copy of what it wrote.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/i2c/rk628/rk628_csi_v4l2.c b/drivers/media/i2c/rk628/rk628_csi_v4l2.c
+--- a/drivers/media/i2c/rk628/rk628_csi_v4l2.c
++++ b/drivers/media/i2c/rk628/rk628_csi_v4l2.c
+@@ -66,6 +66,7 @@
+ 	/* The state of the chip. The interrupts do not take it. */
+ 	struct mutex confctl_mutex;
+ 	u8 edid_blocks_written;
++	u8 edid[EDID_NUM_BLOCKS_MAX * EDID_BLOCK_SIZE];
+ 	u64 lane_mbps;
+ 	u8 csi_lanes_in_use;
+ 	int hdmirx_irq;
+@@ -1568,7 +1569,6 @@
+ static int rk628_csi_g_edid(struct v4l2_subdev *sd, struct v4l2_subdev_edid *edid)
+ {
+ 	struct rk628_csi *csi = to_csi(sd);
+-	u32 i, val;
+ 
+ 	memset(edid->reserved, 0, sizeof(edid->reserved));
+ 
+@@ -1591,17 +1591,12 @@
+ 	if (edid->start_block + edid->blocks > csi->edid_blocks_written)
+ 		edid->blocks = csi->edid_blocks_written - edid->start_block;
+ 
+-	/* the source cannot read it at the same time */
+-	rk628_i2c_update_bits(csi->rk628, GRF_SYSTEM_CON0,
+-			      SW_ADAPTER_I2CSLADR_MASK | SW_EDID_MODE_MASK,
+-			      SW_ADAPTER_I2CSLADR(0) | SW_EDID_MODE(1));
+-	for (i = 0; i < edid->blocks * EDID_BLOCK_SIZE; i++) {
+-		rk628_i2c_read(csi->rk628, EDID_BASE +
+-			       (edid->start_block * EDID_BLOCK_SIZE + i) * 4, &val);
+-		edid->edid[i] = val;
+-	}
+-	rk628_i2c_update_bits(csi->rk628, GRF_SYSTEM_CON0,
+-			      SW_EDID_MODE_MASK, SW_EDID_MODE(0));
++	/*
++	 * Not from the chip: the source gets garbage while we read there,
++	 * and then falls back to 1024x768.
++	 */
++	memcpy(edid->edid, csi->edid + edid->start_block * EDID_BLOCK_SIZE,
++	       edid->blocks * EDID_BLOCK_SIZE);
+ 
+ 	return 0;
+ }
+@@ -1639,6 +1634,7 @@
+ 	rk628_i2c_update_bits(csi->rk628, GRF_SYSTEM_CON0,
+ 			      SW_ADAPTER_I2CSLADR_MASK | SW_EDID_MODE_MASK,
+ 			      SW_ADAPTER_I2CSLADR(0) | SW_EDID_MODE(0));
++	memcpy(csi->edid, edid->edid, edid->blocks * EDID_BLOCK_SIZE);
+ 	csi->edid_blocks_written = edid->blocks;
+ 
+ 	/* long enough without hotplug that the source reads it again */

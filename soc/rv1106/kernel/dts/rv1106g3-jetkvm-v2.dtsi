@@ -112,7 +112,8 @@
 
 &panel {
 	dc-gpios = <&gpio2 RK_PB1 GPIO_ACTIVE_HIGH>;
-	reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
+	/* The display driver of Linux takes "active" for a panel that works */
+	reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_HIGH>;
 	spi-max-frequency = <20000000>;
 	width-mm = <28>;
 	height-mm = <35>;

@@ -10,7 +10,7 @@ BOARDS="rv1106g3-jetkvm-v2 rv1106g3-jetkvm-v2-sdmmc rv1106g3-luckfox-picokvm rv1
 CHIP_STAGES=bootfit
 VM_CFLAGS="-march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard"
 # The test starts these, with the modules that they need.
-VM_MODULES="tc358743 phy-rockchip-inno-csidphy dw-mipi-csi2rx rockchip-cif
+VM_MODULES="tc358743 rk628-csi hdmi-bridge-prober phy-rockchip-inno-csidphy dw-mipi-csi2rx rockchip-cif
 	rockchip-vepu540c rockchip-rga rk3_crypto rocket at24 pwm_bl
 	panel-mipi-dbi edt-ft5x06 hynitron-cst816x
 	videobuf2-vmalloc"
@@ -39,6 +39,7 @@ stage_bootfit() {
 
 # The commands that start the display: they belong into /lib/firmware.
 chip_package() {
+	cmp "$W/bootfit/$IMAGE" "$W/out/arch/$ARCH/boot/$IMAGE" || { echo "boot.fit has an older kernel: run the stage bootfit" >&2; exit 1; }
 	cp "$W/bootfit/boot.fit" "$1/"
 	python3 -B "$here/firmware/make-st7789v.py" "$1/gluur,st7789v.bin"
 }

@@ -1,0 +1,189 @@
+Subject: [PATCH] media: i2c: find out which HDMI receiver a board has
+
+The Luckfox PicoKVM comes with a Toshiba TC358743 or a Rockchip RK628F, at the
+same place. One device tree has both, and the driver of the one that answers is
+started. The MIPI receiver then takes the first connection with a device that is
+enabled, and waits as long as there is none.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/i2c/hdmi-bridge-prober.c b/drivers/media/i2c/hdmi-bridge-prober.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/media/i2c/hdmi-bridge-prober.c
+@@ -0,0 +1,117 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Finds out which HDMI receiver a board has.
++ *
++ * Some boards are sold with one of several receivers on the same I2C bus, with
++ * the same reset line. The device tree has a node for each, named hdmi-bridge,
++ * with the status "fail-needs-probe". This driver takes the receivers out of
++ * reset and enables the node of the one that answers.
++ *
++ * Copyright (c) 2026, The Gluur authors
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c-of-prober.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++
++struct hdmi_bridge_prober {
++	struct clk *clk;
++	struct gpio_desc *reset;
++};
++
++static int hdmi_bridge_prober_enable(struct device *dev,
++				     struct device_node *bus_node, void *data)
++{
++	struct hdmi_bridge_prober *p = data;
++	int ret;
++
++	/* Not all receivers answer without their clock */
++	p->clk = clk_get_optional(dev, NULL);
++	if (IS_ERR(p->clk))
++		return PTR_ERR(p->clk);
++
++	ret = clk_prepare_enable(p->clk);
++	if (ret)
++		goto err_clk_put;
++
++	p->reset = gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(p->reset)) {
++		ret = PTR_ERR(p->reset);
++		goto err_clk_disable;
++	}
++
++	msleep(20);
++	gpiod_set_value_cansleep(p->reset, 0);
++	msleep(50);
++	return 0;
++
++err_clk_disable:
++	clk_disable_unprepare(p->clk);
++err_clk_put:
++	clk_put(p->clk);
++	return ret;
++}
++
++/* The driver of the receiver wants the reset line for itself */
++static void hdmi_bridge_prober_cleanup_early(struct device *dev, void *data)
++{
++	struct hdmi_bridge_prober *p = data;
++
++	gpiod_put(p->reset);
++	p->reset = NULL;
++}
++
++static void hdmi_bridge_prober_cleanup(struct device *dev, void *data)
++{
++	struct hdmi_bridge_prober *p = data;
++
++	gpiod_put(p->reset);
++	clk_disable_unprepare(p->clk);
++	clk_put(p->clk);
++}
++
++static const struct i2c_of_probe_ops hdmi_bridge_prober_ops = {
++	.enable = hdmi_bridge_prober_enable,
++	.cleanup_early = hdmi_bridge_prober_cleanup_early,
++	.cleanup = hdmi_bridge_prober_cleanup,
++};
++
++static const struct i2c_of_probe_cfg hdmi_bridge_prober_cfg = {
++	.ops = &hdmi_bridge_prober_ops,
++	.type = "hdmi-bridge",
++};
++
++static int hdmi_bridge_prober_probe(struct platform_device *pdev)
++{
++	struct hdmi_bridge_prober p = {};
++	int ret;
++
++	ret = i2c_of_probe_component(&pdev->dev, &hdmi_bridge_prober_cfg, &p);
++	if (ret)
++		return dev_err_probe(&pdev->dev, ret,
++				     "cannot look for the HDMI receiver\n");
++	return 0;
++}
++
++static const struct of_device_id hdmi_bridge_prober_of_match[] = {
++	{ .compatible = "gluur,hdmi-bridge-prober" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, hdmi_bridge_prober_of_match);
++
++static struct platform_driver hdmi_bridge_prober_driver = {
++	.probe = hdmi_bridge_prober_probe,
++	.driver = {
++		.name = "hdmi-bridge-prober",
++		.of_match_table = hdmi_bridge_prober_of_match,
++	},
++};
++module_platform_driver(hdmi_bridge_prober_driver);
++
++MODULE_DESCRIPTION("Finds out which HDMI receiver a board has");
++MODULE_LICENSE("GPL");
++MODULE_IMPORT_NS("I2C_OF_PROBER");
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+--- a/drivers/media/i2c/Kconfig
++++ b/drivers/media/i2c/Kconfig
+@@ -1367,6 +1367,17 @@
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called saa7115.
+ 
++config VIDEO_HDMI_BRIDGE_PROBER
++	tristate "Find out which HDMI receiver a board has"
++	depends on VIDEO_DEV && I2C && OF
++	select OF_DYNAMIC
++	help
++	  For boards that are sold with one of several HDMI receivers. Their
++	  device tree has all of them; this driver enables the one that is there.
++
++	  To compile this driver as a module, choose M here: the
++	  module will be called hdmi-bridge-prober.
++
+ config VIDEO_TC358743
+ 	tristate "Toshiba TC358743 decoder"
+ 	depends on VIDEO_DEV && I2C
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+--- a/drivers/media/i2c/Makefile
++++ b/drivers/media/i2c/Makefile
+@@ -42,6 +42,7 @@
+ obj-$(CONFIG_VIDEO_GC05A2) += gc05a2.o
+ obj-$(CONFIG_VIDEO_GC08A3) += gc08a3.o
+ obj-$(CONFIG_VIDEO_GC2145) += gc2145.o
++obj-$(CONFIG_VIDEO_HDMI_BRIDGE_PROBER) += hdmi-bridge-prober.o
+ obj-$(CONFIG_VIDEO_HI556) += hi556.o
+ obj-$(CONFIG_VIDEO_HI846) += hi846.o
+ obj-$(CONFIG_VIDEO_HI847) += hi847.o
+diff --git a/drivers/media/platform/synopsys/dw-mipi-csi2rx.c b/drivers/media/platform/synopsys/dw-mipi-csi2rx.c
+--- a/drivers/media/platform/synopsys/dw-mipi-csi2rx.c
++++ b/drivers/media/platform/synopsys/dw-mipi-csi2rx.c
+@@ -724,9 +724,16 @@
+ 	int ret;
+ 
+ 	struct fwnode_handle *ep __free(fwnode_handle) =
+-		fwnode_graph_get_endpoint_by_id(dev_fwnode(dev), 0, 0, 0);
+-	if (!ep)
+-		return dev_err_probe(dev, -ENODEV, "failed to get endpoint\n");
++		fwnode_graph_get_endpoint_by_id(dev_fwnode(dev), 0, 0,
++						FWNODE_GRAPH_ENDPOINT_NEXT);
++	if (!ep) {
++		/* A sensor that is not enabled yet: which one it is, is not known */
++		ep = fwnode_graph_get_endpoint_by_id(dev_fwnode(dev), 0, 0,
++						     FWNODE_GRAPH_ENDPOINT_NEXT |
++						     FWNODE_GRAPH_DEVICE_DISABLED);
++		return dev_err_probe(dev, ep ? -EPROBE_DEFER : -ENODEV,
++				     "failed to get endpoint\n");
++	}
+ 
+ 	vep.bus_type = V4L2_MBUS_UNKNOWN;
+ 	ret = v4l2_fwnode_endpoint_parse(ep, &vep);

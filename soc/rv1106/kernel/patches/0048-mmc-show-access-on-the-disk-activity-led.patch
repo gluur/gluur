@@ -1,0 +1,35 @@
+Subject: [PATCH] mmc: show access on the "disk-activity" LED
+
+The trigger of a card has the name of its host, is only for that host, and is too
+short to be seen. "disk-activity" blinks, and works for the eMMC and a card.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/leds/trigger/Kconfig b/drivers/leds/trigger/Kconfig
+--- a/drivers/leds/trigger/Kconfig
++++ b/drivers/leds/trigger/Kconfig
+@@ -34,7 +34,7 @@
+ 
+ config LEDS_TRIGGER_DISK
+ 	bool "LED Disk Trigger"
+-	depends on ATA
++	depends on ATA || MMC
+ 	help
+ 	  This allows LEDs to be controlled by disk activity.
+ 	  If unsure, say Y.
+diff --git a/drivers/mmc/core/core.c b/drivers/mmc/core/core.c
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -359,6 +359,9 @@
+ 		mmc_uhs2_prepare_cmd(host, mrq);
+ 
+ 	led_trigger_event(host->led, LED_FULL);
++	/* One light for all cards, and long enough to be seen */
++	if (mrq->data)
++		ledtrig_disk_activity(mrq->data->flags & MMC_DATA_WRITE);
+ 	__mmc_start_request(host, mrq);
+ 
+ 	return 0;

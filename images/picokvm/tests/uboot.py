@@ -60,7 +60,12 @@ def main():
     base.CONSOLE, base.FILE = "ttyS2,115200", "uenv.txt"
     base.IN_KERNEL = 0x140
     with open(os.path.join(HERE, "..", "card", "uenv.txt"), "rb") as f:
-        base.SCRIPT = f.read().replace(b"@BOARD@", BOARD.encode()).replace(b"gluur_memory=02008000", b"gluur_memory=82008000")
+        base.SCRIPT = f.read().replace(b"@BOARD@", BOARD.encode())
+    # The memory of this machine begins at 0x80000000.
+    for there, here in (b"gluur_memory=02008000", b"gluur_memory=82008000"), (b"gluur_tree=0a000000", b"gluur_tree=8a000000"):
+        if there not in base.SCRIPT:
+            sys.exit("FAIL: uenv.txt has no %s" % there.decode())
+        base.SCRIPT = base.SCRIPT.replace(there, here)
     # The machine needs seconds to read the whole place of a kernel. That is done once, in the case with the usual command line.
     boot = re.search(rb"(?m)^gluur_boot=.*\n", base.SCRIPT).group(0)
     short = boot.replace(b"${gluur_at} 8000;", b"${gluur_at} 80;")

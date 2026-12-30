@@ -1,0 +1,48 @@
+Subject: [PATCH] media: rockchip: rkcif: whole lines on the RV1106
+
+The width of a line of YUV 4:2:2 is counted in bytes. In pixels, the right half
+of the picture stays empty. Found on a Luckfox PicoKVM.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/platform/rockchip/rkcif/rkcif-capture-mipi.c b/drivers/media/platform/rockchip/rkcif/rkcif-capture-mipi.c
+--- a/drivers/media/platform/rockchip/rkcif/rkcif-capture-mipi.c
++++ b/drivers/media/platform/rockchip/rkcif/rkcif-capture-mipi.c
+@@ -617,6 +617,7 @@
+  * interfaces only the first one, at 0x100, is described.
+  */
+ const struct rkcif_mipi_match_data rkcif_rv1106_vicap_mipi_match_data = {
++	.yuv422_in_bytes = true,
+ 	.mipi_num = 1,
+ 	.mipi_ctrl0 = rkcif_rk3588_mipi_ctrl0,
+ 	.regs = {
+@@ -814,6 +815,15 @@
+ 	if (match_data->mipi_ctrl0)
+ 		ctrl0 = match_data->mipi_ctrl0(stream, active_out_fmt);
+ 
++	/*
++	 * YUV 4:2:2 that goes to memory as it came is counted in bytes here, not
++	 * in pixels. Without this the RV1106 stores half of each line.
++	 */
++	if (match_data->yuv422_in_bytes &&
++	    active_out_fmt->mipi.type == RKCIF_MIPI_TYPE_RAW8 &&
++	    active_out_fmt->mipi.dt == MIPI_CSI2_DT_YUV422_8B)
++		width *= 2;
++
+ 	ctrl1 = RKCIF_XY_COORD(width, height);
+ 
+ 	int_mask |= RKCIF_MIPI_INT_FRAME0_END(stream->id);
+diff --git a/drivers/media/platform/rockchip/rkcif/rkcif-common.h b/drivers/media/platform/rockchip/rkcif/rkcif-common.h
+--- a/drivers/media/platform/rockchip/rkcif/rkcif-common.h
++++ b/drivers/media/platform/rockchip/rkcif/rkcif-common.h
+@@ -202,6 +202,7 @@
+ };
+ 
+ struct rkcif_mipi_match_data {
++	bool yuv422_in_bytes;
+ 	unsigned int mipi_num;
+ 	unsigned int regs[RKCIF_MIPI_REGISTER_MAX];
+ 	unsigned int regs_id[RKCIF_ID_MAX][RKCIF_MIPI_ID_REGISTER_MAX];

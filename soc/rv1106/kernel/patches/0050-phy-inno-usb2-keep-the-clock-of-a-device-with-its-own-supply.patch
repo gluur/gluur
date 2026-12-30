@@ -1,0 +1,37 @@
+Subject: [PATCH] phy: rockchip: inno-usb2: keep the clock of a device with its own supply
+
+A device that has power without a computer finds VBUS, but nobody at the data lines.
+The driver took that for a charger, switched the PHY off and never looked again,
+because VBUS stays the same when the computer comes. The USB controller then has no
+clock, and dwc3 says "failed to enable ep0out". A port that can only be a device now
+keeps its PHY on.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+--- a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
++++ b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+@@ -719,8 +719,19 @@
+ 					break;
+ 				case POWER_SUPPLY_TYPE_USB_DCP:
+ 					dev_dbg(&rport->phy->dev, "dcp cable is connected\n");
+-					rockchip_usb2phy_power_off(rport->phy);
+ 					notify_charger = true;
++					/*
++					 * A device with a supply of its own looks like
++					 * this until a computer is connected, and VBUS
++					 * does not change then. The controller needs
++					 * the clock of the PHY all the time.
++					 */
++					if (rport->mode == USB_DR_MODE_PERIPHERAL) {
++						rockchip_usb2phy_power_on(rport->phy);
++						rport->state = OTG_STATE_B_PERIPHERAL;
++					} else {
++						rockchip_usb2phy_power_off(rport->phy);
++					}
+ 					sch_work = true;
+ 					cable = EXTCON_CHG_USB_DCP;
+ 					break;

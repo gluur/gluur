@@ -1,0 +1,126 @@
+Subject: [PATCH] Input: cst816x: work without an interrupt line
+
+On the Luckfox PicoKVM it is not known where the interrupt line of this controller
+goes, and the system of the maker does not use it. The driver then asks 40 times a
+second. A gesture without a key is no longer reported as one.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/input/touchscreen/hynitron-cst816x.c b/drivers/input/touchscreen/hynitron-cst816x.c
+--- a/drivers/input/touchscreen/hynitron-cst816x.c
++++ b/drivers/input/touchscreen/hynitron-cst816x.c
+@@ -25,6 +25,12 @@
+ 	u16 abs_y;
+ } __packed;
+ 
++/* Without an interrupt line: how often to look for a finger */
++#define CST816X_POLL_INTERVAL_MS	25
++
++/* The controller does not answer when it sleeps, so without a line it may not */
++#define CST816X_NO_SLEEP_REG		0xfe
++
+ struct cst816x_priv {
+ 	struct i2c_client *client;
+ 	struct gpio_desc *reset;
+@@ -85,7 +91,7 @@
+ 	ret = i2c_transfer(priv->client->adapter, xfer, ARRAY_SIZE(xfer));
+ 	if (ret != ARRAY_SIZE(xfer)) {
+ 		error = ret < 0 ? ret : -EIO;
+-		dev_err(&priv->client->dev, "i2c rx err: %d\n", error);
++		dev_err_ratelimited(&priv->client->dev, "i2c rx err: %d\n", error);
+ 		return error;
+ 	}
+ 
+@@ -127,6 +133,8 @@
+ 	return true;
+ }
+ 
++static void cst816x_poll(struct input_dev *input);
++
+ static int cst816x_register_input(struct cst816x_priv *priv)
+ {
+ 	priv->input = devm_input_allocate_device(&priv->client->dev);
+@@ -154,6 +162,14 @@
+ 		input_set_capability(priv->input, EV_KEY, priv->keycode[i]);
+ 	}
+ 
++	if (!priv->client->irq) {
++		int error = input_setup_polling(priv->input, cst816x_poll);
++
++		if (error)
++			return error;
++		input_set_poll_interval(priv->input, CST816X_POLL_INTERVAL_MS);
++	}
++
+ 	return input_register_device(priv->input);
+ }
+ 
+@@ -165,18 +181,17 @@
+ 	msleep(100);
+ }
+ 
+-static irqreturn_t cst816x_irq_cb(int irq, void *cookie)
++static void cst816x_report(struct cst816x_priv *priv)
+ {
+-	struct cst816x_priv *priv = cookie;
+ 	struct cst816x_touch tch;
+ 
+ 	if (!cst816x_process_touch(priv, &tch))
+-		return IRQ_HANDLED;
++		return;
+ 
+ 	input_report_abs(priv->input, ABS_X, tch.abs_x);
+ 	input_report_abs(priv->input, ABS_Y, tch.abs_y);
+ 
+-	if (tch.gest)
++	if (cst816x_gest_idx(tch.gest) < priv->keycodemax)
+ 		input_report_key(priv->input,
+ 				 priv->keycode[cst816x_gest_idx(tch.gest)],
+ 				 tch.active);
+@@ -184,10 +199,20 @@
+ 	input_report_key(priv->input, BTN_TOUCH, tch.active);
+ 
+ 	input_sync(priv->input);
++}
++
++static irqreturn_t cst816x_irq_cb(int irq, void *cookie)
++{
++	cst816x_report(cookie);
+ 
+ 	return IRQ_HANDLED;
+ }
+ 
++static void cst816x_poll(struct input_dev *input)
++{
++	cst816x_report(input_get_drvdata(input));
++}
++
+ static int cst816x_probe(struct i2c_client *client)
+ {
+ 	struct device *dev = &client->dev;
+@@ -208,6 +233,12 @@
+ 	if (priv->reset)
+ 		cst816x_reset(priv);
+ 
++	if (!client->irq) {
++		error = i2c_smbus_write_byte_data(client, CST816X_NO_SLEEP_REG, 1);
++		if (error)
++			return dev_err_probe(dev, error, "no answer\n");
++	}
++
+ 	error = cst816x_parse_keycodes(dev, priv);
+ 	if (error)
+ 		dev_warn(dev, "no gestures found in dt\n");
+@@ -216,6 +247,9 @@
+ 	if (error)
+ 		return dev_err_probe(dev, error, "input register failed\n");
+ 
++	if (!client->irq)
++		return 0;
++
+ 	error = devm_request_threaded_irq(dev, client->irq,
+ 					  NULL, cst816x_irq_cb, IRQF_ONESHOT,
+ 					  dev_driver_string(dev), priv);

@@ -1,0 +1,55 @@
+Subject: [PATCH] RV1106: the clock and the pins of the camera input
+
+Without the clock that comes from the link, the MIPI receiver of the RV1106 sees
+no data and reports no errors. The pins of the link are GPIOs after a start, so
+they have to be set too. The D-PHY gets the phase of the clocks that Rockchip's
+driver sets for one link with all lanes. Found on a Luckfox PicoKVM.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/arch/arm/boot/dts/rockchip/rv1106.dtsi b/arch/arm/boot/dts/rockchip/rv1106.dtsi
+--- a/arch/arm/boot/dts/rockchip/rv1106.dtsi
++++ b/arch/arm/boot/dts/rockchip/rv1106.dtsi
+@@ -477,6 +477,8 @@
+ 		clocks = <&cru PCLK_MIPICSIPHY>;
+ 		clock-names = "pclk";
+ 		#phy-cells = <0>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&mipi_pins>;
+ 		resets = <&cru SRST_P_MIPICSIPHY>;
+ 		reset-names = "apb";
+ 		rockchip,grf = <&grf>;
+@@ -815,7 +817,7 @@
+ 		interrupts = <GIC_SPI 99 IRQ_TYPE_LEVEL_HIGH>,
+ 			     <GIC_SPI 100 IRQ_TYPE_LEVEL_HIGH>;
+ 		interrupt-names = "err1", "err2";
+-		clocks = <&cru PCLK_CSIHOST0>;
++		clocks = <&cru PCLK_CSIHOST0>, <&cru CLK_RXBYTECLKHS_0>;
+ 		phys = <&csi_dphy>;
+ 		resets = <&cru SRST_P_CSIHOST0>;
+ 		status = "disabled";
+diff --git a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c b/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
+--- a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
++++ b/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
+@@ -55,6 +55,9 @@
+ /* RV1106: what the first two data lanes carry */
+ #define RV1106_CSIDPHY_PATH0_MODE_SEL		0x44c
+ #define RV1106_CSIDPHY_PATH0_MODE_MIPI		0x2
++/* RV1106: phase of the clocks when one link has all four data lanes */
++#define RV1106_CSIDPHY_CLK_INV			0x84
++#define RV1106_CSIDPHY_CLK_INV_FULL		0x04
+ 
+ /* offset after ths_settle_offset */
+ #define CSIDPHY_CLK_THS_SETTLE			0
+@@ -314,6 +317,8 @@
+ 		write_grf_reg(priv, GRF_DPHY_MIPI_HOST_SEL, 0x1);
+ 		writel(RV1106_CSIDPHY_PATH0_MODE_MIPI,
+ 		       priv->phy_base + drv_data->path_mode_offset);
++		writel(RV1106_CSIDPHY_CLK_INV_FULL,
++		       priv->phy_base + RV1106_CSIDPHY_CLK_INV);
+ 	}
+ 
+ 	/* enable calibration */
