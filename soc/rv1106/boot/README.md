@@ -72,7 +72,7 @@ right before the server starts.
 
 `pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- pictures.bin` in the `gluur/server` repository. The letters in the pictures are Inter.
 
-The picture was not tried on a device yet.
+It works on a PicoKVM. Nobody tried it on a JetKVM.
 
 ## Tests
 
