@@ -45,8 +45,8 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The manifest on the card names the version of each part
 - The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
-This is the list in [`features`](features). A test looks for each of them in a finished image. Wi-Fi, the power
-and reset buttons, and sizes of the picture other than 1920 × 1080 were not tried on a device yet.
+This is the list in [`features`](features). A test looks for each of them in a finished image. Wi-Fi and the
+power button were not tried on a device yet.
 
 ## What is ours, and what is closed
 
@@ -305,6 +305,8 @@ If only the password is lost, do not make this file. `gluur.toml` with `[admin]`
 
 Files are deleted, not overwritten. To give the card away, erase all of it.
 
+An administrator can do the same in the web page (**Settings**, **Device**), and there the images in `/data` can go too.
+
 ## SSH
 
 SSH is off in a new device. Switch it on in the web page, or with `[ssh]` in
@@ -326,7 +328,7 @@ from you, or on the volume `GLUUR`. Off stays off, with keys too.
 
 ## Serial port
 
-The start writes its messages to UART1 of the board, and then the system asks for a login there. On a NanoKVM Cube the port is at the pins `U1`. It
+The start writes its messages to UART1 of the board, with the version of Gluur in the first line of the system. Then the system asks for a login there. On a NanoKVM Cube the port is at the pins `U1`. It
 needs an adapter from USB to serial with **3.3 V**:
 
 | Adapter | Board |
@@ -349,10 +351,12 @@ The server shows the web page, defines the USB device and manages the network; t
 
 - The boards have no clock with a battery. After a power cut the clock goes on from the last time that was stored, which happens once an hour,
   and never from before the date of the installed version. So without a network it is behind by up to an hour, plus the time without power.
+  If no time server has answered since the start, it takes the time of the browser when an administrator logs in.
 - It listens on IPv4 only. `gluur_listen` in `/var/lib/gluur/gluur.conf` changes that; read
   the warning in `/etc/conf.d/gluur`.
-- The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. Without one there is no keyboard,
-  mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
+- The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. An update brings the number of the new version, and the computer then sees a new device.
+- USB starts slow, so that a BIOS can use the keyboard, and gets fast when the operating system asks for it. The web page can fix the speed
+  (**Settings**, **Device**).
 - The name of the device is `gluur.local`, or the one from the web page or from `gluur.toml`. A new name counts at once. The router gets it when the device connects
   the next time, at the latest after a restart.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.

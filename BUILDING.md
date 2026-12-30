@@ -10,9 +10,9 @@ people who want to build an image themselves. The [main page](README.md) says wh
 |---|---|---|
 | [`nanokvm`](images/nanokvm/README.md) | NanoKVM Cube and PCIe | Complete system |
 | [`nanokvm-lite`](images/nanokvm-lite/README.md) | NanoKVM Lite | The same system, without power control and display |
-| [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Complete system, for the eMMC or a card. Not tried on a device yet |
+| [`picokvm`](images/picokvm/README.md) | Luckfox PicoKVM | Complete system, for the eMMC or a card. In development |
 | [`jetkvm`](images/jetkvm/README.md) | JetKVM | The same system for this board. Not tried on a device yet |
-| [`picokvm-test`](images/picokvm-test/README.md) | Luckfox PicoKVM | Card for the first tests. Not tried on a device yet |
+| [`picokvm-test`](images/picokvm-test/README.md) | Luckfox PicoKVM | Card for the first tests |
 
 An image has everything that the board needs to start, show video and use the network, also closed parts if there is nothing else. What we
 wrote ourselves comes first. The page of each image says what is ours and what is closed.
