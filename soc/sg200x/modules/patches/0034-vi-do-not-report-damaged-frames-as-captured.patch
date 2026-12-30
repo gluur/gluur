@@ -1,0 +1,104 @@
+Subject: [PATCH] vi: do not report damaged frames as captured
+
+A frame that fails the checks of the CSI bridge is not given out, but
+/proc/cvitek/vi_dbg still counted it in VIFPS and VIPreFECh0Cnt. A source
+with the right width and more lines than expected, such as 1280x1024 at a
+setting of 1280x720, ends every frame that way: VIFPS said 60 and no picture
+ever came. A program that looks for the size of the source stopped there.
+
+Count these frames apart and leave them out of both values. VISofCh0Cnt and
+VIDevFPS still tell that the source sends something. The counter that the
+driver itself uses does not change.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/interdrv/vi/chip/cv181x/proc/vi_dbg_proc.c
++++ b/interdrv/vi/chip/cv181x/proc/vi_dbg_proc.c
+@@ -23,6 +23,19 @@ int proc_isp_mode;
+ /*************************************************************************
+  *	Proc functions
+  *************************************************************************/
++/* Frames without the damaged ones. The interrupt may count between two reads. */
++static u32 vi_good_frames(struct cvi_vi_dev *vdev, int raw_num, int chn_num)
++{
++	u32 all, bad;
++
++	do {
++		bad = READ_ONCE(vdev->pre_fe_bad_num[raw_num][chn_num]);
++		all = READ_ONCE(vdev->pre_fe_frm_num[raw_num][chn_num]);
++	} while (bad != READ_ONCE(vdev->pre_fe_bad_num[raw_num][chn_num]));
++
++	return all - bad;
++}
++
+ static inline void _vi_dbg_proc_show(struct seq_file *m, void *v)
+ {
+ 	struct cvi_vi_dev *vdev = m->private;
+@@ -39,7 +52,7 @@ static inline void _vi_dbg_proc_show(struct seq_file *m, void *v)
+ 			continue;
+ 		sofCnt_start[raw_num] = vdev->pre_fe_sof_cnt[raw_num][ISP_FE_CH0];
+ 		frmCnt_start[raw_num] = vdev->ctx.isp_pipe_cfg[raw_num].is_yuv_bypass_path
+-					? vdev->pre_fe_frm_num[raw_num][ISP_FE_CH0]
++					? vi_good_frames(vdev, raw_num, ISP_FE_CH0)
+ 					: vdev->postraw_frame_number[raw_num];
+ 	}
+ 
+@@ -63,7 +76,7 @@ static inline void _vi_dbg_proc_show(struct seq_file *m, void *v)
+ 			continue;
+ 		sofCnt_end[raw_num] = vdev->pre_fe_sof_cnt[raw_num][ISP_FE_CH0];
+ 		frmCnt_end[raw_num] = vdev->ctx.isp_pipe_cfg[raw_num].is_yuv_bypass_path
+-					? vdev->pre_fe_frm_num[raw_num][ISP_FE_CH0]
++					? vi_good_frames(vdev, raw_num, ISP_FE_CH0)
+ 					: vdev->postraw_frame_number[raw_num];
+ 	}
+ 	t2 = ktime_get_ns();
+@@ -111,9 +124,9 @@ static inline void _vi_dbg_proc_show(struct seq_file *m, void *v)
+ 		if (ctx->isp_pipe_cfg[raw_num].is_hdr_on)
+ 			seq_printf(m, "VISofCh1Cnt\t\t:%4d\n", vdev->pre_fe_sof_cnt[raw_num][ISP_FE_CH1]);
+ 
+-		seq_printf(m, "VIPreFECh0Cnt\t\t:%4d\n", vdev->pre_fe_frm_num[raw_num][ISP_FE_CH0]);
++		seq_printf(m, "VIPreFECh0Cnt\t\t:%4d\n", vi_good_frames(vdev, raw_num, ISP_FE_CH0));
+ 		if (ctx->isp_pipe_cfg[raw_num].is_hdr_on)
+-			seq_printf(m, "VIPreFECh1Cnt\t\t:%4d\n", vdev->pre_fe_frm_num[raw_num][ISP_FE_CH1]);
++			seq_printf(m, "VIPreFECh1Cnt\t\t:%4d\n", vi_good_frames(vdev, raw_num, ISP_FE_CH1));
+ 
+ 		seq_printf(m, "VIPreBECh0Cnt\t\t:%4d\n", vdev->pre_be_frm_num[raw_num][ISP_BE_CH0]);
+ 		if (ctx->isp_pipe_cfg[raw_num].is_hdr_on)
+--- a/interdrv/vi/chip/cv181x/vi.c
++++ b/interdrv/vi/chip/cv181x/vi.c
+@@ -5022,6 +5022,7 @@ static void _vi_sw_init(struct cvi_vi_dev *vdev)
+ 		for (j = 0; j < ISP_FE_CHN_MAX; j++) {
+ 			vdev->pre_fe_sof_cnt[i][j]		= 0;
+ 			vdev->pre_fe_frm_num[i][j]		= 0;
++			vdev->pre_fe_bad_num[i][j]		= 0;
+ 			vdev->pre_fe_trig_cnt[i][j]		= 0;
+ 
+ 			atomic_set(&vdev->pre_fe_state[i][j], ISP_PRERAW_IDLE);
+@@ -8220,6 +8221,7 @@ static void _isp_yuv_bypass_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_
+ 		 * here would be wiped by it and leave the state running. The
+ 		 * buffer stays first in the ready queue, and the mark stays. */
+ 		atomic_set(&nk_eof_held[raw_num][hw_chn_num], 1);
++		++vdev->pre_fe_bad_num[raw_num][hw_chn_num];
+ 		vi_pr(VI_DBG, "fe_%d chn_num_%d frame end during error recovery\n", raw_num, buf_chn);
+ 		return;
+ 	}
+@@ -8232,6 +8234,7 @@ static void _isp_yuv_bypass_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_
+ 		 * of qbuf_num, and the trigger below counts it again: give
+ 		 * that count back, as _vi_err_retrig_preraw does. */
+ 		atomic_set(&nk_buf_out[raw_num][hw_chn_num], 0);
++		++vdev->pre_fe_bad_num[raw_num][hw_chn_num];
+ 		spin_lock_irqsave(&vdev->qbuf_lock, flags);
+ 		vdev->qbuf_num[buf_chn]++;
+ 		spin_unlock_irqrestore(&vdev->qbuf_lock, flags);
+--- a/interdrv/vi/chip/cv181x/vi_defines.h
++++ b/interdrv/vi/chip/cv181x/vi_defines.h
+@@ -77,6 +77,8 @@ struct cvi_vi_dev {
+ 	u8				qbuf_num[ISP_FE_CHN_MAX];
+ 	u32				pre_fe_sof_cnt[ISP_PRERAW_VIRT_MAX][ISP_FE_CHN_MAX];
+ 	u32				pre_fe_frm_num[ISP_PRERAW_VIRT_MAX][ISP_FE_CHN_MAX];
++	/* Of these, the frames that were damaged and not given out. */
++	u32				pre_fe_bad_num[ISP_PRERAW_VIRT_MAX][ISP_FE_CHN_MAX];
+ 	u32				pre_be_frm_num[ISP_PRERAW_VIRT_MAX][ISP_BE_CHN_MAX];
+ 	u32				pre_fe_trig_cnt[ISP_PRERAW_VIRT_MAX][ISP_FE_CHN_MAX];
+ 	bool				is_yuv_trigger;

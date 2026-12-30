@@ -1,0 +1,314 @@
+Subject: [PATCH] vi: measure the size of a source that is not the size set
+
+Nothing told which size an HDMI source sends: a program had to try one size
+after another, about six seconds each, and could only find sizes on its list.
+
+The CSI bridge counts pixels, up to the first line or frame that does not fit
+the size set. After a frame of the wrong size, set the bridge to a size larger
+than any source has, with its DMA off: the first line gives the width. With that
+width set, the end of the frame gives width times height. A size counts when it
+is measured twice in a row, which takes four frames, or about 0.1 s.
+
+/proc/cvitek/vi_dbg gives it as VISrcImgWidth and VISrcImgHeight. They are 0
+while the size set is right or the size is not known. They keep the last value
+when the source stops, so they count only while VISofCh0Cnt goes up.
+
+While the source sends another size a new try cannot work. The error handler
+then measures again every second instead of trying, up to 30 times at first and
+then every 8 s. So capture is back within about a second when the source comes
+back to the size set, and the log gets one line for each new size.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/interdrv/vi/chip/cv181x/proc/vi_dbg_proc.c
++++ b/interdrv/vi/chip/cv181x/proc/vi_dbg_proc.c
+@@ -117,6 +117,12 @@ static inline void _vi_dbg_proc_show(struct seq_file *m, void *v)
+ 		seq_printf(m, "VIInImgWidth\t\t:%4d\n", ctx->isp_pipe_cfg[raw_num].csibdg_width);
+ 		seq_printf(m, "VIInImgHeight\t\t:%4d\n", ctx->isp_pipe_cfg[raw_num].csibdg_height);
+ 
++		if (raw_num == ISP_PRERAW_A) {
++			/* What the source sends when that is not the size above; 0: not known. */
++			seq_printf(m, "VISrcImgWidth\t\t:%4u\n", READ_ONCE(vdev->src_width));
++			seq_printf(m, "VISrcImgHeight\t\t:%4u\n", READ_ONCE(vdev->src_height));
++		}
++
+ 		seq_printf(m, "VIDevFPS\t\t:%4d\n", (u32)div64_u64((u64)(u32)(sofCnt_end[raw_num] - sofCnt_start[raw_num]) * NSEC_PER_SEC + (t2 - t1) / 2, t2 - t1));
+ 		seq_printf(m, "VIFPS\t\t\t:%4d\n", (u32)div64_u64((u64)(u32)(frmCnt_end[raw_num] - frmCnt_start[raw_num]) * NSEC_PER_SEC + (t2 - t1) / 2, t2 - t1));
+ 
+--- a/interdrv/vi/chip/cv181x/vi.c
++++ b/interdrv/vi/chip/cv181x/vi.c
+@@ -339,6 +339,39 @@ static void pre_raw_num_enq(struct _isp_sof_raw_num_q *q, struct _isp_raw_num_n
+  * clears it for the next stream. Indexed like pre_fe_frm_num.
+  */
+ static atomic_t nk_frame_damaged[ISP_PRERAW_VIRT_MAX];
++
++/*
++ * Measure the picture that the source sends, when it is not the size that is set.
++ *
++ * The CSI bridge counts the pixels of a frame, but stops at the first line or
++ * frame that does not fit the size that is set. So set a size larger than any
++ * source has: the first line ends too early and the counter holds the width. Set
++ * that width with a large height, and at the end of the frame the counter holds
++ * width times height. (The line counter is back at 0 by then.) Such a frame always
++ * fails the checks and is never published, and nothing of it goes to memory: the
++ * bridge writes no DMA meanwhile.
++ *
++ * The error handler does this after a frame of the wrong size, one frame per run,
++ * and while the size stays wrong again every second instead of a new try. A source
++ * that changes its mode may send anything for a moment: only a size measured twice
++ * in a row counts. The interrupt handler only takes the counter while a frame is
++ * measured; the pipe belongs to the error handler.
++ */
++#define NK_MEASURE_MAX		4096	/* more than a source sends, for both */
++#define NK_MEASURE_FRAMES	12
++
++enum { NK_MEASURE_OFF, NK_MEASURE_WIDTH, NK_MEASURE_HEIGHT };
++
++static struct {
++	int step;		/* what the frame on its way measures */
++	bool size_error;	/* the last normal frame had the wrong size */
++	bool changed;		/* the last measurement gave another size */
++	u32 value;		/* from the interrupt handler; 0: not measured */
++	u32 frames;
++	u32 width, last_width, last_height;
++	u32 top_ctrl;		/* the DMA bits to give back */
++} nk_measure;
++
+ /*
+  * From the wake of the error handler thread until after its retrigger, the
+  * handler owns restarting the pipe: the retrigger counts the armed buffer
+@@ -3415,6 +3448,8 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+ 		INIT_LIST_HEAD(&vdev->qbuf_list[i]);
+ 		spin_unlock_irqrestore(&vdev->qbuf_lock, flags);
+ 	}
++	/* The start sets up the bridge, also when a frame was being measured. */
++	memset(&nk_measure, 0, sizeof(nk_measure));
+ 	for (i = 0; i < ISP_PRERAW_VIRT_MAX; i++) {
+ 		int j;
+ 
+@@ -5001,6 +5036,9 @@ static void _vi_sw_init(struct cvi_vi_dev *vdev)
+ 		vdev->usr_pic_phy_addr[i] = 0;
+ 	}
+ 
++	vdev->src_width = 0;
++	vdev->src_height = 0;
++
+ 	for (i = 0; i < ISP_PRERAW_VIRT_MAX; i++) {
+ 		for (j = 0; j < ISP_BE_CHN_MAX; j++) {
+ 			vdev->pre_be_frm_num[i][j]		= 0;
+@@ -7340,6 +7378,122 @@ static void nk_err_recovery_abandon(struct cvi_vi_dev *vdev, const enum cvi_isp_
+ 	nk_err_recovery_release(vdev, raw_num, generation);
+ }
+ 
++static void nk_measure_set(struct isp_ctx *ctx, u32 width, u32 height, bool dma)
++{
++	uintptr_t csibdg = ctx->phys_regs[ISP_BLK_ID_CSIBDG0];
++	union REG_ISP_CSI_BDG_TOP_CTRL ctrl, saved;
++
++	ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CH0_SIZE, CH0_FRAME_WIDTHM1, width - 1);
++	ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CH0_SIZE, CH0_FRAME_HEIGHTM1, height - 1);
++
++	saved.raw = nk_measure.top_ctrl;
++	ctrl.raw = ISP_RD_REG(csibdg, REG_ISP_CSI_BDG_T, CSI_BDG_TOP_CTRL);
++	ctrl.bits.CH0_DMA_WR_ENABLE = dma ? saved.bits.CH0_DMA_WR_ENABLE : 0;
++	ctrl.bits.CH0_DMA_420_WR_ENABLE = dma ? saved.bits.CH0_DMA_420_WR_ENABLE : 0;
++	ctrl.bits.RESET = 0;
++	ctrl.bits.ABORT = 0;
++	ctrl.bits.CSI_UP_REG = 1;
++	ISP_WR_REG(csibdg, REG_ISP_CSI_BDG_T, CSI_BDG_TOP_CTRL, ctrl.raw);
++}
++
++/* The source sends a size that we know, and not the one that is set. */
++static bool nk_measure_other_size(struct cvi_vi_dev *vdev, const enum cvi_isp_raw raw_num)
++{
++	struct _isp_cfg *cfg = &vdev->ctx.isp_pipe_cfg[raw_num];
++
++	return raw_num == ISP_PRERAW_A && vdev->src_width &&
++	       (vdev->src_width != cfg->csibdg_width || vdev->src_height != cfg->csibdg_height);
++}
++
++/*
++ * Start the next step before the retrigger. False: the next frame is a normal one.
++ * again: measure once more, although nothing failed since the last time.
++ */
++static bool nk_measure_next(struct cvi_vi_dev *vdev, const enum cvi_isp_raw raw_num, bool again)
++{
++	struct isp_ctx *ctx = &vdev->ctx;
++	struct _isp_cfg *cfg = &ctx->isp_pipe_cfg[raw_num];
++	int step = nk_measure.step;
++	u32 value = nk_measure.value;
++
++	if (raw_num != ISP_PRERAW_A || !cfg->is_yuv_bypass_path || !cfg->is_offline_scaler ||
++	    cfg->muxMode != VI_WORK_MODE_1Multiplex || ctx->is_multi_sensor)
++		return false;
++
++	if (step == NK_MEASURE_OFF) {
++		if (!again && (!nk_measure.size_error || nk_measure_other_size(vdev, raw_num)))
++			return false;
++		nk_measure.top_ctrl = ISP_RD_REG(ctx->phys_regs[ISP_BLK_ID_CSIBDG0],
++						 REG_ISP_CSI_BDG_T, CSI_BDG_TOP_CTRL);
++		nk_measure.frames = 0;
++		nk_measure.last_width = 0;
++		nk_measure.changed = false;
++		step = NK_MEASURE_WIDTH;
++	} else if (step == NK_MEASURE_WIDTH) {
++		if (value) {
++			nk_measure.width = value;
++			step = NK_MEASURE_HEIGHT;
++		}
++	} else {
++		/* Whole lines only: anything else is not this frame. */
++		value = value % nk_measure.width ? 0 : value / nk_measure.width;
++		if (value && nk_measure.width == nk_measure.last_width &&
++		    value == nk_measure.last_height) {
++			nk_measure.changed = vdev->src_width != nk_measure.width ||
++					     vdev->src_height != value;
++			WRITE_ONCE(vdev->src_height, value);
++			WRITE_ONCE(vdev->src_width, nk_measure.width);
++			step = NK_MEASURE_OFF;
++		} else {
++			nk_measure.last_width = value ? nk_measure.width : 0;
++			nk_measure.last_height = value;
++			step = NK_MEASURE_WIDTH;
++		}
++	}
++
++	if (step != NK_MEASURE_OFF && nk_measure.frames++ >= NK_MEASURE_FRAMES) {
++		/* No steady picture: what was known is not right any more. */
++		WRITE_ONCE(vdev->src_width, 0);
++		WRITE_ONCE(vdev->src_height, 0);
++		step = NK_MEASURE_OFF;
++	}
++
++	nk_measure.value = 0;
++	nk_measure.size_error = false;
++	WRITE_ONCE(nk_measure.step, step);
++	if (step == NK_MEASURE_OFF)
++		nk_measure_set(ctx, cfg->csibdg_width, cfg->csibdg_height, true);
++	else
++		nk_measure_set(ctx, step == NK_MEASURE_WIDTH ? NK_MEASURE_MAX : nk_measure.width,
++			       NK_MEASURE_MAX, false);
++
++	return step != NK_MEASURE_OFF;
++}
++
++/* From the interrupt handler. True: this was a frame to measure, not a real error. */
++static bool nk_measure_irq(struct isp_ctx *ctx, union REG_ISP_CSI_BDG_INTERRUPT_STATUS_0 sts)
++{
++	uintptr_t csibdg = ctx->phys_regs[ISP_BLK_ID_CSIBDG0];
++	int step = READ_ONCE(nk_measure.step);
++
++	if (!sts.bits.CH0_FRAME_WIDTH_GT_INT && !sts.bits.CH0_FRAME_WIDTH_LS_INT &&
++	    !sts.bits.CH0_FRAME_HEIGHT_GT_INT && !sts.bits.CH0_FRAME_HEIGHT_LS_INT)
++		return false;
++
++	if (step == NK_MEASURE_OFF) {
++		nk_measure.size_error = true;
++		return false;
++	}
++
++	if (step == NK_MEASURE_WIDTH && sts.bits.CH0_FRAME_WIDTH_LS_INT)
++		nk_measure.value = ISP_RD_REG(csibdg, REG_ISP_CSI_BDG_T, CH0_DEBUG_0);
++	else if (step == NK_MEASURE_HEIGHT && sts.bits.CH0_FRAME_HEIGHT_LS_INT &&
++		 !sts.bits.CH0_FRAME_WIDTH_GT_INT && !sts.bits.CH0_FRAME_WIDTH_LS_INT)
++		nk_measure.value = ISP_RD_REG(csibdg, REG_ISP_CSI_BDG_T, CH0_DEBUG_0);
++
++	return true;
++}
++
+ static void _vi_err_retrig_preraw(struct cvi_vi_dev *vdev, const enum cvi_isp_raw err_raw_num)
+ {
+ 	struct isp_ctx *ctx = &vdev->ctx;
+@@ -7357,7 +7511,8 @@ static void _vi_err_retrig_preraw(struct cvi_vi_dev *vdev, const enum cvi_isp_ra
+ 		 * _vi_err_handler backs off before the retrigger instead. */
+ 		vdev->isp_err_times[wait_fe]++;
+ 
+-		vi_pr(VI_WARN, "fe_%d isp_pre_trig retry %d times\n", wait_fe, vdev->isp_err_times[wait_fe]);
++		if (nk_measure.step == NK_MEASURE_OFF)
++			vi_pr(VI_WARN, "fe_%d isp_pre_trig retry %d times\n", wait_fe, vdev->isp_err_times[wait_fe]);
+ 
+ 		// yuv sensor offline to sc
+ 		if (ctx->isp_pipe_cfg[wait_fe].is_yuv_bypass_path &&
+@@ -7398,6 +7553,7 @@ static void _vi_err_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_raw err_
+ 	u8 wait_fe = ISP_PRERAW_A, count = 10;
+ 	/* The recovery this handler owns (nk_err_recovering, set by its wake). */
+ 	const int nk_generation = atomic_read(&nk_err_recovering[err_raw_num]);
++	bool measuring, other;
+ 
+ 	//Stop pre/postraw trigger go
+ 	atomic_set(&vdev->isp_err_handle_flag, 1);
+@@ -7569,10 +7725,19 @@ static void _vi_err_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_raw err_
+ 	 * that stays wrong logs its errors a few times a minute at most. A
+ 	 * stream stopped (and perhaps started again) meanwhile is no longer
+ 	 * this recovery's. */
+-	if (vdev->isp_err_times[err_raw_num] > 30) {
+-		u32 backoff = min_t(u32, vdev->isp_err_times[err_raw_num] - 31, 3);
+-
+-		if (backoff == 0)
++	measuring = nk_measure_next(vdev, err_raw_num, false);
++	other = !measuring && nk_measure_other_size(vdev, err_raw_num);
++	/* While the source sends another size a new try cannot work: measure again
++	 * every second. When it has just come back to our size, try at once. */
++	if (other || (!measuring && !nk_measure.changed && vdev->isp_err_times[err_raw_num] > 30)) {
++		u32 backoff = other ? 0 : min_t(u32, vdev->isp_err_times[err_raw_num] - 31, 3);
++
++		if (other && nk_measure.changed)
++			vi_pr(VI_ERR, "raw_%d the source sends %ux%u, set is %ux%u\n", err_raw_num,
++			      vdev->src_width, vdev->src_height,
++			      ctx->isp_pipe_cfg[err_raw_num].csibdg_width,
++			      ctx->isp_pipe_cfg[err_raw_num].csibdg_height);
++		else if (!other && backoff == 0)
+ 			vi_pr(VI_ERR, "raw_%d too much errors happened, retrying at up to 8 s\n", err_raw_num);
+ 		/* A stop ends this wait; it waits for this handler. */
+ 		wait_event_idle_timeout(vdev->work_idle_wq, !atomic_read(&vdev->work_open),
+@@ -7580,7 +7745,14 @@ static void _vi_err_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_raw err_
+ 		if (!atomic_read(&vdev->work_open) ||
+ 			atomic_read(&nk_err_recovering[err_raw_num]) != nk_generation)
+ 			return;
++		if (other)
++			measuring = nk_measure_next(vdev, err_raw_num, true);
+ 	}
++	nk_measure.changed = false;
++
++	/* A frame to measure is no failed try: the retrigger counts it. */
++	if (measuring)
++		vdev->isp_err_times[err_raw_num]--;
+ 
+ 	//Let preraw trgger, err_handler we stop all dev
+ 	_vi_err_retrig_preraw(vdev, err_raw_num);
+@@ -7698,6 +7870,11 @@ static u32 isp_err_chk(
+ 		}
+ 	}
+ 
++	if (nk_measure_irq(ctx, cbdg_0_sts)) {
++		vi_err_wake_up_th(vdev, raw_num);
++		return -1;
++	}
++
+ 	if (cbdg_0_sts.bits.CH0_FRAME_WIDTH_GT_INT) {
+ 		vi_pr(VI_ERR, "CSIBDG_A CH%d frm width greater than setting(%d)\n",
+ 				fe_chn, ctx->isp_pipe_cfg[raw_num].csibdg_width);
+@@ -8240,6 +8417,11 @@ static void _isp_yuv_bypass_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_
+ 		spin_unlock_irqrestore(&vdev->qbuf_lock, flags);
+ 		vi_pr(VI_DBG, "fe_%d chn_num_%d damaged frame not published\n", raw_num, buf_chn);
+ 	} else {
++		/* The size that is set is right. */
++		if (raw_num == ISP_PRERAW_A) {
++			WRITE_ONCE(vdev->src_width, 0);
++			WRITE_ONCE(vdev->src_height, 0);
++		}
+ 		atomic_set(&nk_buf_out[raw_num][hw_chn_num], 0);
+ 		cvi_isp_rdy_buf_remove(vdev, buf_chn);
+ 
+--- a/interdrv/vi/chip/cv181x/vi_defines.h
++++ b/interdrv/vi/chip/cv181x/vi_defines.h
+@@ -85,6 +85,8 @@ struct cvi_vi_dev {
+ 	bool				isp_triggered[ISP_PRERAW_VIRT_MAX][ISP_FE_CHN_MAX];
+ 	bool				preraw_first_frm[ISP_PRERAW_VIRT_MAX];
+ 	u32				isp_err_times[ISP_PRERAW_VIRT_MAX];
++	u32				src_width;	/* measured; 0: not, or as set */
++	u32				src_height;
+ 	u32				postraw_frame_number[ISP_PRERAW_VIRT_MAX];
+ 	u32				drop_frame_number[ISP_PRERAW_VIRT_MAX];
+ 	u32				dump_frame_number[ISP_PRERAW_VIRT_MAX];
