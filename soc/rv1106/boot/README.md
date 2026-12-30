@@ -48,6 +48,27 @@ eMMC, U-Boot switches it on in the device tree for Linux. Linux finds `gluur.sto
 
 Where the chip itself looks first, the card or the eMMC, is not documented, and was not tried yet.
 
+## The picture at the start
+
+U-Boot shows a picture on the display with colours, before Linux runs. [`gluur-screen.dtsi`](board/gluur-screen.dtsi) has one node for each board. `uenv.txt`
+of the images names the board. The test card has no such file: there, the start command loads the device tree for Linux first, and its `compatible` says
+which board this is. On any other board, U-Boot touches no pin.
+
+| Command | What it does |
+|---|---|
+| `gluur show BOARD SCREEN` | Puts a picture into the panel, still dark: `starting`, `trial`, `other` or `nothing`. `BOARD` is `picokvm`, `jetkvm`, or the address of a device tree for Linux |
+| `gluur light` | The next step to the light. The panel needs two waits of 120 ms, and the start command loads files in that time |
+| `gluur light now` | The same, but it waits for the light |
+| `gluur failed BOARD` | The picture for "No system found", and light |
+
+The picture adds about 33 ms to the start of a PicoKVM and 63 ms to that of a JetKVM, by calculation. A display that does not work never stops the start.
+Linux leaves the panel and its light alone until it loads the drivers for them. They switch the light off and reset the panel, so our system loads them only
+right before the server starts.
+
+`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- pictures.bin` in the `gluur/server` repository. The letters in the pictures are Inter.
+
+The picture was not tried on a device yet.
+
 ## Tests
 
 | Test | What it checks |
@@ -55,6 +76,7 @@ Where the chip itself looks first, the card or the eMMC, is not documented, and 
 | `boot-checksum` | The files are those in [`sha256sums`](sha256sums), and name no build folder |
 | `boot-format` | The first stage fits into the memory of the chip. The form and the checksums of `u-boot.itb` are right, and it all stays with the storage that the chip started from |
 | `boot-fuses` | No code that writes fuses |
+| `boot-screen` | The pictures on a panel made of software, which checks the order and the waiting times. Also with damaged pictures. The pins, the SPI controller and the light are not in it: they need the board |
 
 The program for the board needs the chip, so it cannot start in QEMU. [`images/picokvm/tests/uboot.sh`](../../../images/picokvm/tests/uboot.sh) builds the same
 source with the same commands for a machine that QEMU has, and `uboot.py` beside it tries every state of the mark with it.
@@ -66,4 +88,5 @@ The build of Luckfox's source gives warnings, 43 at the moment. They are in `out
 | File | Licence |
 |---|---|
 | `patches/`, `gluur.config`, `u-boot.its` | GPL-2.0-or-later, like U-Boot |
-| `boot.sh`, the lists and this text | BSD-3-Clause |
+| `board/gluur-screen.dtsi` | GPL-2.0-or-later or BSD-3-Clause |
+| `boot.sh`, the rest of `board`, the lists and this text | BSD-3-Clause |

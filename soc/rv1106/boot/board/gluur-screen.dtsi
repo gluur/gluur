@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * The display with colours for U-Boot: one node for each board. U-Boot starts only the one with a name in "boards" that is in the device tree for Linux.
+ * Pins, sizes and rates are those of kernel/dts/rv1106-gluur-display.dtsi and of the files that include it.
+ *
+ * Copyright (c) 2026, The Gluur authors
+ */
+
+/ {
+	gluur-screen-picokvm {
+		compatible = "gluur,boot-screen";
+		boards = "luckfox,picokvm";
+		reg = <0xff500000 0x1000>;
+		clocks = <&cru CLK_SPI0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&spi0m0_cs0 &gluur_spi &gluur_picokvm>;
+		dc-gpios = <&gpio1 RK_PC4 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
+		pwms = <&pwm9 0 100000 0>;
+		spi-max-frequency = <40000000>;
+		width = <240>;
+		height = <240>;
+	};
+
+	gluur-screen-jetkvm {
+		compatible = "gluur,boot-screen";
+		boards = "jetkvm,jetkvm-v2", "jetkvm,jetkvm-v2-sdmmc";
+		reg = <0xff500000 0x1000>;
+		clocks = <&cru CLK_SPI0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&spi0m0_cs0 &gluur_spi &gluur_jetkvm>;
+		dc-gpios = <&gpio2 RK_PB1 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio1 RK_PC3 GPIO_ACTIVE_LOW>;
+		pwms = <&pwm5 0 25000 0>;
+		spi-max-frequency = <20000000>;
+		width = <240>;
+		height = <300>;
+	};
+};
+
+&pinctrl {
+	gluur {
+		/* Without the input, because the panel has its reset line on that pin */
+		gluur_spi: gluur-spi {
+			rockchip,pins = <1 RK_PC1 4 &pcfg_pull_none>,
+					<1 RK_PC2 6 &pcfg_pull_none>;
+		};
+
+		gluur_picokvm: gluur-picokvm {
+			rockchip,pins = <1 RK_PC3 0 &pcfg_pull_none>,
+					<1 RK_PC4 0 &pcfg_pull_none>;
+		};
+
+		gluur_jetkvm: gluur-jetkvm {
+			rockchip,pins = <1 RK_PC3 0 &pcfg_pull_none>,
+					<2 RK_PB1 0 &pcfg_pull_none>;
+		};
+	};
+};
+
+/* These get their pins only when the display starts. */
+&pwm5 {
+	pinctrl-0 = <&pwm5m1_pins>;
+	status = "okay";
+};
+
+&pwm9 {
+	pinctrl-0 = <&pwm9m1_pins>;
+	status = "okay";
+};
