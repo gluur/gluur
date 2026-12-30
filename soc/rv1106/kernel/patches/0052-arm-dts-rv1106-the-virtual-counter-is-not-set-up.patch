@@ -1,0 +1,24 @@
+Subject: [PATCH] ARM: dts: rockchip: rv1106: the virtual counter is not set up
+
+Nothing before Linux sets the offset of the virtual counter, so it has any
+value after the power comes on. The kernel uses the physical one, but
+clock_gettime() in programs read the virtual one without asking the kernel: on a
+PicoKVM all programs were 1013 seconds ahead of the kernel.
+
+Like on the RK3036, RK3128, RK322x, RK3288 and RV1108.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+--- a/arch/arm/boot/dts/rockchip/rv1106.dtsi
++++ b/arch/arm/boot/dts/rockchip/rv1106.dtsi
+@@ -153,6 +153,7 @@
+ 
+ 	timer {
+ 		compatible = "arm,armv7-timer";
++		arm,cpu-registers-not-fw-configured;
+ 		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(1) | IRQ_TYPE_LEVEL_HIGH)>,
+ 			     <GIC_PPI 14 (GIC_CPU_MASK_SIMPLE(1) | IRQ_TYPE_LEVEL_HIGH)>;
+ 		clock-frequency = <24000000>;
