@@ -10,15 +10,15 @@ note = built from soc/sg200x/boot there, by soc/build.sh
 
 [kernel]
 version = v7.3.11-gluur
-commit = 905a638a8e25fb73a2bb529960a47d47d9465ae2
+commit = 3501624c95f9d63197a816e1763802ee33b06647
 repository = https://github.com/gluur/gluur
 file = boot.sd
-sha256 = 3d9c1de84a967deb3fd95b733cd2bbfdf5bf39c7406306e1ac1a29480748b6e8
+sha256 = 878652da033ded97c75c2032e6597565119e047b65fdada55486f7caefa9ff95
 note = built from soc/sg200x there, by tools/kernel.py
 
 [modules]
 version = v7.3.11-gluur
-commit = 905a638a8e25fb73a2bb529960a47d47d9465ae2
+commit = 3501624c95f9d63197a816e1763802ee33b06647
 repository = https://github.com/gluur/gluur
 file = modules/
 sha256 = ae9859e067f910a0fc401aa2299745e18720c0679756b26c9a92ba9dce7b730f
@@ -26,7 +26,7 @@ note = built from soc/sg200x there, by tools/kernel.py
 
 [h264-firmware]
 version = v7.3.11-gluur
-commit = 905a638a8e25fb73a2bb529960a47d47d9465ae2
+commit = 3501624c95f9d63197a816e1763802ee33b06647
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fw_vcodec/coda980.bin
 sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
