@@ -1,0 +1,22 @@
+Subject: [PATCH] usb: dwc2: keep the clocks on during a suspend on the SG200x
+
+When the bus goes quiet, also just before each reset by the computer, the
+driver stopped the clocks of the controller. An access to its registers in
+that time may stall the bus and hang the chip. A NanoKVM PCIe stopped twice
+while its registers were read, and the BIOS of its computer reset the bus
+46 times in two minutes. That this was the cause is likely, not proven.
+The board has power of its own, so the clocks do not have to stop.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/drivers/usb/dwc2/params.c
++++ b/drivers/usb/dwc2/params.c
+@@ -235,6 +235,7 @@ static void dwc2_set_cv1800_params(struc
+ 	p->besl = false;
+ 	p->hird_threshold_en = false;
+ 	p->power_down = DWC2_POWER_DOWN_PARAM_NONE;
++	p->no_clock_gating = true;
+ }
+ 
+ static void dwc2_set_stm32f4x9_fsotg_params(struct dwc2_hsotg *hsotg)
