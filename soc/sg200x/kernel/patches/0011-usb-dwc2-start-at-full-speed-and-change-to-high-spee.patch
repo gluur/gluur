@@ -1,0 +1,347 @@
+Subject: [PATCH] usb: dwc2: start at full speed and change to high speed when asked
+
+The BIOS of a Supermicro X10SBA resets the board again and again while it is
+a high-speed device: the computer beeps, the keyboard does not work, and it
+finds no drive. In 29 starts that happened 16 times. At full speed it did
+not happen. Linux on the same computer, port and cable read 600 MB from a
+drive of the board at high speed without an error.
+
+With params.auto_speed the board connects at full speed. A host that can do
+high speed asks for the device qualifier then, which that BIOS does not do,
+and the board connects again at high speed. When the host starts again, the
+board goes back to full speed. If high speed ends early two times, the board
+stays at full speed for two minutes.
+
+The file auto_speed of the device turns it off; that counts from the next
+time a gadget driver is bound.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/drivers/usb/dwc2/core.h
++++ b/drivers/usb/dwc2/core.h
+@@ -367,6 +367,8 @@
+  * @no_clock_gating:	Specifies whether to avoid clock gating feature.
+  *			0 - No (use clock gating)
+  *			1 - Yes (avoid it)
++ * @auto_speed:		Start as a full-speed device and change to high speed
++ *			when the host asks whether the device can do that.
+  * @lpm:		Enable LPM support.
+  *			0 - No
+  *			1 - Yes
+@@ -466,6 +468,7 @@
+ #define DWC2_POWER_DOWN_PARAM_PARTIAL		1
+ #define DWC2_POWER_DOWN_PARAM_HIBERNATION	2
+ 	bool no_clock_gating;
++	bool auto_speed;
+ 
+ 	bool lpm;
+ 	bool lpm_clock_gating;
+@@ -1071,6 +1074,18 @@
+ 	unsigned int hibernated:1;
+ 	unsigned int in_ppd:1;
+ 	bool bus_suspended;
++
++	/* For params.auto_speed. All but the work are under the lock. */
++	struct delayed_work auto_work;
++	enum usb_device_speed auto_max;
++	bool auto_ready;
++	bool auto_up;
++	bool auto_configured;
++	bool auto_suspended;
++	unsigned long auto_resumed;
++	unsigned long auto_raised;
++	unsigned long auto_reset;
++	unsigned int auto_failed;
+ 	unsigned int reset_phy_on_wake:1;
+ 	unsigned int need_phy_for_wake:1;
+ 	unsigned int phy_off_for_suspend:1;
+--- a/drivers/usb/dwc2/core_intr.c
++++ b/drivers/usb/dwc2/core_intr.c
+@@ -426,6 +426,11 @@
+ 	}
+ 
+ 	if (dwc2_is_device_mode(hsotg)) {
++		if (hsotg->auto_suspended) {
++			hsotg->auto_suspended = false;
++			hsotg->auto_resumed = jiffies;
++		}
++
+ 		dev_dbg(hsotg->dev, "DSTS=0x%0x\n",
+ 			dwc2_readl(hsotg, DSTS));
+ 		if (hsotg->lx_state == DWC2_L2) {
+@@ -578,6 +583,7 @@
+ 			 * spinlock
+ 			 */
+ 			hsotg->lx_state = DWC2_L2;
++			hsotg->auto_suspended = true;
+ 
+ 			/* Call gadget suspend callback */
+ 			call_gadget(hsotg, suspend);
+--- a/drivers/usb/dwc2/gadget.c
++++ b/drivers/usb/dwc2/gadget.c
+@@ -1920,6 +1920,103 @@
+ 	 dwc2_hsotg_enqueue_setup(hsotg);
+ }
+ 
++/*
++ * The BIOS of some computers resets a high-speed device again and again, while
++ * the operating system of the same computer has no trouble with it. So with
++ * params.auto_speed the device connects at full speed first. A host that can
++ * do more asks a full-speed device for its device qualifier. The device then
++ * connects again, at high speed.
++ *
++ * It goes back to full speed when the host starts again: that is a reset after
++ * the bus was quiet. A reset without that is how a host solves an error, and a
++ * drive may be in use then, so only a second one soon after the first counts.
++ */
++#define AUTO_UP_DELAY		msecs_to_jiffies(50)
++#define AUTO_OFF_MS		300	/* disconnected in between */
++#define AUTO_JUST_RESUMED	msecs_to_jiffies(200)
++#define AUTO_TWO_RESETS		(5 * HZ)
++#define AUTO_GOOD		(30 * HZ)	/* high speed that lasts */
++#define AUTO_FAILS		2
++#define AUTO_PAUSE		(120 * HZ)
++
++static void dwc2_gadget_auto_want(struct dwc2_hsotg *hsotg, bool up)
++{
++	hsotg->auto_up = up;
++	mod_delayed_work(system_wq, &hsotg->auto_work, up ? AUTO_UP_DELAY : 0);
++}
++
++/* The host asks what the device can do at the other speed. */
++static void dwc2_gadget_auto_asked(struct dwc2_hsotg *hsotg)
++{
++	if (!hsotg->params.auto_speed || !hsotg->auto_ready ||
++	    hsotg->auto_max != USB_SPEED_HIGH ||
++	    hsotg->params.speed != DWC2_SPEED_PARAM_FULL)
++		return;
++
++	if (hsotg->auto_failed >= AUTO_FAILS) {
++		if (time_before(jiffies, hsotg->auto_raised + AUTO_PAUSE))
++			return;
++		hsotg->auto_failed = 0;
++	}
++
++	dwc2_gadget_auto_want(hsotg, true);
++}
++
++static void dwc2_gadget_auto_reset(struct dwc2_hsotg *hsotg)
++{
++	bool configured = hsotg->auto_configured;
++	bool quiet = hsotg->auto_suspended ||
++		time_before(jiffies, hsotg->auto_resumed + AUTO_JUST_RESUMED);
++	bool again = time_before(jiffies, hsotg->auto_reset + AUTO_TWO_RESETS);
++
++	hsotg->auto_configured = false;
++	hsotg->auto_suspended = false;
++	if (!hsotg->params.auto_speed || !hsotg->auto_ready || !configured ||
++	    hsotg->auto_max != USB_SPEED_HIGH ||
++	    hsotg->params.speed != DWC2_SPEED_PARAM_HIGH)
++		return;
++
++	hsotg->auto_reset = jiffies;
++	if (!quiet && !again)
++		return;
++
++	if (time_before(jiffies, hsotg->auto_raised + AUTO_GOOD))
++		hsotg->auto_failed++;
++	else
++		hsotg->auto_failed = 0;
++	dwc2_gadget_auto_want(hsotg, false);
++}
++
++static ssize_t auto_speed_show(struct device *dev,
++			       struct device_attribute *attr, char *buf)
++{
++	struct dwc2_hsotg *hsotg = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", hsotg->params.auto_speed);
++}
++
++/* It counts from the next time that a gadget driver is bound. */
++static ssize_t auto_speed_store(struct device *dev,
++				struct device_attribute *attr,
++				const char *buf, size_t count)
++{
++	struct dwc2_hsotg *hsotg = dev_get_drvdata(dev);
++	unsigned long flags;
++	bool on;
++	int ret;
++
++	ret = kstrtobool(buf, &on);
++	if (ret)
++		return ret;
++
++	spin_lock_irqsave(&hsotg->lock, flags);
++	hsotg->params.auto_speed = on;
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++
++	return count;
++}
++static DEVICE_ATTR_RW(auto_speed);
++
+ /**
+  * dwc2_hsotg_process_control - process a control request
+  * @hsotg: The device state
+@@ -1941,6 +2038,9 @@
+ 		ctrl->bRequestType, ctrl->bRequest, ctrl->wValue,
+ 		ctrl->wIndex, ctrl->wLength);
+ 
++	/* The host talks, so the bus is not quiet. */
++	hsotg->auto_suspended = false;
++
+ 	if (ctrl->wLength == 0) {
+ 		ep0->dir_in = 1;
+ 		hsotg->ep0_state = DWC2_EP0_STATUS_IN;
+@@ -1967,6 +2067,16 @@
+ 			ret = dwc2_hsotg_send_reply(hsotg, ep0, NULL, 0);
+ 			return;
+ 
++		case USB_REQ_SET_CONFIGURATION:
++			hsotg->auto_configured = ctrl->wValue != 0;
++			break;
++
++		case USB_REQ_GET_DESCRIPTOR:
++			if (le16_to_cpu(ctrl->wValue) >> 8 ==
++			    USB_DT_DEVICE_QUALIFIER)
++				dwc2_gadget_auto_asked(hsotg);
++			break;
++
+ 		case USB_REQ_GET_STATUS:
+ 			ret = dwc2_hsotg_process_req_status(hsotg, ctrl);
+ 			break;
+@@ -3785,6 +3895,8 @@
+ 
+ 		dwc2_writel(hsotg, GINTSTS_USBRST, GINTSTS);
+ 
++		dwc2_gadget_auto_reset(hsotg);
++
+ 		/* Report disconnection if it is not already done. */
+ 		dwc2_hsotg_disconnect(hsotg);
+ 
+@@ -4754,6 +4866,65 @@
+ 	return ret;
+ }
+ 
++static void dwc2_gadget_auto_work(struct work_struct *work)
++{
++	struct dwc2_hsotg *hsotg = container_of(to_delayed_work(work),
++						struct dwc2_hsotg, auto_work);
++	unsigned long flags;
++	bool up;
++
++	spin_lock_irqsave(&hsotg->lock, flags);
++	up = hsotg->auto_up;
++	if (!hsotg->auto_ready || !hsotg->enabled ||
++	    up == (hsotg->params.speed == DWC2_SPEED_PARAM_HIGH)) {
++		spin_unlock_irqrestore(&hsotg->lock, flags);
++		return;
++	}
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++
++	dev_info(hsotg->dev, "connects again at %s speed\n",
++		 up ? "high" : "full");
++	dwc2_hsotg_pullup(&hsotg->gadget, 0);
++	msleep(AUTO_OFF_MS);
++
++	spin_lock_irqsave(&hsotg->lock, flags);
++	hsotg->params.speed = up ? DWC2_SPEED_PARAM_HIGH :
++				   DWC2_SPEED_PARAM_FULL;
++	hsotg->auto_configured = false;
++	hsotg->auto_suspended = false;
++	if (up)
++		hsotg->auto_raised = jiffies;
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++
++	dwc2_hsotg_pullup(&hsotg->gadget, 1);
++}
++
++static int dwc2_gadget_pullup(struct usb_gadget *gadget, int is_on)
++{
++	struct dwc2_hsotg *hsotg = to_hsotg(gadget);
++	unsigned long flags;
++
++	/* First no new work, then the end of the one that may run. */
++	spin_lock_irqsave(&hsotg->lock, flags);
++	hsotg->auto_ready = false;
++	spin_unlock_irqrestore(&hsotg->lock, flags);
++	cancel_delayed_work_sync(&hsotg->auto_work);
++
++	if (is_on) {
++		spin_lock_irqsave(&hsotg->lock, flags);
++		if (hsotg->auto_max == USB_SPEED_HIGH)
++			hsotg->params.speed = hsotg->params.auto_speed ?
++				DWC2_SPEED_PARAM_FULL : DWC2_SPEED_PARAM_HIGH;
++		hsotg->auto_configured = false;
++		hsotg->auto_suspended = false;
++		hsotg->auto_failed = 0;
++		hsotg->auto_ready = true;
++		spin_unlock_irqrestore(&hsotg->lock, flags);
++	}
++
++	return dwc2_hsotg_pullup(gadget, is_on);
++}
++
+ static int dwc2_hsotg_vbus_session(struct usb_gadget *gadget, int is_active)
+ {
+ 	struct dwc2_hsotg *hsotg = to_hsotg(gadget);
+@@ -4826,6 +4997,7 @@
+ 	default:
+ 		dev_err(hsotg->dev, "invalid speed (%d)\n", speed);
+ 	}
++	hsotg->auto_max = speed;
+ 	spin_unlock_irqrestore(&hsotg->lock, flags);
+ }
+ 
+@@ -4834,7 +5006,7 @@
+ 	.set_selfpowered	= dwc2_hsotg_set_selfpowered,
+ 	.udc_start		= dwc2_hsotg_udc_start,
+ 	.udc_stop		= dwc2_hsotg_udc_stop,
+-	.pullup                 = dwc2_hsotg_pullup,
++	.pullup			= dwc2_gadget_pullup,
+ 	.udc_set_speed		= dwc2_gadget_set_speed,
+ 	.vbus_session		= dwc2_hsotg_vbus_session,
+ 	.vbus_draw		= dwc2_hsotg_vbus_draw,
+@@ -5052,6 +5224,11 @@
+ 		break;
+ 	}
+ 
++	hsotg->auto_max = hsotg->gadget.max_speed;
++	hsotg->auto_resumed = jiffies - AUTO_PAUSE;
++	hsotg->auto_raised = jiffies - AUTO_PAUSE;
++	hsotg->auto_reset = jiffies - AUTO_PAUSE;
++	INIT_DELAYED_WORK(&hsotg->auto_work, dwc2_gadget_auto_work);
+ 	hsotg->gadget.ops = &dwc2_hsotg_gadget_ops;
+ 	hsotg->gadget.name = dev_name(dev);
+ 	hsotg->gadget.otg_caps = &hsotg->params.otg_caps;
+@@ -5125,6 +5302,9 @@
+ 					  epnum, 0);
+ 	}
+ 
++	if (device_create_file(dev, &dev_attr_auto_speed))
++		dev_warn(dev, "no file for the automatic speed\n");
++
+ 	dwc2_hsotg_dump(hsotg);
+ 
+ 	return 0;
+@@ -5137,7 +5317,9 @@
+  */
+ int dwc2_hsotg_remove(struct dwc2_hsotg *hsotg)
+ {
++	device_remove_file(hsotg->dev, &dev_attr_auto_speed);
+ 	usb_del_gadget_udc(&hsotg->gadget);
++	cancel_delayed_work_sync(&hsotg->auto_work);
+ 	dwc2_hsotg_ep_free_request(&hsotg->eps_out[0]->ep, hsotg->ctrl_req);
+ 
+ 	return 0;
+--- a/drivers/usb/dwc2/params.c
++++ b/drivers/usb/dwc2/params.c
+@@ -236,6 +236,7 @@
+ 	p->hird_threshold_en = false;
+ 	p->power_down = DWC2_POWER_DOWN_PARAM_NONE;
+ 	p->no_clock_gating = true;
++	p->auto_speed = true;
+ }
+ 
+ static void dwc2_set_stm32f4x9_fsotg_params(struct dwc2_hsotg *hsotg)
