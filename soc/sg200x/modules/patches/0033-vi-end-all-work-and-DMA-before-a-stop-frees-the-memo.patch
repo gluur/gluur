@@ -13,6 +13,9 @@ the block. The interrupt is disabled while the clocks are off. One mutex
 covers open, release, start and stop. A stop also waits for the first
 frame of a single YUV input, which did not count as running.
 
+The error handler waits up to 8 s before a new try. A stop ends that wait
+too; it would otherwise wait 1 s for the handler in vain and go on without it.
+
 This was made for Linux 5.10 first. The driver here resets the block at
 a start, so a stop only does so after an abort.
 
@@ -41,7 +44,7 @@ Copyright (c) 2026, The Gluur authors
  	/* cif lvds reset */
  	_vi_call_cb(E_MODULE_CIF, CIF_CB_RESET_LVDS, &dev_num);
  	if (ctx->is_multi_sensor) {
-@@ -3274,6 +3280,54 @@ int vi_start_streaming(struct cvi_vi_dev *vdev)
+@@ -3274,6 +3280,56 @@ int vi_start_streaming(struct cvi_vi_dev *vdev)
  	return rc;
  }
  
@@ -74,6 +77,8 @@ Copyright (c) 2026, The Gluur authors
 +{
 +	atomic_set(&vdev->work_open, 0);
 +	smp_mb(); /* see above */
++	/* The error handler may be waiting before a new try. */
++	wake_up(&vdev->work_idle_wq);
 +	if (!wait_event_timeout(vdev->work_idle_wq,
 +				!atomic_read(&vdev->work_busy), HZ))
 +		vi_pr(VI_ERR, "stop: %d workers still busy after 1 s\n",
@@ -96,7 +101,7 @@ Copyright (c) 2026, The Gluur authors
  /* abort streaming and wait for last buffer */
  int vi_stop_streaming(struct cvi_vi_dev *vdev)
  {
-@@ -3286,6 +3340,7 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+@@ -3286,6 +3342,7 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
  	enum cvi_isp_raw raw_num = ISP_PRERAW_A;
  	u8 i = 0, j = 0, count = 10;
  	u8 rc = 0;
@@ -104,7 +109,7 @@ Copyright (c) 2026, The Gluur authors
  
  	vi_pr(VI_INFO, "+\n");
  
-@@ -3299,19 +3354,14 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+@@ -3299,19 +3356,14 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
  	for (raw_num = ISP_PRERAW_A; raw_num < ISP_PRERAW_VIRT_MAX; raw_num++)
  		vdev->ctx.isp_pipe_cfg[raw_num].is_offline_preraw = false;
  
@@ -128,7 +133,7 @@ Copyright (c) 2026, The Gluur authors
  			break;
  		vi_pr(VI_WARN, "wait count(%d)\n", count);
  #ifdef FPGA_PORTING
-@@ -3335,6 +3385,21 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+@@ -3335,6 +3387,21 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
  				atomic_read(&vdev->postraw_state));
  	}
  
@@ -150,7 +155,7 @@ Copyright (c) 2026, The Gluur authors
  	for (i = 0; i < ISP_FE_CHN_MAX; i++) {
  		/*
  		 * Release all the buffers enqueued to driver
-@@ -3443,7 +3508,10 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+@@ -3443,7 +3510,10 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
  	isp_raw_dump_deinit();
  
  	// reset at stop for next run.
@@ -162,7 +167,7 @@ Copyright (c) 2026, The Gluur authors
  	for (raw_num = ISP_PRERAW_A; raw_num < gViCtx->total_dev_num; raw_num++) {
  		isp_streaming(&vdev->ctx, false, raw_num);
  		if (vdev->ctx.isp_pipe_cfg[raw_num].is_mux &&
-@@ -4796,15 +4864,8 @@ void vi_destory_thread(struct cvi_vi_dev *vdev, enum E_VI_TH th_id)
+@@ -4796,15 +4866,8 @@ void vi_destory_thread(struct cvi_vi_dev *vdev, enum E_VI_TH th_id)
  	}
  
  	if (vdev->vi_th[th_id].w_thread != NULL) {
@@ -180,7 +185,7 @@ Copyright (c) 2026, The Gluur authors
  		vdev->vi_th[th_id].w_thread = NULL;
  	}
  }
-@@ -5204,6 +5265,44 @@ EXIT:
+@@ -5204,6 +5267,44 @@ EXIT:
  }
  #endif
  
@@ -225,7 +230,7 @@ Copyright (c) 2026, The Gluur authors
  static void _vi_sdk_release(struct cvi_vi_dev *vdev)
  {
  	u8 i = 0;
-@@ -5228,9 +5327,11 @@ static void _vi_release_op(struct cvi_vi_dev *vdev)
+@@ -5228,9 +5329,11 @@ static void _vi_release_op(struct cvi_vi_dev *vdev)
  {
  #ifndef FPGA_PORTING
  	u8 i = 0;
@@ -238,7 +243,7 @@ Copyright (c) 2026, The Gluur authors
  	for (i = 0; i < gViCtx->total_dev_num; i++) {
  		vi_mac_clk_ctrl(vdev, i, false);
  	}
-@@ -5805,12 +5906,15 @@ static long _vi_s_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+@@ -5805,12 +5908,15 @@ static long _vi_s_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
  
  	case VI_IOCTL_START_STREAMING:
  	{
@@ -254,7 +259,7 @@ Copyright (c) 2026, The Gluur authors
  
  		rc = 0;
  		break;
-@@ -5818,12 +5922,15 @@ static long _vi_s_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+@@ -5818,12 +5924,15 @@ static long _vi_s_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
  
  	case VI_IOCTL_STOP_STREAMING:
  	{
@@ -270,7 +275,7 @@ Copyright (c) 2026, The Gluur authors
  
  		rc = 0;
  		break;
-@@ -6369,10 +6476,14 @@ int vi_open(struct inode *inode, struct file *file)
+@@ -6369,10 +6478,14 @@ int vi_open(struct inode *inode, struct file *file)
  	file->private_data = vdev;
  
  	mutex_lock(&vi_file_lock);
@@ -288,7 +293,7 @@ Copyright (c) 2026, The Gluur authors
  		vi_init();
  
  		_vi_sw_init(vdev);
-@@ -6381,6 +6492,7 @@ int vi_open(struct inode *inode, struct file *file)
+@@ -6381,6 +6494,7 @@ int vi_open(struct inode *inode, struct file *file)
  	}
  
  	atomic_inc(&dev_open_cnt);
@@ -296,7 +301,7 @@ Copyright (c) 2026, The Gluur authors
  	mutex_unlock(&vi_file_lock);
  
  	return ret;
-@@ -6389,15 +6501,13 @@ int vi_open(struct inode *inode, struct file *file)
+@@ -6389,15 +6503,13 @@ int vi_open(struct inode *inode, struct file *file)
  int vi_release(struct inode *inode, struct file *file)
  {
  	int ret = 0;
@@ -314,7 +319,7 @@ Copyright (c) 2026, The Gluur authors
  		_isp_snr_cfg_reset(false);
  		_vi_sdk_release(vdev);
  		_vi_release_op(vdev);
-@@ -6405,6 +6515,7 @@ int vi_release(struct inode *inode, struct file *file)
+@@ -6405,6 +6517,7 @@ int vi_release(struct inode *inode, struct file *file)
  		vi_pr(VI_INFO, "-\n");
  	}
  
@@ -322,12 +327,37 @@ Copyright (c) 2026, The Gluur authors
  	mutex_unlock(&vi_file_lock);
  
  	return ret;
-@@ -7495,7 +7606,12 @@ static int _vi_err_handler_thread(void *arg)
+@@ -7460,8 +7573,11 @@ static void _vi_err_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_raw err_
+ 
+ 		if (backoff == 0)
+ 			vi_pr(VI_ERR, "raw_%d too much errors happened, retrying at up to 8 s\n", err_raw_num);
+-		msleep(1000 << backoff);
+-		if (atomic_read(&nk_err_recovering[err_raw_num]) != nk_generation)
++		/* A stop ends this wait; it waits for this handler. */
++		wait_event_idle_timeout(vdev->work_idle_wq, !atomic_read(&vdev->work_open),
++					msecs_to_jiffies(1000 << backoff));
++		if (!atomic_read(&vdev->work_open) ||
++			atomic_read(&nk_err_recovering[err_raw_num]) != nk_generation)
+ 			return;
+ 	}
+ 
+@@ -7476,6 +7592,7 @@ static int _vi_err_handler_thread(void *arg)
+ 	struct cvi_vi_dev *vdev = (struct cvi_vi_dev *)arg;
+ 	enum cvi_isp_raw err_raw_num;
+ 	enum E_VI_TH th_id = E_VI_TH_ERR_HANDLER;
++	int generation;
+ 
+ 	while (1) {
+ 		wait_event_idle(vdev->vi_th[th_id].wq, vdev->vi_th[th_id].flag != 0 || kthread_should_stop());
+@@ -7495,7 +7612,15 @@ static int _vi_err_handler_thread(void *arg)
  			do_exit(1);
  		}
  
++		generation = atomic_read(&nk_err_recovering[err_raw_num]);
 +		if (!vi_work_begin(vdev)) {
++			/* Give the pipe back untouched; the next start sets it up. */
 +			atomic_set(&vdev->isp_err_handle_flag, 0);
++			atomic_cmpxchg(&nk_err_recovering[err_raw_num], generation, 0);
 +			continue;
 +		}
  		_vi_err_handler(vdev, err_raw_num);
@@ -335,7 +365,7 @@ Copyright (c) 2026, The Gluur authors
  	}
  
  	return 0;
-@@ -7782,6 +7898,9 @@ void isp_post_tasklet(unsigned long data)
+@@ -7782,6 +7907,9 @@ void isp_post_tasklet(unsigned long data)
  	struct cvi_vi_dev *vdev = (struct cvi_vi_dev *)data;
  	u8 chn_num = 0, raw_num = 0;
  
@@ -345,7 +375,7 @@ Copyright (c) 2026, The Gluur authors
  	if (unlikely(vdev->is_yuv_trigger)) {
  		for (raw_num = ISP_PRERAW_A; raw_num < ISP_PRERAW_MAX; raw_num++) {
  			for (chn_num = ISP_FE_CH0; chn_num < ISP_FE_CHN_MAX; chn_num++) {
-@@ -7796,6 +7915,8 @@ void isp_post_tasklet(unsigned long data)
+@@ -7796,6 +7924,8 @@ void isp_post_tasklet(unsigned long data)
  	}
  
  	_post_hw_enque(vdev);
@@ -354,7 +384,7 @@ Copyright (c) 2026, The Gluur authors
  }
  
  static int _vi_preraw_thread(void *arg)
-@@ -7820,6 +7941,9 @@ static int _vi_preraw_thread(void *arg)
+@@ -7820,6 +7950,9 @@ static int _vi_preraw_thread(void *arg)
  			do_exit(1);
  		}
  
@@ -364,7 +394,7 @@ Copyright (c) 2026, The Gluur authors
  		spin_lock_irqsave(&raw_num_lock, flags);
  		list_for_each_safe(pos, temp, &pre_raw_num_q.list) {
  			n[enq_num] = list_entry(pos, struct _isp_raw_num_n, list);
-@@ -7893,6 +8017,7 @@ static int _vi_preraw_thread(void *arg)
+@@ -7893,6 +8026,7 @@ static int _vi_preraw_thread(void *arg)
  		}
  
  		enq_num = 0;
@@ -372,7 +402,7 @@ Copyright (c) 2026, The Gluur authors
  	}
  
  	return 0;
-@@ -7917,8 +8042,10 @@ static int _vi_vblank_handler_thread(void *arg)
+@@ -7917,8 +8051,10 @@ static int _vi_vblank_handler_thread(void *arg)
  			do_exit(1);
  		}
  
