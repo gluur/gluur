@@ -12,7 +12,7 @@ Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for th
 | Processor, SD card and eMMC, USB, GPIO, serial | Linux | GPL-2.0 |
 | Clocks, network, camera interface, encoder, scaler, sound, encryption, NPU, temperature, clock and the device tree of the chip | [NanoKVM-OS, pull request 1552](sources.conf): 41 patches. Four of them are for Linux 7.4; `kernel/adapted` has them for 7.3, with the same changes | GPL-2.0 |
 | Configuration | The one of NanoKVM-OS, with what our boards need (`kernel/config`) | GPL-2.0 |
-| Driver for the RK628 HDMI receiver, which some PicoKVMs have | [Rockchip](https://github.com/rockchip-linux/kernel), adapted, `kernel/patches/0047` and `0051` | GPL-2.0 |
+| Driver for the RK628 HDMI receiver, which some PicoKVMs have | [Rockchip](https://github.com/rockchip-linux/kernel), adapted, `kernel/patches/0047`, `0051` and `0053` | GPL-2.0 |
 | Corrections for the encoder, the camera interface, the touch panel and the USB clock, the choice of the HDMI receiver, and the light for storage | Ours, `kernel/patches` | GPL-2.0 |
 | Sound from HDMI still works after the source was silent | Linux 7.4, `../common/linux/patches/backport/0002` | GPL-2.0 |
 | Device trees of the JetKVM and the PicoKVM | Ours. Each file names its sources | GPL-2.0 or MIT |

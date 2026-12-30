@@ -1,0 +1,35 @@
+Subject: [PATCH] media: i2c: rk628: start the output half a line later
+
+The output starts five lines behind the input, but never by more lines than there
+are below the picture. At 1600x900 that is one line. The clock of the output comes
+from a measurement in steps of about 50 kHz: 108.007 MHz instead of 108 MHz. It gains
+0.12 dots on each line, overtakes the input after about 750 of them, and the left
+edge of the last lines then shows the end of the line before. Where the limit
+applies, the output now starts half a line later.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/i2c/rk628/rk628.c b/drivers/media/i2c/rk628/rk628.c
+--- a/drivers/media/i2c/rk628/rk628.c
++++ b/drivers/media/i2c/rk628/rk628.c
+@@ -371,8 +371,16 @@
+ 
+ 	do_div(t_frm_st, src_pixclock);
+ 	*dsp_frame_hst = do_div(t_frm_st, src_htotal);
+-	if (src->vfront_porch < t_frm_st)
++	if (src->vfront_porch < t_frm_st) {
+ 		t_frm_st = src->vfront_porch;
++		/*
++		 * With one blank line below the picture, one line is all the
++		 * delay that is left. The clock of the output comes from a
++		 * measurement and can be a little fast: it then overtakes the
++		 * input near the bottom. Half a line more is enough for that.
++		 */
++		*dsp_frame_hst = src_htotal / 2;
++	}
+ 	*dsp_frame_vst = t_frm_st;
+ }
+ 
