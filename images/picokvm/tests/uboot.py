@@ -68,10 +68,10 @@ def main():
             sys.exit("FAIL: uenv.txt has no %s" % there.decode())
         base.SCRIPT = base.SCRIPT.replace(there, here)
     # The machine needs seconds to read the whole place of a kernel. That is done once, in the case with the usual command line.
-    boot = re.search(rb"(?m)^gluur_boot=.*\n", base.SCRIPT).group(0)
-    short = boot.replace(b"${gluur_at} 8000;", b"${gluur_at} 80;")
-    if short == boot:
+    load = re.search(rb"(?m)^gluur_load=.*\n", base.SCRIPT).group(0)
+    if [int(n, 16) for n in re.findall(rb"mmc read \S+ \S+ (\w+);", load)] != [0x1000, 0x1000, 0x6000]:
         sys.exit("FAIL: uenv.txt does not read 8000 sectors")
+    short = b"gluur_load=setenv gluur_got 0;if mmc read ${gluur_memory} ${gluur_at} 80;then setenv gluur_got 1;fi\n"
     base.LOUD = b"gluur_more=loglevel=8\n" + short
     base.check(program, work, {name: kernel(work, name) for name in "ab"})
 
