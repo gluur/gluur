@@ -9,7 +9,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM and the Jet
     soc/test.sh rv1106 boot-source        # builds it from that archive, and compares
 
 > [!WARNING]
-> This is in development, and was not tried on a device yet.
+> This is in development. It starts on a PicoKVM; nobody tried it on a JetKVM yet.
 
 ## Where it goes
 
@@ -47,7 +47,7 @@ After a start from a card, the start command does not use the eMMC, and Linux ge
 The first stage and U-Boot do initialise it and may read it. We found no write to it on this way, but did not check all of U-Boot. After a start from the
 eMMC, U-Boot switches it on in the device tree for Linux. Linux finds `gluur.storage=0` (eMMC) or `1` (card) in its command line.
 
-Where the chip itself looks first, the card or the eMMC, is not documented, and was not tried yet.
+The chip looks at the eMMC first. On a PicoKVM with the original system on its eMMC, that first stage finds our U-Boot on the card and starts it.
 
 ## The picture at the start
 
@@ -66,11 +66,13 @@ The picture adds about 33 ms to the start of a PicoKVM and 63 ms to that of a Je
 Linux leaves the panel and its light alone until it loads the drivers for them. They switch the light off and reset the panel, so our system loads them only
 right before the server starts.
 
-`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. The letters in the pictures are Inter.
+`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. That program is not public yet. The letters in the pictures are Inter.
 
-It works on a PicoKVM. Nobody tried it on a JetKVM.
+It works on a PicoKVM. Nobody tried it on a JetKVM. The images in this repository do not use these commands yet.
 
 ## Installing over USB
+
+The [install page](https://gluur.github.io/install/) uses this. We installed a PicoKVM with it, from Chrome on a Mac.
 
 With BOOT held while it gets power, the chip waits on USB for two programs: Rockchip's memory file, and a helper that can read and write the storage.
 `usb.bin` is our helper. It is the same U-Boot with other options ([`usb.config`](usb.config)) and starts from memory only. It does this:
