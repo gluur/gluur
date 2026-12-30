@@ -9,8 +9,10 @@ drive of the board at high speed without an error.
 With params.auto_speed the board connects at full speed. A host that can do
 high speed asks for the device qualifier then, which that BIOS does not do,
 and the board connects again at high speed. When the host starts again, the
-board goes back to full speed. If high speed ends early two times, the board
-stays at full speed for two minutes.
+board goes back to full speed. It also does that when the host does not
+configure it within three seconds: Linux gave up after 20 tries once, and the
+keyboard was gone. After that, or when high speed ends early two times, the
+board stays at full speed for two minutes.
 
 The file auto_speed of the device turns it off; that counts from the next
 time a gadget driver is bound.
@@ -37,7 +39,7 @@ Copyright (c) 2026, The Gluur authors
  
  	bool lpm;
  	bool lpm_clock_gating;
-@@ -1071,6 +1074,18 @@
+@@ -1071,6 +1074,19 @@
  	unsigned int hibernated:1;
  	unsigned int in_ppd:1;
  	bool bus_suspended;
@@ -47,6 +49,7 @@ Copyright (c) 2026, The Gluur authors
 +	enum usb_device_speed auto_max;
 +	bool auto_ready;
 +	bool auto_up;
++	bool auto_check;
 +	bool auto_configured;
 +	bool auto_suspended;
 +	unsigned long auto_resumed;
@@ -80,7 +83,7 @@ Copyright (c) 2026, The Gluur authors
  			call_gadget(hsotg, suspend);
 --- a/drivers/usb/dwc2/gadget.c
 +++ b/drivers/usb/dwc2/gadget.c
-@@ -1920,6 +1920,103 @@
+@@ -1920,6 +1920,107 @@
  	 dwc2_hsotg_enqueue_setup(hsotg);
  }
  
@@ -94,19 +97,23 @@ Copyright (c) 2026, The Gluur authors
 + * It goes back to full speed when the host starts again: that is a reset after
 + * the bus was quiet. A reset without that is how a host solves an error, and a
 + * drive may be in use then, so only a second one soon after the first counts.
++ * It also goes back when the host does not configure it at high speed at all:
++ * hosts give up after some tries, and then nothing of the device works.
 + */
 +#define AUTO_UP_DELAY		msecs_to_jiffies(50)
 +#define AUTO_OFF_MS		300	/* disconnected in between */
 +#define AUTO_JUST_RESUMED	msecs_to_jiffies(200)
 +#define AUTO_TWO_RESETS		(5 * HZ)
 +#define AUTO_GOOD		(30 * HZ)	/* high speed that lasts */
++#define AUTO_TRY		(3 * HZ)	/* until it is configured */
 +#define AUTO_FAILS		2
 +#define AUTO_PAUSE		(120 * HZ)
 +
 +static void dwc2_gadget_auto_want(struct dwc2_hsotg *hsotg, bool up)
 +{
 +	hsotg->auto_up = up;
-+	mod_delayed_work(system_wq, &hsotg->auto_work, up ? AUTO_UP_DELAY : 0);
++	hsotg->auto_check = false;
++	mod_delayed_work(system_percpu_wq, &hsotg->auto_work, up ? AUTO_UP_DELAY : 0);
 +}
 +
 +/* The host asks what the device can do at the other speed. */
@@ -184,7 +191,7 @@ Copyright (c) 2026, The Gluur authors
  /**
   * dwc2_hsotg_process_control - process a control request
   * @hsotg: The device state
-@@ -1941,6 +2038,9 @@
+@@ -1941,6 +2042,9 @@
  		ctrl->bRequestType, ctrl->bRequest, ctrl->wValue,
  		ctrl->wIndex, ctrl->wLength);
  
@@ -194,7 +201,7 @@ Copyright (c) 2026, The Gluur authors
  	if (ctrl->wLength == 0) {
  		ep0->dir_in = 1;
  		hsotg->ep0_state = DWC2_EP0_STATUS_IN;
-@@ -1967,6 +2067,16 @@
+@@ -1967,6 +2071,16 @@
  			ret = dwc2_hsotg_send_reply(hsotg, ep0, NULL, 0);
  			return;
  
@@ -211,7 +218,7 @@ Copyright (c) 2026, The Gluur authors
  		case USB_REQ_GET_STATUS:
  			ret = dwc2_hsotg_process_req_status(hsotg, ctrl);
  			break;
-@@ -3785,6 +3895,8 @@
+@@ -3785,6 +3899,8 @@
  
  		dwc2_writel(hsotg, GINTSTS_USBRST, GINTSTS);
  
@@ -220,7 +227,7 @@ Copyright (c) 2026, The Gluur authors
  		/* Report disconnection if it is not already done. */
  		dwc2_hsotg_disconnect(hsotg);
  
-@@ -4754,6 +4866,65 @@
+@@ -4754,6 +4870,83 @@
  	return ret;
  }
  
@@ -232,6 +239,13 @@ Copyright (c) 2026, The Gluur authors
 +	bool up;
 +
 +	spin_lock_irqsave(&hsotg->lock, flags);
++	if (hsotg->auto_check) {
++		hsotg->auto_check = false;
++		if (!hsotg->auto_configured) {
++			hsotg->auto_failed = AUTO_FAILS;
++			hsotg->auto_up = false;
++		}
++	}
 +	up = hsotg->auto_up;
 +	if (!hsotg->auto_ready || !hsotg->enabled ||
 +	    up == (hsotg->params.speed == DWC2_SPEED_PARAM_HIGH)) {
@@ -255,6 +269,16 @@ Copyright (c) 2026, The Gluur authors
 +	spin_unlock_irqrestore(&hsotg->lock, flags);
 +
 +	dwc2_hsotg_pullup(&hsotg->gadget, 1);
++	if (!up)
++		return;
++
++	/* A new wish may be there already. It is the one that counts. */
++	spin_lock_irqsave(&hsotg->lock, flags);
++	if (hsotg->auto_ready && hsotg->auto_up)
++		hsotg->auto_check = queue_delayed_work(system_percpu_wq,
++						       &hsotg->auto_work,
++						       AUTO_TRY);
++	spin_unlock_irqrestore(&hsotg->lock, flags);
 +}
 +
 +static int dwc2_gadget_pullup(struct usb_gadget *gadget, int is_on)
@@ -275,6 +299,7 @@ Copyright (c) 2026, The Gluur authors
 +				DWC2_SPEED_PARAM_FULL : DWC2_SPEED_PARAM_HIGH;
 +		hsotg->auto_configured = false;
 +		hsotg->auto_suspended = false;
++		hsotg->auto_check = false;
 +		hsotg->auto_failed = 0;
 +		hsotg->auto_ready = true;
 +		spin_unlock_irqrestore(&hsotg->lock, flags);
@@ -286,7 +311,7 @@ Copyright (c) 2026, The Gluur authors
  static int dwc2_hsotg_vbus_session(struct usb_gadget *gadget, int is_active)
  {
  	struct dwc2_hsotg *hsotg = to_hsotg(gadget);
-@@ -4826,6 +4997,7 @@
+@@ -4826,6 +5019,7 @@
  	default:
  		dev_err(hsotg->dev, "invalid speed (%d)\n", speed);
  	}
@@ -294,7 +319,7 @@ Copyright (c) 2026, The Gluur authors
  	spin_unlock_irqrestore(&hsotg->lock, flags);
  }
  
-@@ -4834,7 +5006,7 @@
+@@ -4834,7 +5028,7 @@
  	.set_selfpowered	= dwc2_hsotg_set_selfpowered,
  	.udc_start		= dwc2_hsotg_udc_start,
  	.udc_stop		= dwc2_hsotg_udc_stop,
@@ -303,7 +328,7 @@ Copyright (c) 2026, The Gluur authors
  	.udc_set_speed		= dwc2_gadget_set_speed,
  	.vbus_session		= dwc2_hsotg_vbus_session,
  	.vbus_draw		= dwc2_hsotg_vbus_draw,
-@@ -5052,6 +5224,11 @@
+@@ -5052,6 +5246,11 @@
  		break;
  	}
  
@@ -315,7 +340,7 @@ Copyright (c) 2026, The Gluur authors
  	hsotg->gadget.ops = &dwc2_hsotg_gadget_ops;
  	hsotg->gadget.name = dev_name(dev);
  	hsotg->gadget.otg_caps = &hsotg->params.otg_caps;
-@@ -5125,6 +5302,9 @@
+@@ -5125,6 +5324,9 @@
  					  epnum, 0);
  	}
  
@@ -325,7 +350,7 @@ Copyright (c) 2026, The Gluur authors
  	dwc2_hsotg_dump(hsotg);
  
  	return 0;
-@@ -5137,7 +5317,9 @@
+@@ -5137,7 +5339,9 @@
   */
  int dwc2_hsotg_remove(struct dwc2_hsotg *hsotg)
  {
