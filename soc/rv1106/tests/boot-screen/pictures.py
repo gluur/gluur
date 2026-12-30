@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Checks the pictures of the boot loader on a panel made of software: pictures.py GLASS PICTURES [FOLDER]. GLASS is the program from
+"""Checks the pictures of the boot loader on a panel made of software: pictures.py GLASS PICTURES USB-PICTURES [FOLDER]. GLASS is the program from
 glass.c. FOLDER gets a PNG file of each, as somebody sees it."""
 import os
 import random
@@ -12,6 +12,9 @@ import tempfile
 import zlib
 
 SCREENS = "starting trial previous other nothing".split()
+USB = "usb installing checking".split()
+# The bar in panel.h: width, height, top, and its colours
+BAR = 180, 5, 231, 0xfe66, 0x4208
 PANELS = {"picokvm": (240, 240), "jetkvm": (240, 300)}
 
 
@@ -55,9 +58,35 @@ def png(path, width, height, pixels):
         f.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(raw, 9)) + part(b"IEND", b""))
 
 
+def check_usb(glass, file, folder):
+    """The helper for installing over USB: its pictures, and the bar below the text"""
+    with open(file, "rb") as f:
+        all_ = unpack(f.read())
+    if len(all_) != len(PANELS) * len(USB):
+        sys.exit("FAIL: %d pictures for USB" % len(all_))
+    wide, high, top, bright, dark = BAR
+    for panel, (width, height) in PANELS.items():
+        size = height, width
+        left = (height - wide) // 2
+        for name in USB:
+            for n in (None, 0, 1, 3, 77, wide):
+                code, raw, text = run(glass, panel, file, name, "light", *([] if n is None else ["bar=%d" % n]))
+                want = list(all_[(name, *size)])
+                for y in range(top, top + high if n is not None else 0):
+                    row = want[y * height + left:][:wide]
+                    if len(set(row)) != 1:
+                        sys.exit("FAIL %s %s: the bar covers the text" % (panel, name))
+                    want[y * height + left:y * height + left + wide] = [bright] * n + [dark] * (wide - n)
+                if code or "lit 1" not in text or seen(raw, width, height) != want:
+                    sys.exit("FAIL %s %s, bar %s: %s" % (panel, name, n, text))
+                if folder and n in (None, 77):
+                    png(os.path.join(folder, "%s-%s%s.png" % (panel, name, "-bar" if n else "")), *size, want)
+
+
 def main():
-    glass, file = sys.argv[1:3]
-    folder = sys.argv[3] if len(sys.argv) > 3 else None
+    glass, file, usb = sys.argv[1:4]
+    folder = sys.argv[4] if len(sys.argv) > 4 else None
+    check_usb(glass, usb, folder)
     with open(file, "rb") as f:
         data = f.read()
     all_, longest = unpack(data), {}

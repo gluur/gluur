@@ -140,6 +140,47 @@ int panel_show(const struct panel *p, const void *file, unsigned long size, cons
 	return 0;
 }
 
+#ifdef CONFIG_SUPPORT_USBPLUG
+/* The yellow of the picture, and a grey */
+#define BRIGHT 0xfe66
+#define DARK 0x4208
+
+static void part(u8 c, unsigned int first, unsigned int size)
+{
+	unsigned int last = first + size - 1;
+	u8 v[] = { first >> 8, first & 255, last >> 8, last & 255 };
+
+	command(c, v, sizeof(v));
+}
+
+void panel_bar(const struct panel *p, unsigned int from, unsigned int to, int bright)
+{
+	unsigned int turned = p->width != p->height, x, n;
+	unsigned int width = turned ? p->height : p->width, color = bright ? BRIGHT : DARK;
+	u8 line[2 * GLUUR_BAR_WIDTH];
+
+	if (state == UNTOUCHED || from >= to || to > GLUUR_BAR_WIDTH)
+		return;
+	for (n = 0; n < sizeof(line); n += 2) {
+		line[n] = color >> 8;
+		line[n + 1] = color & 255;
+	}
+	x = (width - GLUUR_BAR_WIDTH) / 2 + from;
+	n = to - from;
+	/* Turned as unpack() turns the picture */
+	if (turned) {
+		part(COLUMNS, p->width - GLUUR_BAR_TOP - GLUUR_BAR_HEIGHT, GLUUR_BAR_HEIGHT);
+		part(LINES, x, n);
+	} else {
+		part(COLUMNS, p->width - x - n, n);
+		part(LINES, p->height - GLUUR_BAR_TOP - GLUUR_BAR_HEIGHT, GLUUR_BAR_HEIGHT);
+	}
+	command(WRITE, 0, 0);
+	for (x = 0; x < GLUUR_BAR_HEIGHT; x++)
+		panel_send(1, line, 2 * n);
+}
+#endif
+
 /* A panel that was on before the restart needs the time after its reset, too. */
 void panel_go_on(int now)
 {

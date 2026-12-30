@@ -1,0 +1,105 @@
+The helper for installing over USB shows on the display what happens.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+It has the name of the board on USB, and calls board/usb.c for the display. Rockchip's version also gives 0xcc instead of what is on the storage behind the first 32 MiB, and says that this worked: nobody could check the image that was written.
+
+--- a/arch/arm/mach-rockchip/usbplug.c
++++ b/arch/arm/mach-rockchip/usbplug.c
+@@ -166,8 +166,12 @@
+ 	return cmd;
+ }
+ 
++/* board/rockchip/evb_rv1106/usb.c */
++void gluur_usb_start(void);
++
+ int board_init(void)
+ {
++	gluur_usb_start();
+ 	return run_command(bootdev_rockusb_cmd(), 0);
+ }
+ 
+--- a/cmd/rockusb.c
++++ b/cmd/rockusb.c
+@@ -16,6 +16,11 @@
+ #include <usb_mass_storage.h>
+ #include <rockusb.h>
+ 
++#ifdef CONFIG_SUPPORT_USBPLUG
++/* board/rockchip/evb_rv1106/usb.c */
++void gluur_usb_progress(int write, u32 end);
++#endif
++
+ static struct rockusb rkusb;
+ static struct rockusb *g_rkusb;
+ 
+@@ -26,15 +31,20 @@
+ 	lbaint_t blkstart = start + ums_dev->start_sector;
+ 	int ret;
+ 
++#ifndef CONFIG_SUPPORT_USBPLUG
+ 	if ((blkstart + blkcnt) > RKUSB_READ_LIMIT_ADDR) {
+ 		memset(buf, 0xcc, blkcnt * SECTOR_SIZE);
+ 		return blkcnt;
+-	} else {
+-		ret = blk_dread(block_dev, blkstart, blkcnt, buf);
+-		if (!ret)
+-			ret = -EIO;
+-		return ret;
+ 	}
++#endif
++	ret = blk_dread(block_dev, blkstart, blkcnt, buf);
++	if (!ret)
++		ret = -EIO;
++#ifdef CONFIG_SUPPORT_USBPLUG
++	else
++		gluur_usb_progress(0, blkstart + blkcnt);
++#endif
++	return ret;
+ }
+ 
+ static int rkusb_write_sector(struct ums *ums_dev,
+@@ -53,6 +63,10 @@
+ 	ret = blk_dwrite(block_dev, blkstart, blkcnt, buf);
+ 	if (!ret)
+ 		ret = -EIO;
++#ifdef CONFIG_SUPPORT_USBPLUG
++	else
++		gluur_usb_progress(1, blkstart + blkcnt);
++#endif
+ #if defined(CONFIG_SCSI) && defined(CONFIG_CMD_SCSI) && (defined(CONFIG_UFS))
+ 	if (block_dev->if_type == IF_TYPE_SCSI && block_dev->rawblksz == 4096) {
+ 		/* write loader to UFS BootA */
+@@ -298,7 +312,7 @@
+ 			free(sn);
+ #if defined(CONFIG_SUPPORT_USBPLUG)
+ 		} else {
+-			char sn[9] = "Rockchip";
++			char sn[] = "Gluur";
+ 
+ 			g_dnl_set_serialnumber(sn);
+ #endif
+--- a/drivers/usb/gadget/g_dnl.c	2026-12-31 00:28:56
++++ b/drivers/usb/gadget/g_dnl.c	2026-12-31 00:28:57
+@@ -218,6 +218,11 @@
+ }
+ U_BOOT_ENV_CALLBACK(serialno, on_serialno);
+ 
++#ifdef CONFIG_SUPPORT_USBPLUG
++/* board/rockchip/evb_rv1106/usb.c */
++const char *gluur_usb_name(void);
++#endif
++
+ static int g_dnl_bind(struct usb_composite_dev *cdev)
+ {
+ 	struct usb_gadget *gadget = cdev->gadget;
+@@ -238,6 +243,9 @@
+ 		return id;
+ 
+ 	g_dnl_string_defs[1].id = id;
++#ifdef CONFIG_SUPPORT_USBPLUG
++	g_dnl_string_defs[1].s = gluur_usb_name();
++#endif
+ 	device_desc.iProduct = id;
+ 
+ 	g_dnl_bind_fixup(&device_desc, cdev->driver->name);

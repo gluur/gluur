@@ -3,7 +3,8 @@
  * An ST7789V made of software, for panel.c: glass WIDTH HEIGHT PICTURES SCREEN...
  * It checks the order and the waiting times of the data sheet, and writes what the glass
  * shows at the end, 16 bits for each pixel, the highest first. With "light" in place of a
- * screen it goes on to the light, as the start command does while it loads files.
+ * screen it goes on to the light, as the start command does while it loads files. "bar=N" is
+ * the bar of the helper for USB with N steps of it bright, drawn in three parts.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -157,6 +158,16 @@ int main(int argc, char **argv)
 			panel_go_on(0);
 			check(now - before < 100, "waited without need");
 			now += 130000;
+		} else if (!strncmp(argv[i], "bar=", 4)) {
+			unsigned int n = atoi(argv[i] + 4);
+
+			panel_bar(&p, 0, GLUUR_BAR_WIDTH, 0);
+			panel_bar(&p, 0, n / 3, 1);
+			panel_bar(&p, n / 3, n / 2, 1);
+			panel_bar(&p, n / 2, n, 1);
+			panel_bar(&p, 5, 5, 1);
+			panel_bar(&p, 0, GLUUR_BAR_WIDTH + 1, 1);
+			check(n < 3 || (y == y1 + 1 && x == x0), "not the whole bar");
 		} else if (panel_show(&p, file, size, argv[i])) {
 			answer = 3;
 			check(!touched, "a pin was used without a picture");
