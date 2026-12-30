@@ -41,10 +41,11 @@ def check(nodes):
                 sys.exit("%s: Linux has no board %s" % (path, board))
         for line in "dc", "reset":
             # The driver of Linux takes "active" of the reset line for a panel that works, U-Boot for one that is reset.
+            # The device trees for Linux here still have that the other way round, so only the pin is compared with them.
             bank, pin, low = cells(node, line + "-gpios")
             if low != (line == "reset"):
                 sys.exit("%s: %s the wrong way round" % (path, line))
-            linux_bank, port, linux_pin = number(line + r"-gpios = <&gpio(\d) RK_P([A-D])(\d) GPIO_ACTIVE_HIGH>", part(linux, "panel"))
+            linux_bank, port, linux_pin = number(line + r"-gpios = <&gpio(\d) RK_P([A-D])(\d) GPIO_ACTIVE_(?:HIGH|LOW)>", part(linux, "panel"))
             if not places[bank].endswith("/gpio@ff5%d0000" % (int(linux_bank) + 2)) or pin != "ABCD".index(port) * 8 + int(linux_pin):
                 sys.exit("%s: another pin than in Linux for %s" % (path, line))
             # The same pin has to be a GPIO.
