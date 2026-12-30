@@ -40,7 +40,7 @@ IMAGE = Image(
         Fat("boot", number=1, start=16 * MB, size=16 * MB, label="boot", kind=0x0c, active=True),
     ) + tuple(part for part in NANOKVM.IMAGE.disk if part.name != "boot"),
     update=("kernel", "system"),
-    warning="this image was only started from a card, never from the eMMC of a board",
+    warning="this image is in development",
 )
 
 

@@ -4,7 +4,7 @@ A complete system for this board, which has the chip RV1106 of Rockchip and stor
 and the Gluur server.
 
 > [!WARNING]
-> **This is in development.** It was only started from a card, never from the eMMC of the board. It is for people who
+> **This is in development.** It starts from a card and from the eMMC of a PicoKVM. It is for people who
 > can put the original software back. Begin with the [test card](../picokvm-test/README.md).
 
     images/picokvm/inputs.sh ALPINE GLUUR
@@ -70,7 +70,7 @@ The device needs no memory card. The system, the users and the settings are in t
 If the card is taken out while it is in use, the virtual drive ends and everything else goes on.
 
 The same image also starts from a card, for a first try without a change of the eMMC. Then the eMMC, which has the original system, is
-switched off in the device tree, so nothing can change it. Which of the two the chip looks at first is not known yet.
+switched off in the device tree, so nothing can change it.
 
 ## Layout
 
