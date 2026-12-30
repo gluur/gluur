@@ -209,6 +209,21 @@ static void show(const char *board, const char *what)
 		panel_show(&screen->panel, gluur_pictures, gluur_pictures_end - gluur_pictures, what);
 }
 
+#ifdef CONFIG_SUPPORT_USBPLUG
+/* The helper has nothing else to do, so it waits for the light. */
+void gluur_picture(const char *board, const char *what)
+{
+	show(board, what);
+	if (screen)
+		panel_go_on(1);
+}
+
+void gluur_bar(unsigned int from, unsigned int to, int bright)
+{
+	if (screen)
+		panel_bar(&screen->panel, from, to, bright);
+}
+#else
 /* A start never fails because of a display. */
 static int do_gluur(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
@@ -232,3 +247,4 @@ U_BOOT_CMD(gluur, 4, 0, do_gluur, "picture on the display of the board",
 	   "show BOARD SCREEN\n"
 	   "gluur light [now]\n"
 	   "gluur failed BOARD");
+#endif

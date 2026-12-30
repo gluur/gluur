@@ -17,6 +17,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM and the Jet
 |---|---|---|
 | 32 KiB | Header, Rockchip's memory file, first stage | `spl.bin` from here. [`lib/rockchip.py`](../../../lib/rockchip.py) puts them together |
 | 8 MiB | U-Boot | `u-boot.itb` from here |
+| Nowhere, only in memory | The helper for installing over USB | `usb.bin` from here |
 | 16 MiB | FAT16 partition with `uenv.txt`, or with the whole test system | [`images/picokvm`](../../../images/picokvm/README.md), [`images/picokvm-test`](../../../images/picokvm-test/README.md) |
 
 Rockchip's memory file is closed. It is in [`firmware/rv1106`](../../../firmware/README.md).
@@ -65,9 +66,28 @@ The picture adds about 33 ms to the start of a PicoKVM and 63 ms to that of a Je
 Linux leaves the panel and its light alone until it loads the drivers for them. They switch the light off and reset the panel, so our system loads them only
 right before the server starts.
 
-`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- pictures.bin` in the `gluur/server` repository. The letters in the pictures are Inter.
+`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. The letters in the pictures are Inter.
 
 It works on a PicoKVM. Nobody tried it on a JetKVM.
+
+## Installing over USB
+
+With BOOT held while it gets power, the chip waits on USB for two programs: Rockchip's memory file, and a helper that can read and write the storage.
+`usb.bin` is our helper. It is the same U-Boot with other options ([`usb.config`](usb.config)) and starts from memory only. It does this:
+
+- It lights the display and says "Connected", then "Installing" or "Checking" with a bar
+- Its name on USB is "Gluur PicoKVM" or "Gluur JetKVM"
+- It does what the computer asks, with the commands of Rockchip's helper, and writes nothing by itself
+- It reaches only the eMMC of the board. A memory card stays switched off
+- It has no commands for keys, and no code for fuses
+
+It cannot find out which board it runs on. The program on the computer writes that into the file before it sends it, right behind the 16 bytes
+`GLUUR-USB-BOARD:`:
+
+| Bytes | What |
+|---|---|
+| 16 | `picokvm` or `jetkvm`, then zeros. All zeros: no display is touched |
+| 4 | Size of the image in sectors of 512 bytes, little-endian, for the bar. Zero: no bar |
 
 ## Tests
 
@@ -75,6 +95,7 @@ It works on a PicoKVM. Nobody tried it on a JetKVM.
 |---|---|
 | `boot-checksum` | The files are those in [`sha256sums`](sha256sums), and name no build folder |
 | `boot-format` | The first stage fits into the memory of the chip. The form and the checksums of `u-boot.itb` are right, and it all stays with the storage that the chip started from |
+| `boot-format`, for the helper | There is an empty place for the board, a memory card is off, and the displays have the pins, clock and light of Linux |
 | `boot-fuses` | No code that writes fuses |
 | `boot-screen` | The pictures on a panel made of software, which checks the order and the waiting times. Also with damaged pictures. The pins, the SPI controller and the light are not in it: they need the board |
 
@@ -87,6 +108,6 @@ The build of Luckfox's source gives warnings, 43 at the moment. They are in `out
 
 | File | Licence |
 |---|---|
-| `patches/`, `gluur.config`, `u-boot.its` | GPL-2.0-or-later, like U-Boot |
-| `board/gluur-screen.dtsi` | GPL-2.0-or-later or BSD-3-Clause |
+| `patches/`, `gluur.config`, `usb.config`, `u-boot.its` | GPL-2.0-or-later, like U-Boot |
+| `board/gluur-screen.dtsi`, `board/gluur-usb.dts` | GPL-2.0-or-later or BSD-3-Clause |
 | `boot.sh`, the rest of `board`, the lists and this text | BSD-3-Clause |

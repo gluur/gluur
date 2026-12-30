@@ -21,6 +21,21 @@ int panel_show(const struct panel *p, const void *file, unsigned long size, cons
  */
 void panel_go_on(int now);
 
+#ifdef CONFIG_SUPPORT_USBPLUG
+/*
+ * Only the helper for installing over USB has this: a bar below the text. All of it is dark
+ * at first; a part of it, in steps from its left end, becomes bright.
+ */
+#define GLUUR_BAR_WIDTH 180
+#define GLUUR_BAR_HEIGHT 5
+#define GLUUR_BAR_TOP 231
+void panel_bar(const struct panel *p, unsigned int from, unsigned int to, int bright);
+
+/* From gluur.c, for usb.c: nothing happens without such a board. */
+void gluur_picture(const char *board, const char *what);
+void gluur_bar(unsigned int from, unsigned int to, int bright);
+#endif
+
 /* What panel.c needs from the board. */
 void panel_send(int data, const unsigned char *bytes, unsigned int n);
 void panel_reset(int active);
