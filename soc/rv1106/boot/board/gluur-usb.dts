@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * The device tree of the helper for installing over USB. A memory card stays switched off, so
+ * whatever is asked over USB, only the storage of the board can be written.
+ *
+ * The helper gets only the nodes with a mark. These are for the displays.
+ *
+ * Copyright (c) 2026, The Gluur authors
+ */
+#include "rv1106-evb.dts"
+
+/ {
+	gluur-screen-picokvm {
+		u-boot,dm-pre-reloc;
+	};
+
+	gluur-screen-jetkvm {
+		u-boot,dm-pre-reloc;
+	};
+};
+
+&sdmmc {
+	status = "disabled";
+};
+
+&pwm5 {
+	u-boot,dm-pre-reloc;
+};
+
+&pwm9 {
+	u-boot,dm-pre-reloc;
+};
+
+&pwm5m1_pins {
+	u-boot,dm-pre-reloc;
+};
+
+&pwm9m1_pins {
+	u-boot,dm-pre-reloc;
+};
+
+&spi0m0_cs0 {
+	u-boot,dm-pre-reloc;
+};
+
+&gluur_spi {
+	u-boot,dm-pre-reloc;
+};
+
+&gluur_picokvm {
+	u-boot,dm-pre-reloc;
+};
+
+&gluur_jetkvm {
+	u-boot,dm-pre-reloc;
+};
+
+&pcfg_pull_none {
+	u-boot,dm-pre-reloc;
+};

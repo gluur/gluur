@@ -1,0 +1,30 @@
+A picture on the display while the files for Linux load.
+
+SPDX-License-Identifier: GPL-2.0-or-later
+
+This is the start of the test card; the two systems have the same commands in uenv.txt. The device tree for Linux comes first, because it says which board and which display this is. The command "gluur" is ours: see board/gluur.c. Its
+"show" and "light" never stop the start.
+
+--- a/include/configs/evb_rv1106.h
++++ b/include/configs/evb_rv1106.h
+@@ -43,13 +43,17 @@
+ 	"if fatload mmc ${devnum}:1 0x01c00000 uenv.txt; then " \
+ 		"env import -t 0x01c00000 ${filesize}; fi; " \
+ 	"if test -n \"${gluur_go}\"; then run gluur_go; fi; " \
+-	"if fatload mmc ${devnum}:1 0x02008000 zimage && " \
+-		"fatload mmc ${devnum}:1 0x01e00000 board.dtb; then " \
++	"if fatload mmc ${devnum}:1 0x01e00000 board.dtb && " \
++		"gluur show 0x01e00000 starting && " \
++		"fatload mmc ${devnum}:1 0x02008000 zimage; then " \
++		"gluur light; " \
+ 		"if test ${devnum} = 0; then " \
+ 			"fdt addr 0x01e00000; fdt resize; " \
+ 			"fdt set /mmc@ffa90000 status okay; fi; " \
+ 		"fatload mmc ${devnum}:1 0x03000000 initrd.gz && " \
+-		"bootz 0x02008000 0x03000000:${filesize} 0x01e00000; fi"
++		"gluur light && " \
++		"bootz 0x02008000 0x03000000:${filesize} 0x01e00000; fi; " \
++	"gluur failed 0x01e00000"
+ #endif
+ 
+ #endif /* !CONFIG_SPL_BUILD */
