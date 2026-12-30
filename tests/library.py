@@ -354,6 +354,13 @@ class Formats(unittest.TestCase):
         files = [("one", b"1" * 5000), ("two.txt", b""), ("three.bin", b"3"), ("uEnv.txt", b"4"), ("a long name.example", b"5")]
         self.assertEqual(fat16.read(fat16.make(32768, "TEST", files)[0]), dict(files))
 
+    def test_a_folder_in_a_fat16_file_system(self):
+        files = [("first.bin", b"1" * 5000), (".a_long_hidden_name", b""), (".folder/no_log", b""), (".folder/a longer name.txt", b"2" * 3000), ("last.txt", b"3")]
+        self.assertEqual(fat16.read(fat16.make(32768, "TEST", files)[0]), dict(files))
+        for name in "a/b/c", "a:b", "", "a/", "end.":
+            with self.assertRaises(ValueError):
+                fat16.make(32768, "TEST", [(name, b"")])
+
     def test_squashfs(self):
         """Read back. tests of the images mount it with Linux."""
         system = System()

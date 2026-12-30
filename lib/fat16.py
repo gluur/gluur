@@ -33,7 +33,7 @@ def _short(name):
 
 def _long(name, number):
     """Long entries and the 11 bytes of the made-up short name."""
-    base, _, ext = name.rpartition(".") if "." in name else (name, "", "")
+    base, _, ext = name.rpartition(".") if "." in name[1:] else (name, "", "")
     keep = "".join(c for c in base.upper() if c.isalnum() or c == "_")
     short = ("%s~%d" % (keep[:6], number)).ljust(8) + ext.upper()[:3].ljust(3)
     short = short.encode()
@@ -53,8 +53,20 @@ def _long(name, number):
     return out, short
 
 
+def _entry(name, number, kind, first, length):
+    """All entries of one file or folder"""
+    if not name or len(name) > 255 or set(name) & set('/\\:*?"<>|') or min(name) < " " or name[-1] in ". ":
+        raise ValueError("no name for a file: %r" % name)
+    short, extra, flags = _short(name), b"", 0
+    if short:
+        short, flags = short
+    else:
+        extra, short = _long(name, number)
+    return extra + short + struct.pack("<BBBHHHHHHHI", kind, flags, 0, 0, DATE, DATE, 0, 0, DATE, first, length)
+
+
 def make(sectors, label, files, serial=0x474c5552):
-    """files: list of (name, content), in this order. No directories."""
+    """files: list of (path, content), in this order. A path can have one folder, "folder/name"."""
     if sectors > 0xffff:
         raise ValueError("larger than the 16-bit size that the stock card uses")
     fat_sectors = 1
@@ -73,22 +85,31 @@ def make(sectors, label, files, serial=0x474c5552):
     fat = [0xfff8, 0xffff]
     root = label.ljust(11).encode() + struct.pack("<BBBHHHHHHHI", 8, 0, 0, 0, DATE, DATE, 0, 0, DATE, 0, 0)
     data = b""
-    for number, (name, content) in enumerate(files, 1):
-        first = 0
-        if content:
-            first = len(fat)
-            count = -(-len(content) // CLUSTER)
-            fat += range(first + 1, first + count)
-            fat.append(0xffff)
-            data += content.ljust(count * CLUSTER, b"\0")
-        short = _short(name)
-        if short:
-            short, flags = short
+
+    def store(content):
+        nonlocal data
+        if not content:
+            return 0
+        first, count = len(fat), -(-len(content) // CLUSTER)
+        fat.extend(range(first + 1, first + count))
+        fat.append(0xffff)
+        data += content.ljust(count * CLUSTER, b"\0")
+        return first
+
+    folders = {}
+    for number, (path, content) in enumerate(files, 1):
+        folder, slash, name = path.rpartition("/")
+        entry = _entry(name, number, 0x20, store(content), len(content))
+        if slash:
+            folders.setdefault(folder, []).append(entry)
         else:
-            extra, short = _long(name, number)
-            flags = 0
-            root += extra
-        root += short + struct.pack("<BBBHHHHHHHI", 0x20, flags, 0, 0, DATE, DATE, 0, 0, DATE, first, len(content))
+            root += entry
+    # One after the other, so that the files are where they were without folders.
+    for number, (folder, entries) in enumerate(folders.items(), len(files) + 1):
+        first = len(fat)
+        dots = b"".join(n.ljust(11) + struct.pack("<BBBHHHHHHHI", 0x10, 0, 0, 0, DATE, DATE, 0, 0, DATE, at, 0)
+                        for n, at in ((b".", first), (b"..", 0)))
+        root += _entry(folder, number, 0x10, store(dots + b"".join(entries)), 0)
     if len(fat) > clusters + 2:
         raise ValueError("the partition '%s' is too small by %d KB" % (label, (len(fat) - clusters - 2) * 2))
     if len(root) > ENTRIES * 32:
