@@ -71,11 +71,13 @@ The picture adds about 33 ms to the start of a PicoKVM and 63 ms to that of a Je
 Linux leaves the panel and its light alone until it loads the drivers for them. They switch the light off and reset the panel, so our system loads them only
 right before the server starts.
 
-`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. The letters in the pictures are Inter.
+`pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. That program is not public yet. The letters in the pictures are Inter.
 
 It works on a PicoKVM. Nobody tried it on a JetKVM.
 
 ## Installing over USB
+
+The [install page](https://gluur.github.io/install/) uses this. We installed a PicoKVM with it, from Chrome on a Mac.
 
 With BOOT held while it gets power, the chip waits on USB for two programs: Rockchip's memory file, and a helper that can read and write the storage.
 `usb.bin` is our helper. It is the same U-Boot with other options ([`usb.config`](usb.config)) and starts from memory only. It does this:
