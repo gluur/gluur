@@ -7,8 +7,8 @@
  * soc/sg2002/boards/nanokvm-common.dtsi of github.com/dormancygrace/NanoKVM-OS.
  *
  * The programs of the image drive the GPIO lines for power, reset, the HDMI
- * chip, the display and Wi-Fi through /sys/class/gpio, and choose the pins
- * themselves. So nothing here may take those lines: no hogs, no reset driver.
+ * chip, the display and Wi-Fi through /sys/class/gpio/chip*, and choose the
+ * pins themselves. So nothing here may take those lines: no hogs, no reset driver.
  */
 #include "sg2002-licheerv-nano-b.dts"
 #include <dt-bindings/input/input.h>
@@ -136,7 +136,9 @@
 		reg = <0xa0c2000 0x2000>, <0xa0d0000 0x1000>, <0xa0c4000 0x2000>,
 		      <0xa0c6000 0x2000>, <0x3001c30 0x30>;
 		reg-names = "csi_mac0", "csi_wrap0", "csi_mac1", "csi_mac2", "pad_ctrl";
-		snsr-reset = <&porte 1 GPIO_ACTIVE_LOW>;
+		/* The HDMI chip: its interrupt and its reset. */
+		lt-int-gpios = <&porte 1 GPIO_ACTIVE_HIGH>;
+		lt-reset-gpios = <&porte 9 GPIO_ACTIVE_HIGH>;
 		resets = <&rst 0x46>, <&rst 0x48>, <&rst 0x47>, <&rst 0x49>;
 		reset-names = "phy0", "phy1", "phy-apb0", "phy-apb1";
 		clocks = <&clk CLK_CAM0>, <&clk CLK_CAM1>, <&clk CLK_SRC_VIP_SYS_2>,
@@ -251,13 +253,6 @@
 	d-cache-sets = <256>;
 	i-cache-sets = <256>;
 };
-
-/* The numbers of 5.10, which the programs of the image use. */
-&porta { gluur,gpio-base = <480>; };
-&portb { gluur,gpio-base = <448>; };
-&portc { gluur,gpio-base = <416>; };
-&portd { gluur,gpio-base = <384>; };
-&porte { gluur,gpio-base = <352>; };
 
 /*
  * The controller divides the clock of the card from the functional clock.

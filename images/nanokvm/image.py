@@ -35,8 +35,9 @@ IMAGE = Image(
         Firmware("lib-firmware", to="/lib/firmware", inputs=("firmware",)),
     ),
     options=("usb-id", "authorized_keys", "flags"),
+    boot=("fip.bin",),
     flags={
-        "no-hw-pins": "leaves GPIO 503, 505 and 451 alone",
+        "no-hw-pins": "leaves GPIO A23, A25 and B3 alone",
         "no-wifi": "loads no Wi-Fi driver",
     },
     modules=("soph_sys.ko", "soph_mipi_rx.ko", "soph_vc_driver.ko", "i2c-gpio.ko", "i2c-algo-bit.ko"),
@@ -120,12 +121,12 @@ def assemble(b, screen="auto"):
 def describe(b):
     """What the system says about itself, and the licences. Other images use it too."""
     system = b.system
-    system.add("/etc/gluur-image", b.id.encode() + b"\n")
+    system.add("/etc/gluur-image", b.system_id.encode() + b"\n")
     system.add("/etc/gluur-system-version", b.version.encode() + b"\n")  # the server and an update compare it
     # The clock of the device never starts earlier. The archive has the date of its own repository.
     other = b.system.text(DATE).strip() if DATE in b.system else "0"
     system.add(DATE, b"%d\n" % max(b.date, int(other)))
-    system.add("/usr/share/gluur/manifest.txt", b.manifest)
+    system.add("/usr/share/gluur/manifest.txt", b.system_manifest)
     if b.has("licences"):
         for name, data in b.input("licences").items():
             system.add("/usr/share/licenses/gluur/" + name, data)

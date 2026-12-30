@@ -1,0 +1,28 @@
+Subject: [PATCH] vi: turn off a crop when a YUV source starts
+
+The crop of the CSI bridge is written only for raw sensors. It stays in the
+hardware over a stop, a reset of the block and a new load of the module, so a
+later YUV source was cut by a crop that somebody else had set, until a restart
+of the board: no picture at some sizes, broken pictures at others. Seen on
+Linux 5.10 after a test driver that set a crop (OBS-2026-12-26-256).
+
+Licence: GPL-2.0, like the driver.
+---
+ interdrv/vi/chip/cv181x/vip/vi_fe_ip_ctrl.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/interdrv/vi/chip/cv181x/vip/vi_fe_ip_ctrl.c b/interdrv/vi/chip/cv181x/vip/vi_fe_ip_ctrl.c
+index 2e28baa..da6bb7c 100644
+--- a/interdrv/vi/chip/cv181x/vip/vi_fe_ip_ctrl.c
++++ b/interdrv/vi/chip/cv181x/vip/vi_fe_ip_ctrl.c
+@@ -466,6 +466,10 @@ void ispblk_csibdg_yuv_bypass_config(struct isp_ctx *ctx, const enum cvi_isp_raw
+ 		ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CSI_BDG_DMA_DPCM_MODE, AVG_MODE, false);
+ 	}
+ 
++	/* A crop stays in the hardware until a restart, and YUV has none. */
++	ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CH0_CROP_EN, CH0_CROP_EN, 0);
++	ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, WDMA_CH0_CROP_EN, ST_CH0_CROP_EN, 0);
++
+ 	ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CH0_SIZE, CH0_FRAME_WIDTHM1,
+ 					ctx->isp_pipe_cfg[raw_num].csibdg_width - 1);
+ 	ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CH0_SIZE, CH0_FRAME_HEIGHTM1,

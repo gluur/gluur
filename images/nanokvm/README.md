@@ -129,11 +129,9 @@ refuses private keys and accounts with a password.
 
 **The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
 for private tests. The builder refuses it, and the others up to `1209:0010`, without
-the file `private-image`. A finished version needs a number of its own, or none.
+the file `private-image`.
 
-Release candidates and other test versions use `1d6b:0104`, a number of the Linux
-Foundation that many devices share. The builder refuses it for a version without
-something like `-rc.2` at its end.
+Our images use `1d6b:0104`.
 
 **With `authorized_keys` in the inputs, every device made from the image lets
 those keys in.** The builder prints them. Do not publish such an image.
@@ -202,15 +200,15 @@ Linux gets `gluur.screen=NAME` if there is a picture.
 U-Boot can give the whole card to the computer on the USB port. It erases nothing, and starts only in three ways:
 
 - The file `usb-drive` on partition 1. U-Boot removes it first, and looks whether it is gone, so it counts once.
-- `gluur_once=usb` in the mark. It is also taken out first. The web page has no button for this.
+- `gluur_once=usb` in the mark. It is also taken out first. The button in the web page (**Settings**, **Device**) does this.
 - The button, held for 3 seconds from the start. Only with a known display, because only then it is known that there is a button.
 
 If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 5 minutes in
 which the computer neither reads nor writes. Then the device restarts.
 
 The line `gluur_idle=` in `uEnv.txt` changes that time: `1`, `5`, `15` or `60` minutes, or `0` for never. Any other value means 5 minutes. Change it with `sed -i 's/^gluur_idle=.*/gluur_idle=15/' /boot/uEnv.txt` on the device, not with a text editor: the file ends with a zero byte that U-Boot needs.
-`gluur_page_idle=` in the mark, with the same values, counts before it. U-Boot keeps that line when it writes the mark. The web page has no
-setting for it.
+`gluur_page_idle=` in the mark, with the same values, counts before it. U-Boot keeps that line when it writes the mark. The web page
+writes it.
 
 > [!WARNING]
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or

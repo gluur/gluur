@@ -216,6 +216,7 @@ class Build:
         """Only the listed versions, if there is a list. Options such as keys are not parts."""
         listed = parts.load(define.own(self.module, parts.NAME))
         self.parts = []
+        self.boot_parts = []
         if not listed:
             return
         ignore = set(define.OPTIONS) | {define.PRIVATE} | self.from_here
@@ -226,6 +227,8 @@ class Build:
             fail("not as in %s:\n  %s\nSee tools/parts.py. --unlocked builds it all the same, but not as a release." % (
                 os.path.relpath(define.own(self.module, parts.NAME), define.TOP), "\n  ".join(wrong.values())))
         self.parts = ["", "parts:"] + parts.describe(listed, wrong)
+        # The lines of the boot loader are not in the manifest inside the system.
+        self.boot_parts = ["  %s: " % n for n, part in listed.items() if self._boot(part.get("file", ""))]
         self.parts += ["  NOT IN THE LIST: " + n for n in wrong if n not in listed]
 
     def _read_options(self):
@@ -258,7 +261,8 @@ class Build:
                 fail("missing in modules/: " + name)
 
     def _describe(self):
-        text = [self.image.title, "for: " + ", ".join(self.image.boards), "version: " + self.version, time.strftime("date: %Y-%m-%d %H:%M:%S UTC", time.gmtime(self.date))]
+        date_line = time.strftime("date: %Y-%m-%d %H:%M:%S UTC", time.gmtime(self.date))
+        text = [self.image.title, "for: " + ", ".join(self.image.boards), "version: " + self.version, date_line]
         text += ["kernel: " + self.release] if self.release else []
         text += ["TEST ONLY: made with stand-ins, does not start a board"] if self.test else []
         text += ["PRIVATE IMAGE: do not release"] if self.private else []
@@ -269,11 +273,20 @@ class Build:
             text += ["login key: " + k for k in self.key_texts] or ["login key: none"]
         text += [""] + list(self.image.notes) if self.image.notes else []
         text += self.parts
-        text += ["", "sha256 of the inputs:"] + ["%s  %s" % (v, k) for k, v in sorted(self.sums.items())]
-        self.manifest = ("\n".join(text) + "\n").encode()
+        sums = ["%s  %s" % (v, k) for k, v in sorted(self.sums.items())]
+        self.manifest = ("\n".join(text + ["", "sha256 of the inputs:"] + sums) + "\n").encode()
+        # Inside the system: no date and no boot loader, so a new boot file does not change the system.
+        inner = [line for line in text if line != date_line and not line.startswith(tuple(self.boot_parts))]
+        inner += ["", "sha256 of the inputs:"] + [line for line, (k, _) in zip(sums, sorted(self.sums.items())) if not self._boot(k)]
+        self.system_manifest = ("\n".join(inner) + "\n").encode()
+        self.system_id = "gluur-" + hashlib.sha256(self.system_manifest + b"layout %d" % self.image.layout).hexdigest()[:12]
         # The same inputs give the same image, so its numbers come from the inputs.
         self.identity = hashlib.sha256(self.manifest + b"layout %d" % self.image.layout).digest()
         self.id = "gluur-" + self.identity.hex()[:12]
+
+    def _boot(self, key):
+        """Is this input, or the firmware file of that name, a boot loader file?"""
+        return any(key == name or key.endswith("/" + name) for name in self.image.boot)
 
 
 def make(module, slug, inputs, folder, test=False, unlocked=False):

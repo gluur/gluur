@@ -42,7 +42,8 @@
 
 
 # ---- Wi-Fi ----
-# Only for devices that have it. Leave out the password for an open network. mode, address, gateway and dns work here too.
+# Only for devices that have it. name is needed. Leave out the password for an open network, otherwise it has 8 to 63 characters.
+# mode, address, gateway and dns work here too.
 
 #[wifi]
 #country = "NL"
@@ -59,8 +60,7 @@
 
 
 # ---- The clock ----
-# Time servers set the clock, normally pool.ntp.org. Here you can name up to 4 others, or switch that off. Login codes and certificates need the
-# right time.
+# Normally the device asks pool.ntp.org for the time. You can name up to 4 other servers. With automatic = false it asks none.
 
 #[time]
 #automatic = true
@@ -68,8 +68,8 @@
 
 
 # ---- The small screen on the device ----
-# It turns off after so many minutes: 1, 5, 15 or 60, or "never". The button on the device turns it on again. A picture that stays for a long
-# time burns into such a screen.
+# It turns off after so many minutes: 1, 5, 15 or 60, or "never". On the Cube and the PCIe the button on the device turns it on again.
+# The Lite has no small screen, so this does nothing there. A picture that stays for a long time burns into such a screen.
 
 #[screen]
 #off_after = 5

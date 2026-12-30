@@ -1,0 +1,110 @@
+Subject: [PATCH] cif: take the lines of the HDMI chip from the device tree
+
+The driver used the global numbers 353 and 361 for the interrupt and the
+reset of the HDMI chip. Such numbers are only right as long as every GPIO
+block has a fixed first number, which Linux warns about. Take them from
+lt-int-gpios and lt-reset-gpios, and say so if one cannot be used.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/interdrv/cif/chip/cv181x/cif.c
++++ b/interdrv/cif/chip/cv181x/cif.c
+@@ -128,12 +128,11 @@
+ };
+ 
+ struct btn_resource {
+-    int gpio;
++    struct gpio_desc *gpio;
+     char *name;
+     int code;
+ };
+ static struct btn_resource btn_info = {
+-	.gpio = 353,
+ 	.name = "LT-INT",
+ 	.code = 1,
+ };
+@@ -141,7 +140,7 @@
+ static irqreturn_t button_isr(int irq, void *dev)
+ {
+ 	printk("LT6911--:-- INT!!##\n");
+-	if(gpio_get_value(btn_info.gpio) == 0){
++	if(gpiod_get_value(btn_info.gpio) == 0){
+ 		data += 10;
+ 	} else {
+ 		data += 1;
+@@ -3063,22 +3062,25 @@
+ 
+ 	if (lt_int) {
+ 		int ret;
+-		proc_create(PROC_FILE_NAME, 0666, NULL, &my_proc_fops);
+-		// LT6911 GPIO5 INT
+ 
+-		// 1.申请GPIO资源
+-		// 2.申请中断资源,注册中断处理函数
+-		// 由GPIO编号求中断号
+-		lt_irq = gpio_to_irq(btn_info.gpio);
+-		gpio_request(	btn_info.gpio,
+-				btn_info.name);
+-		ret = request_irq	(	lt_irq,  		//中断号
+-					button_isr,		//注册的中断处理函数
+-					IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING,
+-					btn_info.name,	//中断名称
+-					&btn_info 		//将每个按键对应的硬件信息传递给中断处理函数
+-				);
+-		(void)(ret);
++		/* The interrupt line of the HDMI chip. */
++		btn_info.gpio = devm_gpiod_get(&pdev->dev, "lt-int", GPIOD_IN);
++		if (IS_ERR(btn_info.gpio))
++			return dev_err_probe(&pdev->dev, PTR_ERR(btn_info.gpio),
++					     "cannot get the lt-int GPIO\n");
++		gpiod_set_consumer_name(btn_info.gpio, btn_info.name);
++		lt_irq = gpiod_to_irq(btn_info.gpio);
++		if (lt_irq < 0)
++			return dev_err_probe(&pdev->dev, lt_irq,
++					     "the lt-int GPIO has no interrupt\n");
++		/* devm, so an unload frees the interrupt before the line. */
++		ret = devm_request_irq(&pdev->dev, lt_irq, button_isr,
++				       IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING,
++				       btn_info.name, &btn_info);
++		if (ret)
++			return dev_err_probe(&pdev->dev, ret,
++					     "cannot use the lt-int interrupt\n");
++		proc_create(PROC_FILE_NAME, 0666, NULL, &my_proc_fops);
+ 	}
+ 
+ 	/* reset pin */
+@@ -3094,10 +3096,9 @@
+ 			reset_gpio = devm_gpiod_get_index_optional(&pdev->dev,
+ 							 "snsr-reset", i, GPIOD_ASIS);
+ 		} else if (i == 0) {
+-			reset_gpio = gpio_to_desc(361);
+-			if (devm_gpio_request_one(&pdev->dev, desc_to_gpio(reset_gpio),
+-						GPIOF_OUT_INIT_HIGH, "snsr-rst") < 0)
+-				reset_gpio = NULL;
++			/* The reset line of the HDMI chip. */
++			reset_gpio = devm_gpiod_get_optional(&pdev->dev, "lt-reset",
++							     GPIOD_OUT_HIGH);
+ 		} else {
+ 			reset_gpio = NULL;
+ 		}
+@@ -3765,18 +3766,12 @@
+ 
+ static void __exit cvi_cif_exit(void)
+ {
+-	int lt_irq;
+ 	platform_driver_unregister(&cvi_cif_pdrv);
+ #if (!DEVICE_FROM_DTS)
+ 	platform_device_unregister(&cvi_cif_pdev);
+ #endif
+-	if (lt_int) {
+-		lt_irq = gpio_to_irq(btn_info.gpio);
+-		gpio_free(btn_info.gpio);
+-		free_irq(lt_irq, &btn_info);
+-
++	if (lt_int)
+ 		remove_proc_entry(PROC_FILE_NAME, NULL);
+-	}
+ }
+ 
+ MODULE_DESCRIPTION("Cvitek Camera Interface Driver");

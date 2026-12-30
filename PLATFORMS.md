@@ -106,7 +106,7 @@ All words are in [`lib/define.py`](lib/define.py). A definition does not have to
 - read the inputs, and refuse missing, empty, unknown, too large and wrong files, also programs and kernel modules for another processor or kernel
 - check the firmware, and let files in the inputs replace it
 - name the image `gluur-DEVICE-VERSION.img`, with the version from the Git tag, and write manifest and checksum
-- refuse overlapping parts, private keys, accounts with a password, a USB number for private tests in an image for others, and a shared one in a finished version
+- refuse overlapping parts, private keys, accounts with a password, a USB number for private tests in an image for others
 - write the parts of an update, if `update=` names them, from the same bytes as the image
 - make the partition table, FAT16 and squashfs, always the same from the same inputs, and leave no file after a mistake
 

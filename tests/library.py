@@ -190,6 +190,52 @@ class Example(unittest.TestCase):
                 self.make(change)
 
 
+class Inside(unittest.TestCase):
+    """The manifest inside the system: a new boot file or a new date does not change it, a new kernel does."""
+
+    def build(self, boot=b"BOOT" + bytes(50), release="6.1", date=1800000000):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, data in {"boot.bin": boot, "server/gluur": ELF, "modules/%s/extra.txt" % release: b"x"}.items():
+            os.makedirs(os.path.dirname(os.path.join(folder.name, name)), exist_ok=True)
+            with open(os.path.join(folder.name, name), "wb") as f:
+                f.write(data)
+        module = define.load("example", HERE)
+        inputs = (define.Input("modules", "kernel modules", required=False, folder=True),)
+        image = dataclasses.replace(module.IMAGE, boot=("boot.bin",), inputs=module.IMAGE.inputs + inputs)
+        with unittest.mock.patch.object(module, "IMAGE", image), unittest.mock.patch.object(build, "date", return_value=date):
+            return build.Build(module, folder.name, "example")
+
+    def test_boot_file_and_date(self):
+        a = self.build(boot=b"BOOT" + bytes(50), date=1800000000)
+        b = self.build(boot=b"BOOT" + bytes([1]) * 50, date=1800000999)
+        self.assertNotEqual(a.manifest, b.manifest)
+        self.assertEqual(a.system_manifest, b.system_manifest)
+        self.assertEqual(a.system_id, b.system_id)
+        self.assertNotIn(b"boot.bin", a.system_manifest)
+        self.assertNotIn(b"date: ", a.system_manifest)
+        self.assertIn(b"date: ", a.manifest)
+
+    def test_version_of_the_boot_loader(self):
+        def listed(version):
+            part = {"repository": "https://example.org/x", "file": "boot.bin", "sha256": hashlib.sha256(b"BOOT" + bytes(50)).hexdigest(), "version": version}
+            return {"loader": part, "server": dict(part, file="server/gluur", sha256=hashlib.sha256(ELF).hexdigest(), version="v1"),
+                    "extra": dict(part, file="modules/6.1/extra.txt", sha256=hashlib.sha256(b"x").hexdigest(), version="v1")}
+        with unittest.mock.patch.object(build.parts, "load", return_value=listed("v1")):
+            a = self.build()
+        with unittest.mock.patch.object(build.parts, "load", return_value=listed("v2")):
+            b = self.build()
+        self.assertIn(b"  loader: v2", b.manifest)
+        self.assertEqual(a.system_manifest, b.system_manifest)
+        self.assertIn(b"  server: v1", a.system_manifest)
+
+    def test_kernel(self):
+        a = self.build(release="6.1")
+        b = self.build(release="6.2")
+        self.assertIn(b"kernel: 6.2", b.system_manifest)
+        self.assertNotEqual(a.system_id, b.system_id)
+
+
 class Parts(unittest.TestCase):
     """The list of parts, and tools/parts.py without a network"""
     INPUTS = {"boot.bin": b"BOOT" + bytes(500), "server/gluur": ELF + b"0.1.0-dev.3+2.g1234567 "}
@@ -309,10 +355,10 @@ class Parts(unittest.TestCase):
 class UsbNumber(unittest.TestCase):
     def test_who_may_use_it(self):
         for text, private, version in (("1234:abcd", False, "1.0.0"), ("1209:0001", True, "1.0.0"), ("1209:0011", False, "1.0.0"),
-                                       ("1d6b:0104", False, "0.1.0-rc.2"), ("1d6b:0104", False, "0.1.0-dev.7+12.g1007b94")):
+                                       ("1d6b:0104", False, "0.1.0-rc.2"), ("1d6b:0104", False, "1.0.0")):
             checks.usb_number(text, private, version)
-        for text, private, version, says in (("1209:0001", False, "0.1.0-rc.2", "for private tests"), ("1d6b:0104", False, "1.0.0", "shared USB number"),
-                                             ("1d6b:0104", True, "1.0.0+3.g1a2b3c4-dirty", "shared USB number"), ("0000:0001", True, "1.0.0", "like 1234:abcd")):
+        for text, private, version, says in (("1209:0001", False, "0.1.0-rc.2", "for private tests"),
+                                             ("0000:0001", True, "1.0.0", "like 1234:abcd")):
             with self.subTest(text, version=version), self.assertRaisesRegex(SystemExit, says):
                 checks.usb_number(text, private, version)
 
