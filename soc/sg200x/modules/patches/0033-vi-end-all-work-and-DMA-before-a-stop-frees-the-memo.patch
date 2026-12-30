@@ -1,0 +1,589 @@
+Subject: [PATCH] vi: end all work and DMA before a stop frees the memory
+
+A stop waited at most 180 ms for the frame in progress, and then went on
+in any case: the memory was freed and the clocks went off, possibly with
+a DMA transfer in flight and with threads that still used the registers.
+A register access without clocks can stall the bus, which hangs the chip.
+
+Now the threads and the tasklet work between vi_work_begin() and
+vi_work_end(). A stop closes that gate, waits for those that are still
+working, and takes the input away. If a frame is still in progress it
+ends the DMA with the abort bit, as the error handler does, and resets
+the block. The interrupt is disabled while the clocks are off. One mutex
+covers open, release, start and stop. A stop also waits for the first
+frame of a single YUV input, which did not count as running.
+
+The error handler waits up to 8 s before a new try. A stop ends that wait
+too; it would otherwise wait 1 s for the handler in vain and go on without it.
+
+This was made for Linux 5.10 first. The driver here resets the block at
+a start, so a stop only does so after an abort.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/interdrv/vi/chip/cv181x/vi.c
++++ b/interdrv/vi/chip/cv181x/vi.c
+@@ -3037,6 +3037,10 @@ static void _set_init_state(struct cvi_vi_dev *vdev, const enum cvi_isp_raw raw_
+ 			if (_is_fe_be_online(ctx) || _is_be_post_online(ctx))
+ 				atomic_set(&vdev->pre_fe_state[raw_num][chn_num], ISP_PRERAW_RUNNING);
+ 		}
++	} else if (ctx->isp_pipe_cfg[raw_num].is_yuv_bypass_path) {
++		/* The stop must also wait for the first frame of a single input. */
++		if (_is_fe_be_online(ctx) || _is_be_post_online(ctx))
++			atomic_set(&vdev->pre_fe_state[raw_num][chn_num], ISP_PRERAW_RUNNING);
+ 	}
+ }
+ 
+@@ -3064,6 +3068,8 @@ int vi_start_streaming(struct cvi_vi_dev *vdev)
+ 	for (raw_num = ISP_PRERAW_A; raw_num < ISP_PRERAW_MAX; raw_num++)
+ 		isp_streaming(ctx, false, raw_num);
+ 
++	atomic_set(&vdev->work_open, 1);
++
+ 	/* cif lvds reset */
+ 	_vi_call_cb(E_MODULE_CIF, CIF_CB_RESET_LVDS, &dev_num);
+ 	if (ctx->is_multi_sensor) {
+@@ -3274,6 +3280,56 @@ int vi_start_streaming(struct cvi_vi_dev *vdev)
+ 	return rc;
+ }
+ 
++/*
++ * The threads and the tasklet work between vi_work_begin() and vi_work_end().
++ * The stop closes the gate and waits for those that are still working, so that
++ * none of them uses the registers during an abort or a reset, or with the clocks
++ * off.
++ * The increment and the check of work_open pair with the clearing of work_open
++ * and the check of work_busy in vi_work_close().
++ */
++static void vi_work_end(struct cvi_vi_dev *vdev)
++{
++	if (atomic_dec_and_test(&vdev->work_busy))
++		wake_up(&vdev->work_idle_wq);
++}
++
++static bool vi_work_begin(struct cvi_vi_dev *vdev)
++{
++	atomic_inc(&vdev->work_busy);
++	smp_mb__after_atomic();
++	if (atomic_read(&vdev->work_open))
++		return true;
++
++	vi_work_end(vdev);
++	return false;
++}
++
++static void vi_work_close(struct cvi_vi_dev *vdev)
++{
++	atomic_set(&vdev->work_open, 0);
++	smp_mb(); /* see above */
++	/* The error handler may be waiting before a new try. */
++	wake_up(&vdev->work_idle_wq);
++	if (!wait_event_timeout(vdev->work_idle_wq,
++				!atomic_read(&vdev->work_busy), HZ))
++		vi_pr(VI_ERR, "stop: %d workers still busy after 1 s\n",
++			atomic_read(&vdev->work_busy));
++}
++
++static bool vi_frames_done(struct cvi_vi_dev *vdev)
++{
++	return atomic_read(&vdev->postraw_state) == ISP_POSTRAW_IDLE &&
++		atomic_read(&vdev->pre_fe_state[ISP_PRERAW_A][ISP_FE_CH0]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_fe_state[ISP_PRERAW_A][ISP_FE_CH1]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_fe_state[ISP_PRERAW_B][ISP_FE_CH0]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_fe_state[ISP_PRERAW_B][ISP_FE_CH1]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_fe_state[ISP_PRERAW_C][ISP_FE_CH0]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_fe_state[ISP_PRERAW_C][ISP_FE_CH1]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_be_state[ISP_BE_CH0]) == ISP_PRERAW_IDLE &&
++		atomic_read(&vdev->pre_be_state[ISP_BE_CH1]) == ISP_PRERAW_IDLE;
++}
++
+ /* abort streaming and wait for last buffer */
+ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+ {
+@@ -3286,6 +3342,7 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+ 	enum cvi_isp_raw raw_num = ISP_PRERAW_A;
+ 	u8 i = 0, j = 0, count = 10;
+ 	u8 rc = 0;
++	bool aborted = false;
+ 
+ 	vi_pr(VI_INFO, "+\n");
+ 
+@@ -3299,19 +3356,14 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+ 	for (raw_num = ISP_PRERAW_A; raw_num < ISP_PRERAW_VIRT_MAX; raw_num++)
+ 		vdev->ctx.isp_pipe_cfg[raw_num].is_offline_preraw = false;
+ 
++	/* No interrupt handler that still saw isp_streamoff == 0 remains. */
++	synchronize_irq(vdev->irq_num);
++
+ 	usr_pic_time_remove();
+ 
+ 	// wait to make sure hw stopped.
+ 	while (--count > 0) {
+-		if (atomic_read(&vdev->postraw_state) == ISP_POSTRAW_IDLE &&
+-			atomic_read(&vdev->pre_fe_state[ISP_PRERAW_A][ISP_FE_CH0]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_fe_state[ISP_PRERAW_A][ISP_FE_CH1]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_fe_state[ISP_PRERAW_B][ISP_FE_CH0]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_fe_state[ISP_PRERAW_B][ISP_FE_CH1]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_fe_state[ISP_PRERAW_C][ISP_FE_CH0]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_fe_state[ISP_PRERAW_C][ISP_FE_CH1]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_be_state[ISP_BE_CH0]) == ISP_PRERAW_IDLE &&
+-			atomic_read(&vdev->pre_be_state[ISP_BE_CH1]) == ISP_PRERAW_IDLE)
++		if (vi_frames_done(vdev))
+ 			break;
+ 		vi_pr(VI_WARN, "wait count(%d)\n", count);
+ #ifdef FPGA_PORTING
+@@ -3335,6 +3387,21 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+ 				atomic_read(&vdev->postraw_state));
+ 	}
+ 
++	vi_work_close(vdev);
++
++	/*
++	 * No trigger can follow now. Take the input away, and if a frame is
++	 * still in progress end its DMA: a reset during a DMA transfer can
++	 * leave the bus waiting forever.
++	 */
++	for (raw_num = ISP_PRERAW_A; raw_num < gViCtx->total_dev_num; raw_num++)
++		isp_streaming(&vdev->ctx, false, raw_num);
++
++	if (!vi_frames_done(vdev)) {
++		aborted = true;
++		isp_stop_abort(&vdev->ctx);
++	}
++
+ 	for (i = 0; i < ISP_FE_CHN_MAX; i++) {
+ 		/*
+ 		 * Release all the buffers enqueued to driver
+@@ -3443,7 +3510,10 @@ int vi_stop_streaming(struct cvi_vi_dev *vdev)
+ 	isp_raw_dump_deinit();
+ 
+ 	// reset at stop for next run.
+-	//isp_reset(&vdev->ctx);
++	if (aborted) {
++		isp_reset(&vdev->ctx);
++		isp_stop_abort_clear(&vdev->ctx);
++	}
+ 	for (raw_num = ISP_PRERAW_A; raw_num < gViCtx->total_dev_num; raw_num++) {
+ 		isp_streaming(&vdev->ctx, false, raw_num);
+ 		if (vdev->ctx.isp_pipe_cfg[raw_num].is_mux &&
+@@ -4796,15 +4866,8 @@ void vi_destory_thread(struct cvi_vi_dev *vdev, enum E_VI_TH th_id)
+ 	}
+ 
+ 	if (vdev->vi_th[th_id].w_thread != NULL) {
+-		int ret;
+-
+-		ret = kthread_stop(vdev->vi_th[th_id].w_thread);
+-		if (!ret) {
+-			while (atomic_read(&vdev->vi_th[th_id].thread_exit) == 0) {
+-				pr_info("wait for %s exit\n", vdev->vi_th[th_id].th_name);
+-				usleep_range(5 * 1000, 10 * 1000);
+-			}
+-		}
++		/* Returns only when the thread is gone. */
++		kthread_stop(vdev->vi_th[th_id].w_thread);
+ 		vdev->vi_th[th_id].w_thread = NULL;
+ 	}
+ }
+@@ -5204,6 +5267,44 @@ EXIT:
+ }
+ #endif
+ 
++/*
++ * Switch the clocks on or off, with the interrupt disabled while they are
++ * off. Both may be called twice in a row. Call with stream_lock held.
++ */
++static int vi_hw_on(struct cvi_vi_dev *vdev)
++{
++	int rc = 0;
++
++	if (vdev->clk_on)
++		return 0;
++#ifndef FPGA_PORTING
++	rc = _vi_clk_ctrl(vdev, true);
++	if (rc)
++		return rc;
++#endif
++	WRITE_ONCE(vdev->clk_on, true);
++	if (vdev->irq_off) {
++		vdev->irq_off = false;
++		enable_irq(vdev->irq_num);
++	}
++
++	return rc;
++}
++
++static void vi_hw_off(struct cvi_vi_dev *vdev)
++{
++	if (!vdev->clk_on)
++		return;
++
++	/* Also waits for a handler that is running. */
++	disable_irq(vdev->irq_num);
++	vdev->irq_off = true;
++	WRITE_ONCE(vdev->clk_on, false);
++#ifndef FPGA_PORTING
++	_vi_clk_ctrl(vdev, false);
++#endif
++}
++
+ static void _vi_sdk_release(struct cvi_vi_dev *vdev)
+ {
+ 	u8 i = 0;
+@@ -5228,9 +5329,11 @@ static void _vi_release_op(struct cvi_vi_dev *vdev)
+ {
+ #ifndef FPGA_PORTING
+ 	u8 i = 0;
++#endif
+ 
+-	_vi_clk_ctrl(vdev, false);
++	vi_hw_off(vdev);
+ 
++#ifndef FPGA_PORTING
+ 	for (i = 0; i < gViCtx->total_dev_num; i++) {
+ 		vi_mac_clk_ctrl(vdev, i, false);
+ 	}
+@@ -5805,12 +5908,15 @@ static long _vi_s_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+ 
+ 	case VI_IOCTL_START_STREAMING:
+ 	{
++		mutex_lock(&vdev->stream_lock);
+ 		if (vi_start_streaming(vdev)) {
++			mutex_unlock(&vdev->stream_lock);
+ 			vi_pr(VI_ERR, "Failed to vi start streaming\n");
+ 			break;
+ 		}
+ 
+ 		atomic_set(&vdev->isp_streamon, 1);
++		mutex_unlock(&vdev->stream_lock);
+ 
+ 		rc = 0;
+ 		break;
+@@ -5818,12 +5924,15 @@ static long _vi_s_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+ 
+ 	case VI_IOCTL_STOP_STREAMING:
+ 	{
++		mutex_lock(&vdev->stream_lock);
+ 		if (vi_stop_streaming(vdev)) {
++			mutex_unlock(&vdev->stream_lock);
+ 			vi_pr(VI_ERR, "Failed to vi stop streaming\n");
+ 			break;
+ 		}
+ 
+ 		atomic_set(&vdev->isp_streamon, 0);
++		mutex_unlock(&vdev->stream_lock);
+ 
+ 		rc = 0;
+ 		break;
+@@ -6369,10 +6478,14 @@ int vi_open(struct inode *inode, struct file *file)
+ 	file->private_data = vdev;
+ 
+ 	mutex_lock(&vi_file_lock);
++	mutex_lock(&vdev->stream_lock);
+ 	if (!atomic_read(&dev_open_cnt)) {
+-#ifndef FPGA_PORTING
+-		_vi_clk_ctrl(vdev, true);
+-#endif
++		ret = vi_hw_on(vdev);
++		if (ret) {
++			mutex_unlock(&vdev->stream_lock);
++			mutex_unlock(&vi_file_lock);
++			return ret;
++		}
+ 		vi_init();
+ 
+ 		_vi_sw_init(vdev);
+@@ -6381,6 +6494,7 @@ int vi_open(struct inode *inode, struct file *file)
+ 	}
+ 
+ 	atomic_inc(&dev_open_cnt);
++	mutex_unlock(&vdev->stream_lock);
+ 	mutex_unlock(&vi_file_lock);
+ 
+ 	return ret;
+@@ -6389,15 +6503,13 @@ int vi_open(struct inode *inode, struct file *file)
+ int vi_release(struct inode *inode, struct file *file)
+ {
+ 	int ret = 0;
++	struct cvi_vi_dev *vdev = container_of(inode->i_cdev, struct cvi_vi_dev, cdev);
+ 
+ 	mutex_lock(&vi_file_lock);
++	mutex_lock(&vdev->stream_lock);
+ 	atomic_dec(&dev_open_cnt);
+ 
+ 	if (!atomic_read(&dev_open_cnt)) {
+-		struct cvi_vi_dev *vdev;
+-
+-		vdev = container_of(inode->i_cdev, struct cvi_vi_dev, cdev);
+-
+ 		_isp_snr_cfg_reset(false);
+ 		_vi_sdk_release(vdev);
+ 		_vi_release_op(vdev);
+@@ -6405,6 +6517,7 @@ int vi_release(struct inode *inode, struct file *file)
+ 		vi_pr(VI_INFO, "-\n");
+ 	}
+ 
++	mutex_unlock(&vdev->stream_lock);
+ 	mutex_unlock(&vi_file_lock);
+ 
+ 	return ret;
+@@ -7460,8 +7573,11 @@ static void _vi_err_handler(struct cvi_vi_dev *vdev, const enum cvi_isp_raw err_
+ 
+ 		if (backoff == 0)
+ 			vi_pr(VI_ERR, "raw_%d too much errors happened, retrying at up to 8 s\n", err_raw_num);
+-		msleep(1000 << backoff);
+-		if (atomic_read(&nk_err_recovering[err_raw_num]) != nk_generation)
++		/* A stop ends this wait; it waits for this handler. */
++		wait_event_idle_timeout(vdev->work_idle_wq, !atomic_read(&vdev->work_open),
++					msecs_to_jiffies(1000 << backoff));
++		if (!atomic_read(&vdev->work_open) ||
++			atomic_read(&nk_err_recovering[err_raw_num]) != nk_generation)
+ 			return;
+ 	}
+ 
+@@ -7476,6 +7592,7 @@ static int _vi_err_handler_thread(void *arg)
+ 	struct cvi_vi_dev *vdev = (struct cvi_vi_dev *)arg;
+ 	enum cvi_isp_raw err_raw_num;
+ 	enum E_VI_TH th_id = E_VI_TH_ERR_HANDLER;
++	int generation;
+ 
+ 	while (1) {
+ 		wait_event_idle(vdev->vi_th[th_id].wq, vdev->vi_th[th_id].flag != 0 || kthread_should_stop());
+@@ -7495,7 +7612,15 @@ static int _vi_err_handler_thread(void *arg)
+ 			do_exit(1);
+ 		}
+ 
++		generation = atomic_read(&nk_err_recovering[err_raw_num]);
++		if (!vi_work_begin(vdev)) {
++			/* Give the pipe back untouched; the next start sets it up. */
++			atomic_set(&vdev->isp_err_handle_flag, 0);
++			atomic_cmpxchg(&nk_err_recovering[err_raw_num], generation, 0);
++			continue;
++		}
+ 		_vi_err_handler(vdev, err_raw_num);
++		vi_work_end(vdev);
+ 	}
+ 
+ 	return 0;
+@@ -7782,6 +7907,9 @@ void isp_post_tasklet(unsigned long data)
+ 	struct cvi_vi_dev *vdev = (struct cvi_vi_dev *)data;
+ 	u8 chn_num = 0, raw_num = 0;
+ 
++	if (!vi_work_begin(vdev))
++		return;
++
+ 	if (unlikely(vdev->is_yuv_trigger)) {
+ 		for (raw_num = ISP_PRERAW_A; raw_num < ISP_PRERAW_MAX; raw_num++) {
+ 			for (chn_num = ISP_FE_CH0; chn_num < ISP_FE_CHN_MAX; chn_num++) {
+@@ -7796,6 +7924,8 @@ void isp_post_tasklet(unsigned long data)
+ 	}
+ 
+ 	_post_hw_enque(vdev);
++
++	vi_work_end(vdev);
+ }
+ 
+ static int _vi_preraw_thread(void *arg)
+@@ -7820,6 +7950,9 @@ static int _vi_preraw_thread(void *arg)
+ 			do_exit(1);
+ 		}
+ 
++		if (!vi_work_begin(vdev))
++			continue;
++
+ 		spin_lock_irqsave(&raw_num_lock, flags);
+ 		list_for_each_safe(pos, temp, &pre_raw_num_q.list) {
+ 			n[enq_num] = list_entry(pos, struct _isp_raw_num_n, list);
+@@ -7893,6 +8026,7 @@ static int _vi_preraw_thread(void *arg)
+ 		}
+ 
+ 		enq_num = 0;
++		vi_work_end(vdev);
+ 	}
+ 
+ 	return 0;
+@@ -7917,8 +8051,10 @@ static int _vi_vblank_handler_thread(void *arg)
+ 			do_exit(1);
+ 		}
+ 
++		if (!vi_work_begin(vdev))
++			continue;
+ 		_isp_snr_cfg_deq_and_fire(vdev, raw_num, 1);
+-
++		vi_work_end(vdev);
+ 	}
+ 
+ 	return 0;
+--- a/interdrv/vi/chip/cv181x/vi.h
++++ b/interdrv/vi/chip/cv181x/vi.h
+@@ -1538,6 +1538,8 @@ void isp_post_tasklet(unsigned long data);
+ static void _vi_sw_init(struct cvi_vi_dev *vdev);
+ #ifndef FPGA_PORTING
+ static int _vi_clk_ctrl(struct cvi_vi_dev *vdev, u8 enable);
++static int vi_hw_on(struct cvi_vi_dev *vdev);
++static void vi_hw_off(struct cvi_vi_dev *vdev);
+ #endif
+ static inline void vi_err_wake_up_th(struct cvi_vi_dev *vdev, enum cvi_isp_raw err_raw);
+ static inline void _post_rgbmap_update(struct isp_ctx *ctx, const enum cvi_isp_raw raw_num, const u32 frm_num);
+--- a/interdrv/vi/chip/cv181x/vi_defines.h
++++ b/interdrv/vi/chip/cv181x/vi_defines.h
+@@ -9,6 +9,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/proc_fs.h>
+ #include <linux/seq_file.h>
+ 
+@@ -99,6 +100,12 @@ struct cvi_vi_dev {
+ 	struct completion		tpu_done[ISP_PRERAW_VIRT_MAX];
+ 	wait_queue_head_t		ai_isp_wait_q[ISP_PRERAW_VIRT_MAX];
+ 	struct vi_thread_attr		vi_th[E_VI_TH_MAX];
++	struct mutex			stream_lock; /* open, release, start, stop */
++	atomic_t			work_open; /* threads and tasklet may work */
++	atomic_t			work_busy; /* how many of them are working */
++	wait_queue_head_t		work_idle_wq;
++	bool				clk_on; /* registers may be used */
++	bool				irq_off; /* disable_irq() is in effect */
+ };
+ 
+ #ifdef __cplusplus
+--- a/interdrv/vi/chip/cv181x/vi_sdk_layer.c
++++ b/interdrv/vi/chip/cv181x/vi_sdk_layer.c
+@@ -1280,9 +1280,11 @@ long vi_sdk_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+ 	}
+ 	case VI_SDK_ENABLE_CHN:
+ 	{
++		mutex_lock(&gvdev->stream_lock);
+ 		rc = vi_get_ion_buf(vdev);
+ 		if (rc != CVI_SUCCESS) {
+ 			vi_pr(VI_ERR, "VI getIonBuf is failed\n");
++			mutex_unlock(&gvdev->stream_lock);
+ 			break;
+ 		}
+ 
+@@ -1291,13 +1293,16 @@ long vi_sdk_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+ 			vi_pr(VI_ERR, "VI enable chn is failed\n");
+ 		}
+ 
++		mutex_unlock(&gvdev->stream_lock);
+ 		break;
+ 	}
+ 	case VI_SDK_DISABLE_CHN:
+ 	{
++		mutex_lock(&gvdev->stream_lock);
+ 		rc = vi_disable_chn(0);
+ 		if (rc != CVI_SUCCESS) {
+ 			vi_pr(VI_ERR, "VI disable chn is failed\n");
++			mutex_unlock(&gvdev->stream_lock);
+ 			break;
+ 		}
+ 
+@@ -1306,6 +1311,7 @@ long vi_sdk_ctrl(struct cvi_vi_dev *vdev, struct vi_ext_control *p)
+ 			vi_pr(VI_ERR, "VI freeIonBuf is failed\n");
+ 		}
+ 
++		mutex_unlock(&gvdev->stream_lock);
+ 		break;
+ 	}
+ 	case VI_SDK_SET_MOTION_LV:
+--- a/interdrv/vi/chip/cv181x/vip/vi_drv.c
++++ b/interdrv/vi/chip/cv181x/vip/vi_drv.c
+@@ -1992,6 +1992,64 @@ void ispblk_pre_be_cfg_update(struct isp_ctx *ctx, const enum cvi_isp_raw raw_nu
+ 	ISP_WR_BITS(sts, REG_ISP_AF_T, MXN_IMAGE_WIDTH_M1, AF_MXN_IMAGE_HEIGHT, ctx->img_height - 1);
+ }
+ 
++static void isp_set_abort(struct isp_ctx *ctx, u8 on)
++{
++	enum cvi_isp_raw raw_num;
++	uintptr_t csibdg;
++
++	for (raw_num = ISP_PRERAW_A; raw_num < ISP_PRERAW_MAX; raw_num++) {
++		if (!ctx->isp_pipe_enable[raw_num])
++			continue;
++
++		if (raw_num == ISP_PRERAW_A)
++			csibdg = ctx->phys_regs[ISP_BLK_ID_CSIBDG0];
++		else if (raw_num == ISP_PRERAW_B)
++			csibdg = ctx->phys_regs[ISP_BLK_ID_CSIBDG1];
++		else
++			csibdg = ctx->phys_regs[ISP_BLK_ID_CSIBDG2];
++
++		ISP_WR_BITS(csibdg, REG_ISP_CSI_BDG_T, CSI_BDG_TOP_CTRL, ABORT, on);
++	}
++}
++
++/*
++ * End all DMA before the stop resets the block, as isp_frm_err_handler() does
++ * in step 3, but wait at least 5 ms and at most 100 sleeps. Must be able to
++ * sleep.
++ */
++int isp_stop_abort(struct isp_ctx *ctx)
++{
++	uintptr_t wdma_com_0 = ctx->phys_regs[ISP_BLK_ID_WDMA_CORE0];
++	uintptr_t wdma_com_1 = ctx->phys_regs[ISP_BLK_ID_WDMA_CORE1];
++	uintptr_t rdma_com = ctx->phys_regs[ISP_BLK_ID_RDMA_CORE];
++	u8 count;
++
++	isp_set_abort(ctx, 1);
++
++	for (count = 0; count < 100; count++) {
++		if (ISP_RD_BITS(wdma_com_0, REG_WDMA_CORE_T, NORM_STATUS0, ABORT_DONE) &&
++			ISP_RD_BITS(wdma_com_1, REG_WDMA_CORE_T, NORM_STATUS0, ABORT_DONE) &&
++			ISP_RD_BITS(rdma_com, REG_RDMA_CORE_T, NORM_STATUS0, ABORT_DONE)) {
++			vi_pr(VI_WARN, "stop: abort done, count(%d)\n", count);
++			return 0;
++		}
++		usleep_range(50, 100);
++	}
++
++	vi_pr(VI_ERR, "stop: abort not done, wdma0(0x%x) wdma1(0x%x) rdma(0x%x)\n",
++		ISP_RD_REG(wdma_com_0, REG_WDMA_CORE_T, NORM_STATUS0),
++		ISP_RD_REG(wdma_com_1, REG_WDMA_CORE_T, NORM_STATUS0),
++		ISP_RD_REG(rdma_com, REG_RDMA_CORE_T, NORM_STATUS0));
++
++	return -1;
++}
++
++/* After the reset: later writes of CSI_BDG_TOP_CTRL keep the bit otherwise. */
++void isp_stop_abort_clear(struct isp_ctx *ctx)
++{
++	isp_set_abort(ctx, 0);
++}
++
+ int isp_frm_err_handler(struct isp_ctx *ctx, const enum cvi_isp_raw err_raw_num, const u8 step)
+ {
+ 	uintptr_t isptopb = ctx->phys_regs[ISP_BLK_ID_ISPTOP];
+--- a/interdrv/vi/chip/cv181x/vip/vi_drv.h
++++ b/interdrv/vi/chip/cv181x/vip/vi_drv.h
+@@ -706,6 +706,8 @@ struct _be_dbg_i ispblk_be_dbg_info(struct isp_ctx *ctx);
+ struct _post_dbg_i ispblk_post_dbg_info(struct isp_ctx *ctx);
+ struct _dma_dbg_i ispblk_dma_dbg_info(struct isp_ctx *ctx);
+ int isp_frm_err_handler(struct isp_ctx *ctx, const enum cvi_isp_raw err_raw_num, const u8 step);
++int isp_stop_abort(struct isp_ctx *ctx);
++void isp_stop_abort_clear(struct isp_ctx *ctx);
+ void isp_runtime_hdr_patgen(struct isp_ctx *ctx, const enum cvi_isp_raw raw_num, uint8_t en);
+ 
+ /****************************************************************************
+--- a/interdrv/vi/common/vi_core.c
++++ b/interdrv/vi/common/vi_core.c
+@@ -102,6 +102,10 @@ static irqreturn_t vi_core_isr(int irq, void *priv)
+ {
+ 	struct cvi_vi_dev *vdev = priv;
+ 
++	/* A register access with the clocks off can stall the bus. */
++	if (!READ_ONCE(vdev->clk_on))
++		return IRQ_NONE;
++
+ 	vi_irq_handler(vdev);
+ 
+ 	return IRQ_HANDLED;
+@@ -201,6 +205,8 @@ static int vi_core_probe(struct platform_device *pdev)
+ 
+ 	dev->dev = &pdev->dev;
+ 	dev_set_drvdata(&pdev->dev, dev);
++	mutex_init(&dev->stream_lock);
++	init_waitqueue_head(&dev->work_idle_wq);
+ 
+ 	/* IP register base address */
+ 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);

@@ -37,7 +37,7 @@ IMAGE = Image(
     options=("usb-id", "authorized_keys", "flags"),
     boot=("fip.bin",),
     flags={
-        "no-hw-pins": "leaves GPIO 503, 505 and 451 alone",
+        "no-hw-pins": "leaves GPIO A23, A25 and B3 alone",
         "no-wifi": "loads no Wi-Fi driver",
     },
     modules=("soph_sys.ko", "soph_mipi_rx.ko", "soph_vc_driver.ko", "i2c-gpio.ko", "i2c-algo-bit.ko"),

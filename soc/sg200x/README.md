@@ -9,7 +9,7 @@ Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../READ
 
 | Part | Origin | Licence |
 |---|---|---|
-| Processor, clocks, pins, GPIO, I²C, serial, SD card, network, USB, watchdog | Linux, with nine small changes in `kernel/patches` | GPL-2.0 |
+| Processor, clocks, pins, GPIO, I²C, serial, SD card, network, USB, watchdog | Linux, with small changes in `kernel/patches` | GPL-2.0 |
 | eFuses (read only), temperature, network PHY, memory for video | Ours, `kernel/files/drivers/soc/gluur`. The settings of the PHY and of the sensor come from Sophgo's Linux 5.10 | GPL-2.0 |
 | Device trees | Ours | GPL-2.0 or MIT |
 | Capture, scaling, encoder | [Sophgo's drivers](sources.conf), as published by scpcom, with our changes in `modules/patches` | GPL-2.0 |
