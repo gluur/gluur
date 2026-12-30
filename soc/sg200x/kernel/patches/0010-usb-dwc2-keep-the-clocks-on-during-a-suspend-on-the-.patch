@@ -7,12 +7,43 @@ while its registers were read, and the BIOS of its computer reset the bus
 46 times in two minutes. That this was the cause is likely, not proven.
 The board has power of its own, so the clocks do not have to stop.
 
+The driver relies on the clock gating to leave the suspend: without it, it
+stayed in L2 or L3 after a reset and refused every request, so that the
+computer did not see the board again. A reset and a wake-up now go to L0.
+
 SPDX-License-Identifier: GPL-2.0
 Copyright (c) 2026, The Gluur authors
 ---
+--- a/drivers/usb/dwc2/core_intr.c
++++ b/drivers/usb/dwc2/core_intr.c
+@@ -447,6 +447,11 @@
+ 			    DWC2_POWER_DOWN_PARAM_NONE && hsotg->bus_suspended &&
+ 			    !hsotg->params.no_clock_gating)
+ 				dwc2_gadget_exit_clock_gating(hsotg, 0);
++
++			if (hsotg->params.no_clock_gating && !hsotg->in_ppd) {
++				call_gadget(hsotg, resume);
++				hsotg->lx_state = DWC2_L0;
++			}
+ 		} else {
+ 			/* Change to L0 state */
+ 			hsotg->lx_state = DWC2_L0;
+--- a/drivers/usb/dwc2/gadget.c
++++ b/drivers/usb/dwc2/gadget.c
+@@ -3793,6 +3793,10 @@
+ 
+ 		if (usb_status & GOTGCTL_BSESVLD && connected)
+ 			dwc2_hsotg_core_init_disconnected(hsotg, true);
++
++		/* Without clock gating no other event ends the suspend. */
++		if (hsotg->params.no_clock_gating)
++			hsotg->lx_state = DWC2_L0;
+ 	}
+ 
+ 	if (gintsts & GINTSTS_ENUMDONE) {
 --- a/drivers/usb/dwc2/params.c
 +++ b/drivers/usb/dwc2/params.c
-@@ -235,6 +235,7 @@ static void dwc2_set_cv1800_params(struc
+@@ -235,6 +235,7 @@
  	p->besl = false;
  	p->hird_threshold_en = false;
  	p->power_down = DWC2_POWER_DOWN_PARAM_NONE;
