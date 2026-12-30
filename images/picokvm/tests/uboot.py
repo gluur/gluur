@@ -62,7 +62,8 @@ def main():
     with open(os.path.join(HERE, "..", "card", "uenv.txt"), "rb") as f:
         base.SCRIPT = f.read().replace(b"@BOARD@", BOARD.encode())
     # The memory of this machine begins at 0x80000000.
-    for there, here in (b"gluur_memory=02008000", b"gluur_memory=82008000"), (b"gluur_tree=0a000000", b"gluur_tree=8a000000"):
+    for there, here in (b"gluur_memory=02008000", b"gluur_memory=82008000"), (b"gluur_tree=0a000000", b"gluur_tree=8a000000"), \
+            (b"gluur_watch=mw.l ff5a0004 e;mw.l ff5a000c 76;mw.l ff5a0000 1", b"gluur_watch=echo watchdog"):
         if there not in base.SCRIPT:
             sys.exit("FAIL: uenv.txt has no %s" % there.decode())
         base.SCRIPT = base.SCRIPT.replace(there, here)
