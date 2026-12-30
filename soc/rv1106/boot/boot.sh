@@ -14,6 +14,17 @@ boot_build() {
 	unset KBUILD_BUILD_USER KBUILD_BUILD_HOST
 	boot_source luckfox "$t/src"
 	apply "$u" "$here/boot/patches"
+	# Our command for the display, only for U-Boot itself. The first stage has no room for it.
+	cp "$here"/boot/board/{gluur.c,panel.[ch],pictures.bin} "$u/board/rockchip/evb_rv1106/"
+	cp "$here/boot/board/gluur-screen.dtsi" "$u/arch/arm/dts/"
+	echo '#include "gluur-screen.dtsi"' >> "$u/arch/arm/dts/rv1106-evb.dts"
+	cat >> "$u/board/rockchip/evb_rv1106/Makefile" <<-'M'
+	ifndef CONFIG_SPL_BUILD
+	obj-y += gluur.o panel.o
+	CFLAGS_gluur.o += -DGLUUR_PICTURES='"$(srctree)/board/rockchip/evb_rv1106/pictures.bin"'
+	$(obj)/gluur.o: $(srctree)/board/rockchip/evb_rv1106/pictures.bin
+	endif
+	M
 	mk() {
 		make -C "$u" O="$o" -j"$J" ARCH=arm CROSS_COMPILE="$BOOT_CROSS" CC="${BOOT_CROSS}gcc -mfloat-abi=soft" \
 			HOSTCFLAGS="$hostinc -O2 -fcommon" HOSTLDFLAGS="$hostlib" \

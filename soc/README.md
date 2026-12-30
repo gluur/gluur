@@ -103,7 +103,7 @@ stop the build.
 | `boot-format` | The chip can read them |
 | `boot-fuses` | **No program has code that writes fuses.** Such a write cannot be undone |
 | `boot-reproducible` | A second build in another directory gives the same files |
-| `boot-screen` | The screens of the small display. Only for `sg200x` |
+| `boot-screen` | The pictures on the display while the boot loader runs |
 | `boot-vm` | U-Boot starts a card in QEMU. Only for `sg200x` |
 
 ## Adding a chip
