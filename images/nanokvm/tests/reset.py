@@ -91,8 +91,8 @@ def main():
 
     def for_later():
         """The key and an administrator on the volume GLUUR, while the device runs"""
-        d.run("""mkdir -p /run/p3 && mknod /run/p3.node b $(tr : ' ' < /sys/class/block/mmcblk0p3/dev) && mount -t vfat /run/p3.node /run/p3 &&
-            echo '%s' > /run/p3/authorized_keys && printf '%s' > /run/p3/gluur.toml && umount /run/p3 && rm /run/p3.node"""
+        d.run("""mkdir -p /run/p3 && mknod /dev/p3.node b $(tr : ' ' < /sys/class/block/mmcblk0p3/dev) && mount -t vfat /dev/p3.node /run/p3 &&
+            echo '%s' > /run/p3/authorized_keys && printf '%s' > /run/p3/gluur.toml && umount /run/p3 && rm /dev/p3.node"""
               % (public.decode().strip(), TOML.decode().replace("\n", "\\n")))
 
     def wish(text, taken=True):
