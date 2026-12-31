@@ -11,3 +11,5 @@ chip=$1
 fresh "${B#"$W"/}/screens"
 cc -O1 -DCONFIG_SUPPORT_USBPLUG -Wall -Wextra -Werror -I"$here/boot/board" -o "$B/glass" "$here/tests/boot-screen/glass.c" "$here/boot/board/panel.c"
 python3 -B "$here/tests/boot-screen/pictures.py" "$B/glass" "$here/boot/board/pictures.bin" "$here/boot/board/usb-pictures.bin" "$B/screens"
+cc -O1 -Wall -Wextra -Werror -I"$here/boot/board" -o "$B/bus" "$here/tests/boot-screen/bus.c" "$here/boot/board/which.c"
+"$B/bus"

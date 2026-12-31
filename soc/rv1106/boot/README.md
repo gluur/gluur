@@ -62,6 +62,7 @@ which board this is. On any other board, U-Boot touches no pin.
 
 | Command | What it does |
 |---|---|
+| `gluur board` | Sets `gluur_board` to `jetkvm` if the touch panel of a JetKVM answers. Otherwise the name from `uenv.txt` stays |
 | `gluur show BOARD SCREEN` | Puts a picture into the panel, still dark: `starting`, `trial`, `other` or `nothing`. `BOARD` is `picokvm`, `jetkvm`, or the address of a device tree for Linux |
 | `gluur light` | The next step to the light. The panel needs two waits of 120 ms, and the start command loads files in that time |
 | `gluur light now` | The same, but it waits for the light |

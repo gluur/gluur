@@ -6,6 +6,8 @@
 /* The glass of the board. The picture is turned as the server of Gluur turns it. */
 struct panel {
 	unsigned int width, height;
+	/* Lines in the memory of the panel before the first one on the glass */
+	unsigned int first;
 };
 
 /*

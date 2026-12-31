@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 /*
- * An ST7789V made of software, for panel.c: glass WIDTH HEIGHT PICTURES SCREEN...
+ * An ST7789V made of software, for panel.c: glass WIDTH HEIGHT FIRST PICTURES SCREEN...
  * It checks the order and the waiting times of the data sheet, and writes what the glass
  * shows at the end, 16 bits for each pixel, the highest first. With "light" in place of a
  * screen it goes on to the light, as the start command does while it loads files. "bar=N" is
@@ -135,20 +135,20 @@ void panel_wait_us(unsigned int us) { now += us; }
 
 int main(int argc, char **argv)
 {
-	struct panel p = { atoi(argv[1]), atoi(argv[2]) };
+	struct panel p = { atoi(argv[1]), atoi(argv[2]), atoi(argv[3]) };
 	unsigned char *file = malloc(1 << 20);
 	unsigned long size;
 	int i, answer = 0;
 	unsigned int line;
-	FILE *f = fopen(argv[3], "rb");
+	FILE *f = fopen(argv[4], "rb");
 
-	check(f && argc > 4, "glass WIDTH HEIGHT PICTURES SCREEN...");
+	check(f && argc > 5, "glass WIDTH HEIGHT FIRST PICTURES SCREEN...");
 	size = fread(file, 1, 1 << 20, f);
 	fclose(f);
 	/* So that a read behind the end is found */
 	file = realloc(file, size ? size : 1);
 	bit_ns = p.height == 240 ? 30 : 50;
-	for (i = 4; i < argc; i++) {
+	for (i = 5; i < argc; i++) {
 		unsigned long long before = now;
 
 		if (!strcmp(argv[i], "light")) {
@@ -172,13 +172,13 @@ int main(int argc, char **argv)
 			answer = 3;
 			check(!touched, "a pin was used without a picture");
 		} else {
-			check(y == y1 + 1 && x == x0 && y1 == p.height - 1 && x1 == p.width - 1, "not the whole picture");
+			check(y == y1 + 1 && x == x0 && y0 == p.first && y1 == p.first + p.height - 1 && x1 == p.width - 1, "not the whole picture");
 		}
 		fprintf(stderr, "%s: %llu us\n", argv[i], now - before);
 	}
 	fprintf(stderr, "lit %d inverted %d\n", lit, inverted);
 	for (line = 0; line < p.height; line++)
-		fwrite(memory[line], 2, p.width, stdout);
+		fwrite(memory[p.first + line], 2, p.width, stdout);
 	free(file);
 	return answer;
 }

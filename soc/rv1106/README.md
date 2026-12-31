@@ -20,7 +20,7 @@ Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for th
 
 ## Display
 
-The JetKVM (240x300) and the PicoKVM (240x240) have an ST7789V on SPI. Linux drives it with `panel-mipi-dbi`, as `/dev/fb0` with 16 bits per pixel. The
+The JetKVM (240x280) and the PicoKVM (240x240) have an ST7789V on SPI. Linux drives it with `panel-mipi-dbi`, as `/dev/fb0` with 16 bits per pixel. The
 kernel writes no text there.
 
 - The module has to be loaded by name, with `modprobe panel-mipi-dbi`. Linux makes no usable alias for this kind of device.

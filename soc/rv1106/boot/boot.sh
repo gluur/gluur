@@ -15,13 +15,13 @@ boot_build() {
 	boot_source luckfox "$t/src"
 	apply "$u" "$here/boot/patches"
 	# Our command for the display, only for U-Boot itself. The first stage has no room for it.
-	cp "$here"/boot/board/{gluur.c,usb.c,panel.[ch],pictures.bin,usb-pictures.bin} "$u/board/rockchip/evb_rv1106/"
+	cp "$here"/boot/board/{gluur.c,usb.c,panel.[ch],which.[ch],pictures.bin,usb-pictures.bin} "$u/board/rockchip/evb_rv1106/"
 	cp "$here/boot/board/gluur-screen.dtsi" "$u/arch/arm/dts/"
 	cp "$here/boot/board/gluur-usb.dts" "$u/arch/arm/dts/rv1106-gluur-usb.dts"
 	echo '#include "gluur-screen.dtsi"' >> "$u/arch/arm/dts/rv1106-evb.dts"
 	cat >> "$u/board/rockchip/evb_rv1106/Makefile" <<-'M'
 	ifndef CONFIG_SPL_BUILD
-	obj-y += gluur.o panel.o
+	obj-y += gluur.o panel.o which.o
 	obj-$(CONFIG_SUPPORT_USBPLUG) += usb.o
 	gluur-pictures := board/rockchip/evb_rv1106/$(if $(CONFIG_SUPPORT_USBPLUG),usb-)pictures.bin
 	CFLAGS_gluur.o += -DGLUUR_PICTURES='"$(srctree)/$(gluur-pictures)"'

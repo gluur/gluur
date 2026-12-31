@@ -34,7 +34,21 @@
 		pwms = <&pwm5 0 25000 0>;
 		spi-max-frequency = <20000000>;
 		width = <240>;
-		height = <300>;
+		/* The first lines of its memory are not on the glass. */
+		first-line = <20>;
+		height = <280>;
+	};
+
+	/* The touch panel of a JetKVM. A PicoKVM has its own at the same address of another bus, and nothing here. */
+	gluur-board-jetkvm {
+		compatible = "gluur,board-with-chip";
+		pinctrl-names = "default";
+		pinctrl-0 = <&gluur_chip>;
+		gpios = <&gpio2 RK_PA6 GPIO_ACTIVE_HIGH>, <&gpio2 RK_PA7 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio2 RK_PA3 GPIO_ACTIVE_LOW>;
+		address = <0x15>;
+		/* So that a bus where everything seems to answer does not count */
+		nobody-at = <0x2a>;
 	};
 };
 
@@ -49,6 +63,12 @@
 		gluur_picokvm: gluur-picokvm {
 			rockchip,pins = <1 RK_PC3 0 &pcfg_pull_none>,
 					<1 RK_PC4 0 &pcfg_pull_none>;
+		};
+
+		/* Pulled down, so that free pins are low */
+		gluur_chip: gluur-chip {
+			rockchip,pins = <2 RK_PA6 0 &pcfg_pull_down>,
+					<2 RK_PA7 0 &pcfg_pull_down>;
 		};
 
 		gluur_jetkvm: gluur-jetkvm {

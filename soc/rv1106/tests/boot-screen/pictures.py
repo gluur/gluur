@@ -15,11 +15,11 @@ SCREENS = "starting trial previous other nothing".split()
 USB = "usb installing checking".split()
 # The bar in panel.h: width, height, top, and its colours
 BAR = 180, 5, 231, 0xfe66, 0x4208
-PANELS = {"picokvm": (240, 240), "jetkvm": (240, 300)}
+PANELS = {"picokvm": (240, 240), "jetkvm": (240, 280)}
 
 
 def run(glass, panel, file, *words):
-    done = subprocess.run([glass, *map(str, PANELS[panel]), file, *words], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+    done = subprocess.run([glass, *map(str, PANELS[panel]), "20" if panel == "jetkvm" else "0", file, *words], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
     return done.returncode, done.stdout, done.stderr.decode()
 
 

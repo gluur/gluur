@@ -2,6 +2,7 @@
 /*
  * The command "gluur" of U-Boot on the RV1106: a picture on the display with colours.
  *
+ *     gluur board             sets gluur_board to the name of the board, if its hardware says it
  *     gluur show BOARD SCREEN   a picture, still without light
  *     gluur light [now]         the next step to the light, if it is time for it; or wait for it
  *     gluur failed BOARD        nothing started: the picture for that, and light at once
@@ -22,6 +23,7 @@
 #include <asm/io.h>
 #include <linux/libfdt.h>
 #include "panel.h"
+#include "which.h"
 
 /* The SPI controller of the chip, only for sending. The names are those of rk_spi.h. */
 #define CTRLR0		0x00
@@ -88,9 +90,9 @@ void panel_light(void)
 {
 	if (screen->dead)
 		return;
-	/* The longer part of a period is bright, as Linux has it. */
+	/* As bright as the server makes it */
 	pwm_set_invert(screen->pwm, screen->channel, false);
-	pwm_set_config(screen->pwm, screen->channel, screen->period, screen->period / 4 * 3);
+	pwm_set_config(screen->pwm, screen->channel, screen->period, screen->period / 5 * 2);
 	pwm_set_enable(screen->pwm, screen->channel, true);
 }
 
@@ -116,6 +118,7 @@ static int gluur_screen_probe(struct udevice *dev)
 	s->spi = dev_read_addr_ptr(dev);
 	s->panel.width = dev_read_u32_default(dev, "width", 0);
 	s->panel.height = dev_read_u32_default(dev, "height", 0);
+	s->panel.first = dev_read_u32_default(dev, "first-line", 0);
 	most = dev_read_u32_default(dev, "spi-max-frequency", 0);
 	if (!s->spi || !s->panel.width || !s->panel.height || !most)
 		return -EINVAL;
@@ -224,10 +227,81 @@ void gluur_bar(unsigned int from, unsigned int to, int bright)
 		panel_bar(&screen->panel, from, to, bright);
 }
 #else
+/* A board with a chip that others do not have: a node gluur-board-BOARD in gluur-screen.dtsi */
+static struct gpio_desc lines[2], chip_reset;
+
+void which_line(int line, int high)
+{
+	dm_gpio_set_dir_flags(&lines[line], high ? GPIOD_IS_IN : GPIOD_IS_OUT);
+}
+
+int which_is_high(int line)
+{
+	return dm_gpio_get_value(&lines[line]) == 1;
+}
+
+void which_wait(void)
+{
+	udelay(20);
+}
+
+void which_wait_ms(unsigned int ms)
+{
+	mdelay(ms);
+}
+
+void which_reset(int active)
+{
+	dm_gpio_set_dir_flags(&chip_reset, active ? GPIOD_IS_OUT | GPIOD_IS_OUT_ACTIVE : GPIOD_IS_OUT);
+}
+
+static int gluur_board_probe(struct udevice *dev)
+{
+	/* The first one in the list is the clock. All wait as inputs. */
+	if (gpio_request_by_name(dev, "reset-gpios", 0, &chip_reset, GPIOD_IS_IN))
+		return -EINVAL;
+	return gpio_request_list_by_name(dev, "gpios", lines, 2, GPIOD_IS_IN) == 2 ? 0 : -EINVAL;
+}
+
+static const struct udevice_id gluur_board_ids[] = {
+	{ .compatible = "gluur,board-with-chip" },
+	{ }
+};
+
+U_BOOT_DRIVER(gluur_board) = {
+	.name = "gluur_board",
+	.id = UCLASS_MISC,
+	.of_match = gluur_board_ids,
+	.probe = gluur_board_probe,
+};
+
+/* Without an answer the name from uenv.txt stays. */
+static void name_board(void)
+{
+	struct udevice *dev;
+	struct uclass *all;
+	int found;
+
+	if (uclass_get(UCLASS_MISC, &all))
+		return;
+	uclass_foreach_dev(dev, all) {
+		if (!device_is_compatible(dev, "gluur,board-with-chip") || device_probe(dev))
+			continue;
+		found = which_has(dev_read_u32_default(dev, "address", 0), dev_read_u32_default(dev, "nobody-at", 0));
+		printf("gluur: clock %d, data %d, touch panel of a %s: %s\n", which_is_high(WHICH_CLOCK), which_is_high(WHICH_DATA),
+		       ofnode_get_name(dev->node) + strlen("gluur-board-"), found ? "yes" : "no");
+		if (found)
+			env_set("gluur_board", ofnode_get_name(dev->node) + strlen("gluur-board-"));
+		return;
+	}
+}
+
 /* A start never fails because of a display. */
 static int do_gluur(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
-	if (argc == 4 && !strcmp(argv[1], "show")) {
+	if (argc == 2 && !strcmp(argv[1], "board")) {
+		name_board();
+	} else if (argc == 4 && !strcmp(argv[1], "show")) {
 		show(argv[2], argv[3]);
 	} else if ((argc == 2 || (argc == 3 && !strcmp(argv[2], "now"))) && !strcmp(argv[1], "light")) {
 		if (screen)
@@ -243,8 +317,9 @@ static int do_gluur(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	return CMD_RET_SUCCESS;
 }
 
-U_BOOT_CMD(gluur, 4, 0, do_gluur, "picture on the display of the board",
-	   "show BOARD SCREEN\n"
+U_BOOT_CMD(gluur, 4, 0, do_gluur, "name of the board, and pictures on its display",
+	   "board\n"
+	   "gluur show BOARD SCREEN\n"
 	   "gluur light [now]\n"
 	   "gluur failed BOARD");
 #endif

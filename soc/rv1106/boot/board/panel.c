@@ -22,7 +22,7 @@ typedef uint16_t u16;
 #define LINES 0x2b
 #define WRITE 0x2c
 
-#define PIXELS (300 * 240)
+#define PIXELS (280 * 240)
 #define SETTLE_MS 120
 
 /* The number of values, the command, and the values. */
@@ -103,9 +103,10 @@ static void command(u8 c, const u8 *values, unsigned int n)
 		panel_send(1, values, n);
 }
 
-static void area(u8 c, unsigned int size)
+static void part(u8 c, unsigned int first, unsigned int size)
 {
-	u8 v[] = { 0, 0, (size - 1) >> 8, (size - 1) & 255 };
+	unsigned int last = first + size - 1;
+	u8 v[] = { first >> 8, first & 255, last >> 8, last & 255 };
 
 	command(c, v, sizeof(v));
 }
@@ -127,8 +128,8 @@ int panel_show(const struct panel *p, const void *file, unsigned long size, cons
 			command(settings[i + 1], settings + i + 2, settings[i]);
 		state = ASLEEP;
 	}
-	area(COLUMNS, p->width);
-	area(LINES, p->height);
+	part(COLUMNS, 0, p->width);
+	part(LINES, p->first, p->height);
 	command(WRITE, 0, 0);
 	for (i = 0; i < p->width * p->height; i += p->width) {
 		for (n = 0; n < p->width; n++) {
@@ -144,14 +145,6 @@ int panel_show(const struct panel *p, const void *file, unsigned long size, cons
 /* The yellow of the picture, and a grey */
 #define BRIGHT 0xfe66
 #define DARK 0x4208
-
-static void part(u8 c, unsigned int first, unsigned int size)
-{
-	unsigned int last = first + size - 1;
-	u8 v[] = { first >> 8, first & 255, last >> 8, last & 255 };
-
-	command(c, v, sizeof(v));
-}
 
 void panel_bar(const struct panel *p, unsigned int from, unsigned int to, int bright)
 {
@@ -170,10 +163,10 @@ void panel_bar(const struct panel *p, unsigned int from, unsigned int to, int br
 	/* Turned as unpack() turns the picture */
 	if (turned) {
 		part(COLUMNS, p->width - GLUUR_BAR_TOP - GLUUR_BAR_HEIGHT, GLUUR_BAR_HEIGHT);
-		part(LINES, x, n);
+		part(LINES, p->first + x, n);
 	} else {
 		part(COLUMNS, p->width - x - n, n);
-		part(LINES, p->height - GLUUR_BAR_TOP - GLUUR_BAR_HEIGHT, GLUUR_BAR_HEIGHT);
+		part(LINES, p->first + p->height - GLUUR_BAR_TOP - GLUUR_BAR_HEIGHT, GLUUR_BAR_HEIGHT);
 	}
 	command(WRITE, 0, 0);
 	for (x = 0; x < GLUUR_BAR_HEIGHT; x++)
