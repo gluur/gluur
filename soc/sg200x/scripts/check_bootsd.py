@@ -66,7 +66,11 @@ check('kernel entry', hex(num(k['entry'])), num(k['entry']) == 0x80200000,
       '0x80200000')
 check('kernel compression', k['compression'], k['compression'] == b'none\0',
       'none')
-check('boot.sd size', len(raw), len(raw) <= 16 << 20, 'at most 16777216')
+# Its partition on the card has 16 MB. A fifth of it stays free, so that a later
+# kernel also fits.
+limit = (16 << 20) * 8 // 10
+check('boot.sd size', len(raw), len(raw) <= limit,
+      f'at most {limit}, 80% of its partition')
 syms = {l.split()[2]: int(l.split()[0], 16) for l in open(smap)}
 start = syms.get('_start', syms.get('_stext'))
 mem = syms['_end'] - start
