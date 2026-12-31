@@ -36,11 +36,11 @@ The table below says what works on which device.
 | [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, mouse, virtual drive, screen on the device, reset button, and updates. The power button was not tried yet |
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | The video encoder and the page. The rest was not tried yet |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Not tried yet |
-| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Picture, keyboard, and touch screen, on the model with a card slot |
+| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Picture, keyboard, virtual drive, and touch screen, on the model with a card slot |
 | [Luckfox PicoKVM](https://gluur.github.io/docs/hardware/picokvm/) | In development | Picture, keyboard, mouse, and touch screen |
 | [GL.iNet Comet PoE](soc/rv1126/README.md) | In development | Not tried yet. There is a kernel, but no image |
 
-The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. For the JetKVM and PicoKVM, there is nothing to download yet.
+The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. The JetKVM and the PicoKVM share one image too. It has two names, one for each device.
 
 The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not work on it.
 
