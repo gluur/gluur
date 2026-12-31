@@ -106,3 +106,6 @@ CONFIG_IP6_NF_MANGLE=m
 CONFIG_INIT_STACK_NONE=y
 # Without it, warnings of the kernel are not shown at all.
 CONFIG_BUG=y
+# nk_srtp is loaded without other modules.
+CONFIG_CRYPTO_LIB_AES=y
+CONFIG_CRYPTO_LIB_SHA1=y
