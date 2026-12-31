@@ -3,7 +3,7 @@
 Linux for the JetKVM and the Luckfox PicoKVM. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development. It starts on a PicoKVM; nobody tried it on a JetKVM yet.
+> This is in development. It starts on a PicoKVM and on a JetKVM with a card slot.
 
 ## What comes from where
 
@@ -40,12 +40,12 @@ USB, the SD card, DMA, sound and the display do not start there; `tests/vm/init.
 
 `VARIANT=vm soc/build.sh rv1106 all` builds a kernel with a few more options, for the tests of `gluur/server` in a virtual machine.
 
-## Before the first start on a JetKVM
+## Open on the JetKVM
 
 - **Voltage of the processor.** On the JetKVM all rates get 0.95 V, up to 1104 MHz. JetKVM's device tree starts with that value, and Rockchip's table
   for the chip allows 0.85 to 1.0 V at these rates. Whether the open PWM driver sets the same voltage for the same numbers is **open**. Compare it with
-  the original kernel (`/sys/class/regulator`) first.
-- **eMMC** of the JetKVM runs at 52 MHz at most, the careful choice.
+  the original kernel (`/sys/class/regulator`).
+- **eMMC** of the JetKVM runs at 52 MHz at most, the careful choice. Nobody tried that model yet.
 - The EEPROM of the JetKVM is read-only here, because we do not know what is in it.
-- **Display.** The picture, its direction, the colours, the backlight and the touch panel work on a PicoKVM. The JetKVM was not tried yet.
+- **Display.** The picture, its direction, the colours, the backlight and the touch panel work on both.
 - The boot loader is in [`boot`](boot/README.md).

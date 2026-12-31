@@ -9,7 +9,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM and the Jet
     soc/test.sh rv1106 boot-source        # builds it from that archive, and compares
 
 > [!WARNING]
-> This is in development. It starts on a PicoKVM; nobody tried it on a JetKVM yet.
+> This is in development. It starts on a PicoKVM and on a JetKVM with a card slot.
 
 ## Where it goes
 
@@ -18,7 +18,7 @@ This builds the first stage (SPL) and U-Boot for the Luckfox PicoKVM and the Jet
 | 32 KiB | Header, Rockchip's memory file, first stage | `spl.bin` from here. [`lib/rockchip.py`](../../../lib/rockchip.py) puts them together |
 | 8 MiB | U-Boot | `u-boot.itb` from here |
 | Nowhere, only in memory | The helper for installing over USB | `usb.bin` from here |
-| 16 MiB | FAT16 partition with `uenv.txt`, or with the whole test system | [`images/picokvm`](../../../images/picokvm/README.md), [`images/picokvm-test`](../../../images/picokvm-test/README.md) |
+| 16 MiB | FAT16 partition with `uenv.txt`, or with the whole test system | [`images/luckfox-picokvm`](../../../images/luckfox-picokvm/README.md), [`images/picokvm-test`](../../../images/picokvm-test/README.md) |
 
 Rockchip's memory file is closed. It is in [`firmware/rv1106`](../../../firmware/README.md).
 
@@ -74,7 +74,7 @@ right before the server starts.
 
 `pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. That program is not public yet. The letters in the pictures are Inter.
 
-It works on a PicoKVM. Nobody tried it on a JetKVM.
+It works on both.
 
 ## Installing over USB
 
@@ -107,7 +107,7 @@ It cannot find out which board it runs on. The program on the computer writes th
 | `boot-fuses` | No code that writes fuses |
 | `boot-screen` | The pictures on a panel made of software, which checks the order and the waiting times. Also with damaged pictures. The pins, the SPI controller and the light are not in it: they need the board |
 
-The program for the board needs the chip, so it cannot start in QEMU. [`images/picokvm/tests/uboot.sh`](../../../images/picokvm/tests/uboot.sh) builds the same
+The program for the board needs the chip, so it cannot start in QEMU. [`images/luckfox-picokvm/tests/uboot.sh`](../../../images/luckfox-picokvm/tests/uboot.sh) builds the same
 source with the same commands for a machine that QEMU has, and `uboot.py` beside it tries every state of the mark with it.
 
 The build of Luckfox's source gives warnings, 43 at the moment. They are in `out/rv1106/boot/build.log`. None stops the build.

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Starts a complete image in QEMU, from an eMMC with and without a card, and from a card.
 
-    images/picokvm/tests/start.py IMAGE WORK [GROUP]...
+    images/luckfox-picokvm/tests/start.py IMAGE WORK [GROUP]...
 
 GROUP: emmc, settings, reset, card. Without one, all run side by side. IMAGE has the kernel for tests: see machine.py, also for what this does not
 show. QEMU=COMMAND names another program than qemu-system-arm, with its options. Needs e2fsprogs.

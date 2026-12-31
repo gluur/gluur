@@ -36,7 +36,7 @@ The table below says what works on which device.
 | [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, mouse, virtual drive, screen on the device, reset button, and updates. The power button was not tried yet |
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | The video encoder and the page. The rest was not tried yet |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Not tried yet |
-| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Not tried yet |
+| [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Picture, keyboard, and touch screen, on the model with a card slot |
 | [Luckfox PicoKVM](https://gluur.github.io/docs/hardware/picokvm/) | In development | Picture, keyboard, mouse, and touch screen |
 | [GL.iNet Comet PoE](soc/rv1126/README.md) | In development | Not tried yet. There is a kernel, but no image |
 
@@ -65,14 +65,14 @@ Later you can open the card [as a USB drive](images/nanokvm/README.md#the-sd-car
 
 Both devices have the same chip, the Rockchip RV1106. The original JetKVM system uses a closed driver for the video encoder. We are building a system for this chip without it.
 
-It runs on a PicoKVM, with the picture, the keyboard, the mouse, and the touch screen. Some changes that this board needs are [not in this repository yet](images/picokvm/README.md). It was not tried on a JetKVM yet. These parts are built:
+It runs on a PicoKVM and on the JetKVM with a card slot, with the picture, the keyboard, and the touch screen. The original JetKVM, without a card slot, was not tried yet. These parts are built:
 
 - Server for 32-bit ARM, in `gluur/server`
 - Power and reset buttons, through the ATX board of JetKVM
 - Linux 7.3 with an open driver for the H.264 encoder, in [`soc/rv1106`](soc/rv1106/README.md)
 - Boot loader, in [`soc/rv1106/boot`](soc/rv1106/boot/README.md)
 - [Test card for the PicoKVM](images/picokvm-test/README.md)
-- [Complete system](images/picokvm/README.md), for the built-in storage or a card, for the PicoKVM and the [JetKVM](images/jetkvm/README.md)
+- [Complete system](images/luckfox-picokvm/README.md), for the built-in storage or a card. The [JetKVM](images/jetkvm/README.md) has the same one
 - Reading the HDMI input
 - Touch screen
 

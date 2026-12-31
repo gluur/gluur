@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Does card/uenv.txt start the right system? Runs its commands in the U-Boot of the board in QEMU, with every state of the mark and with faults.
 
-    images/picokvm/tests/uboot.py UBOOT WORK
+    images/luckfox-picokvm/tests/uboot.py UBOOT WORK
 
 UBOOT is from uboot.sh. CC=COMMAND and OBJCOPY=COMMAND are a compiler for 32-bit ARM; QEMU=COMMAND and JOBS=NUMBER are possible.
 

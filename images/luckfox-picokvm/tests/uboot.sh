@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Builds the U-Boot for uboot.py: the source and the patches of the board, for the machine vexpress-a15 of QEMU.
 #
-#     images/picokvm/tests/uboot.sh SOURCE OUT
+#     images/luckfox-picokvm/tests/uboot.sh SOURCE OUT
 #
 # SOURCE is a copy of sysdrv/source/uboot/u-boot (see soc/rv1106/boot/sources.conf) without our patches. It is changed.
 # CROSS_COMPILE is the compiler, HOST_INCLUDE and HOST_LIB name folders with the files of OpenSSL. The result is OUT/u-boot.

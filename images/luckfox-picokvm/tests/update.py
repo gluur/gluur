@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Updates of the whole system over the web page, on an eMMC, in QEMU. The choice of the system after a restart is made as in machine.py.
 
-    images/picokvm/tests/update.py IMAGE KERNEL SYSTEM SERVER SIGN KEY WORK
+    images/luckfox-picokvm/tests/update.py IMAGE KERNEL SYSTEM SERVER SIGN KEY WORK
 
 IMAGE has the kernel for tests, and a server of the `server` repository that takes the public part of KEY, a test key: a build with the
 feature `test-keys` and GLUUR_TEST_KEYS. KERNEL and SYSTEM are the two parts of an update of a newer version, which the image builder

@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(TOP, "lib")]
 import fat16  # noqa: E402
+import rockchip  # noqa: E402
 
 V = "0.1.0-rc.9"
 LIST = "gluur-%s.sha256" % V
@@ -24,6 +25,16 @@ with open(os.path.join(TOP, "firmware/sg2002/fip.bin"), "rb") as f:
 def image(manifest="version: %s\nlogin key: none\n" % V, fip=BOOT_LOADER, **more):
     files = [("fip.bin", fip), ("uEnv.txt", b"x\n\0"), ("ver", b"x\n"), ("manifest.txt", manifest.encode())] + list(more.items())
     return bytes(512) + fat16.make(65535, "boot", files)[0]
+
+
+with open(os.path.join(TOP, "firmware/rv1106/rv1106_ddr_924MHz_v1.16.bin"), "rb") as f:
+    MEMORY = f.read()
+
+
+def rockchip_image(manifest="version: %s\nlogin key: none\n" % V, memory=MEMORY, **more):
+    files = [("uenv.txt", b"x\n"), ("ver", b"x\n"), ("manifest.txt", manifest.encode()), (".metadata_never_index", b"")] + list(more.items())
+    begin = bytes(rockchip.START) + rockchip.first_stage(memory, b"spl")
+    return begin + bytes((16 << 20) - len(begin)) + fat16.make(32768, "boot", files)[0]
 
 
 class Release(unittest.TestCase):
@@ -38,7 +49,11 @@ class Release(unittest.TestCase):
         for device in "nanokvm", "nanokvm-lite":
             self.put("gluur-%s-%s.img" % (device, V), image())
             self.put("gluur-%s-%s.update" % (device, V), device.encode() * 99)
-        self.put("gluur-boot-sg200x-%s-source.tar.gz" % V, b"source")
+        for device in "jetkvm", "luckfox-picokvm":
+            self.put("gluur-%s-%s.img" % (device, V), rockchip_image())
+            self.put("gluur-%s-%s.update" % (device, V), b"both" * 99)
+        for chip in "rv1106", "sg200x":
+            self.put("gluur-boot-%s-%s-source.tar.gz" % (chip, V), b"source")
 
     def call(self, *words, ok=True, cwd=None):
         r = subprocess.run(words, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -122,6 +137,17 @@ class Release(unittest.TestCase):
             self.put(IMAGE, data)
             self.tool("list", self.folder, V, says=says)
         self.put(IMAGE, image())
+        jetkvm = "gluur-jetkvm-%s.img" % V
+        for data, says in {
+            rockchip_image(authorized_keys=b"x"): "other files on the first partition",
+            rockchip_image(memory=b"x" * 5000): "another boot loader",
+            rockchip_image("version: %s\nlogin key: SHA256:x\n" % V): "login key: none",
+            image(): "error",
+            rockchip_image("version: %s\nlogin key: none\nmore\n" % V): "these must be the same",
+        }.items():
+            self.put(jetkvm, data)
+            self.tool("list", self.folder, V, says=says)
+        self.put(jetkvm, rockchip_image())
         self.put("gluur-nanokvm-%s.update" % V, b"")
         self.tool("list", self.folder, V, says="empty: ")
         os.remove(self.folder + "/gluur-nanokvm-%s.update" % V)

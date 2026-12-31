@@ -13,7 +13,7 @@ The steps and repositories for a new chip or board, in the order that worked for
 | Code for the board in the server | `gluur/server`, one crate for each board, `board-NAME` | BSD-3-Clause |
 | Pages about the device | `gluur/gluur.github.io` | BSD-3-Clause |
 
-- `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `picokvm`, or `nanokvm` for
+- `CHIP` is the chip, because one boot loader and kernel can serve several boards. An **image** has the name of the device: `luckfox-picokvm`, or `nanokvm` for
   two models that can share one.
 - Say in `soc/CHIP/boot/README.md` for which boards the boot loader is, and what was not tried on a device yet.
 - Do not make a second image builder or a repository for firmware only.

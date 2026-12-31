@@ -5,8 +5,8 @@
     tools/release.py list FOLDER VERSION      writes FOLDER/gluur-VERSION.sha256, after a look at every file
     tools/release.py check FOLDER [KEY]       signature and checksums, before publishing and again after a download
 
-FOLDER has the files of the release and nothing else. For each device that is an image and an update, and there is the source of the boot
-loader. The owner of the key signs the list, between the two:
+FOLDER has the files of the release and nothing else. For each device that is an image and an update, and for each chip the source of the
+boot loader. The owner of the key signs the list, between the two:
 
     openssl dgst -sha384 -sign KEY -out FOLDER/gluur-VERSION.sha256.sig FOLDER/gluur-VERSION.sha256
 
@@ -22,10 +22,16 @@ sys.dont_write_bytecode = True
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(TOP, "lib")]
 import fat16  # noqa: E402
+import rockchip  # noqa: E402
 
-DEVICES = "nanokvm", "nanokvm-lite"
+NANOKVM = "nanokvm", "nanokvm-lite"
+SAME = "jetkvm", "luckfox-picokvm"    # one image with two names
+DEVICES = NANOKVM + SAME
+CHIPS = "rv1106", "sg200x"
 KEY = os.path.join(TOP, "keys", "release.pub.pem")
-BOOT = 512, (32 << 20) - 512    # the first partition
+BOOT = 512, (32 << 20) - 512    # the first partition of a NanoKVM
+BOOT_RV1106 = 16 << 20, 16 << 20
+MEMORY = "rv1106_ddr_924MHz_v1.16.bin"
 NEVER = "TEST ONLY", "PRIVATE IMAGE", "NOT FROM THE LIST"
 
 
@@ -42,20 +48,26 @@ def digest(path):
 
 
 def wanted(version):
-    return sorted(["gluur-%s-%s.%s" % (d, version, end) for d in DEVICES for end in ("img", "update")] + ["gluur-boot-sg200x-%s-source.tar.gz" % version])
+    return sorted(["gluur-%s-%s.%s" % (d, version, end) for d in DEVICES for end in ("img", "update")] + ["gluur-boot-%s-%s-source.tar.gz" % (c, version) for c in CHIPS])
 
 
 def look(path, version):
     """An image that everybody may have"""
     name = os.path.basename(path)
+    nanokvm = name in ["gluur-%s-%s.img" % (d, version) for d in NANOKVM]
+    start, size = BOOT if nanokvm else BOOT_RV1106
     with open(path, "rb") as f:
-        f.seek(BOOT[0])
-        files = fat16.read(f.read(BOOT[1]))
-    if set(files) != {"fip.bin", "uEnv.txt", "ver", "manifest.txt"}:
+        f.seek(start)
+        files = fat16.read(f.read(size))
+        f.seek(rockchip.START + rockchip.BLOCK)
+        first = f.read(1 << 20)
+    if set(files) != {"ver", "manifest.txt"} | ({"fip.bin", "uEnv.txt"} if nanokvm else {"uenv.txt", ".metadata_never_index"}):
         fail("%s: other files on the first partition: %s" % (name, " ".join(sorted(files))))
-    with open(os.path.join(TOP, "firmware", "sg2002", "fip.bin"), "rb") as f:
-        if files["fip.bin"] != f.read():
-            fail(name + ": another boot loader than that of this repository")
+    # The other boot loader is made from source each time. Only its memory file is in this repository.
+    with open(os.path.join(TOP, "firmware", *(("sg2002", "fip.bin") if nanokvm else ("rv1106", MEMORY))), "rb") as f:
+        ours = f.read()
+    if files["fip.bin"] != ours if nanokvm else not first.startswith(ours):
+        fail(name + ": another boot loader than that of this repository")
     manifest = files["manifest.txt"].decode()
     for words in NEVER:
         if words in manifest:
@@ -81,6 +93,9 @@ def write(folder, version):
             fail("empty: " + n)
         if n.endswith(".img"):
             look(os.path.join(folder, n), version)
+    images = ["gluur-%s-%s.img" % (d, version) for d in SAME]
+    if len({digest(os.path.join(folder, n)) for n in images}) != 1:
+        fail("these must be the same: " + " ".join(images))
     text = "".join("%s  %s\n" % (digest(os.path.join(folder, n)), n) for n in want)
     if os.path.exists(os.path.join(folder, name + ".sig")):
         os.remove(os.path.join(folder, name + ".sig"))  # it is for an older list

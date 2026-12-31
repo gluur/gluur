@@ -1,17 +1,17 @@
-# Image for the Luckfox PicoKVM
+# Image for the JetKVM and the Luckfox PicoKVM
 
-A complete system for this board, which has the chip RV1106 of Rockchip and storage of its own (eMMC): boot loader, kernel, Alpine Linux
-and the Gluur server.
+A complete system for both boards, which have the chip RV1106 of Rockchip: boot loader, kernel, Alpine Linux and the Gluur server. The boot
+loader looks for the touch panel of a JetKVM. If it does not answer, the board is a PicoKVM.
 
 > [!WARNING]
-> **This is in development.** It starts from a card and from the eMMC of a PicoKVM. It is for people who
-> can put the original software back. Begin with the [test card](../picokvm-test/README.md).
+> **This is in development.** It starts from the card of a JetKVM, and from a card and the eMMC of a PicoKVM. Nobody tried it on
+> the original JetKVM, which has eMMC and no card slot. It is for people who can put the original software back. Begin with the [test card](../picokvm-test/README.md).
 
-    images/picokvm/inputs.sh ALPINE GLUUR
-    ./build-image.sh out/rv1106/inputs picokvm
+    images/luckfox-picokvm/inputs.sh ALPINE GLUUR
+    ./build-image.sh out/rv1106/inputs luckfox-picokvm
 
-This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update. The definition is in
-[`image.py`](image.py). The JetKVM has [an image of its own](../jetkvm/README.md), made from this one.
+This writes `out/gluur-luckfox-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update. The definition is in
+[`image.py`](image.py). With `jetkvm` in place of `luckfox-picokvm` you get the same files with the name of the [JetKVM](../jetkvm/README.md).
 
 ## Features
 
@@ -60,7 +60,10 @@ The memory file of Rockchip is the only closed part. It is in [`firmware/rv1106`
 
 ## Storage
 
-The device needs no memory card. The system, the users and the settings are in the eMMC, and the images for the virtual drive too.
+The JetKVM with a card slot has no other storage: its system is on the card, with everything else. The rest of this part is about devices with
+eMMC.
+
+They need no memory card. The system, the users and the settings are in the eMMC, and the images for the virtual drive too.
 
 | Card in the device at the start | Images for the virtual drive |
 |---|---|
@@ -106,11 +109,11 @@ An empty file `factory-reset` on that card erases all settings, see the [page of
 
 ## Tests
 
-    images/picokvm/tests/uboot.sh SOURCE OUT          # makes the U-Boot of the board for a machine of QEMU
-    images/picokvm/tests/uboot.py UBOOT WORK          # which system starts, for each state of the mark, and with damaged kernels
-    images/picokvm/tests/start.py IMAGE WORK          # complete starts: an eMMC with and without a card, settings, and from a card
-    images/picokvm/tests/update.py ...                # an update of the whole system over the web page; its head says what it needs
-    tests/inputs.py INPUTS picokvm                    # the same image twice, and wrong inputs
+    images/luckfox-picokvm/tests/uboot.sh SOURCE OUT          # makes the U-Boot of the board for a machine of QEMU
+    images/luckfox-picokvm/tests/uboot.py UBOOT WORK          # which system starts, for each state of the mark, and with damaged kernels
+    images/luckfox-picokvm/tests/start.py IMAGE WORK          # complete starts: an eMMC with and without a card, settings, and from a card
+    images/luckfox-picokvm/tests/update.py ...                # an update of the whole system over the web page; its head says what it needs
+    tests/inputs.py INPUTS luckfox-picokvm                 # the same image twice, and wrong inputs
 
 `start.py` and `update.py` need an image with the kernel for tests: `VARIANT=vm soc/build.sh rv1106 all`. No test here shows that the memory setup, the
 first stage, the eMMC, video, USB or the display work.

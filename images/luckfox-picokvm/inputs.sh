@@ -1,8 +1,8 @@
 #!/bin/bash
-# inputs.sh ALPINE GLUUR [LICENCES]: collects the inputs for this image and the one for the JetKVM, after `soc/build.sh rv1106 all boot`.
+# inputs.sh ALPINE GLUUR [LICENCES]: collects the inputs for this image, after `soc/build.sh rv1106 all boot`.
 # ALPINE: gluur-alpine-VERSION-armv7.tar.gz, GLUUR: the server for ARM, linked statically.
 # WORK: the build folder of soc/build.sh. Default: out/rv1106
-# Result in $WORK/inputs. Then: ./build-image.sh $WORK/inputs picokvm
+# Result in $WORK/inputs. Then: ./build-image.sh $WORK/inputs luckfox-picokvm
 set -euo pipefail
 J=${WORK:-$(dirname "$0")/../../out/rv1106}; O=$J/boot/pkg; K=${KERNEL:-$J/pkg}; I=$J/inputs
 rm -rf "$I"; mkdir -p "$I/server"; cp -r "$K/lib/modules" "$I/"

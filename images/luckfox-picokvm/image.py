@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Complete system for the Luckfox PicoKVM, for its eMMC or a card. See README.md. The image for the JetKVM is made from this one."""
+"""Complete system for the JetKVM and the Luckfox PicoKVM, for the eMMC or a card. See README.md. The boot loader finds out which board it is."""
 import define
 import fit
 import rockchip
@@ -10,12 +10,13 @@ import bootfit
 # From 32 MB on, the disk is the same as that of a NanoKVM: the places are in the server and in the `alpine` repository.
 NANOKVM = define.load("nanokvm")
 MEMORY = "rv1106_ddr_924MHz_v1.16.bin"
-# The name of a board in boot.fit, in card/uenv.txt and in the system
-BOARDS = {("Luckfox PicoKVM",): "picokvm", ("JetKVM",): "jetkvm"}
+# The names of the boards in boot.fit. If the boot loader does not find a JetKVM, it is the usual one. The image `jetkvm` is this one with another name.
+BOARDS = "jetkvm", "picokvm"
+USUAL = "picokvm"
 
 IMAGE = Image(
     title="Gluur image",
-    boards=("Luckfox PicoKVM",),
+    boards=("JetKVM", "Luckfox PicoKVM"),
     chip="rv1106",
     processor="armv7",
     inputs=(
@@ -46,21 +47,21 @@ IMAGE = Image(
 
 def prepare(b):
     try:
-        release = bootfit.check(b.input("boot.fit"), BOARDS[b.image.boards])
+        releases = {bootfit.check(b.input("boot.fit"), board) for board in BOARDS}
     except fit.Error as e:
         b.fail("boot.fit: %s" % e)
-    if release != b.release:
-        b.fail("boot.fit has kernel %s, modules/ has %s" % (release, b.release))
+    if releases != {b.release}:
+        b.fail("boot.fit has kernel %s, modules/ has %s" % (", ".join(sorted(releases)), b.release))
     b.system.unpack("gluur-alpine-*-armv7.tar.gz", b.input("gluur-alpine-*-armv7.tar.gz"))
     if "/usr/lib/gluur/rv1106" not in b.system:
         b.fail("the Alpine archive is too old, it does not know this board; make a new one with the alpine repository")
 
 
 def assemble(b):
-    system, board = b.system, BOARDS[b.image.boards]
+    system = b.system
     b.add_modules()
     system.add("/lib/firmware/gluur,st7789v.bin", b.input("gluur,st7789v.bin"))
-    system.add("/etc/gluur-board", board.encode() + b"\n")
+    system.add("/etc/gluur-board", USUAL.encode() + b"\n")
     NANOKVM.server(b)
     NANOKVM.describe(b)
     system.add("/usr/share/licenses/gluur/rockchip.txt", b.licence("LICENSE.rockchip"))
@@ -69,7 +70,7 @@ def assemble(b):
     b.put("U-Boot", b.input("u-boot.itb"))
     b.put("kernel", b.input("boot.fit"))
     b.put("mark", NANOKVM.FIRST_MARK)
-    b.file("boot", "uenv.txt", b.own("card/uenv.txt").replace(b"@BOARD@", board.encode()))
+    b.file("boot", "uenv.txt", b.own("card/uenv.txt").replace(b"@BOARD@", USUAL.encode()))
     b.file("boot", "ver", b.id.encode() + b"\n")
     b.file("boot", "manifest.txt", b.manifest)
     if b.keys:

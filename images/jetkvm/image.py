@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Complete system for the JetKVM: the image `picokvm` for the other board. See README.md."""
-import dataclasses
-
+"""Complete system for the JetKVM: the image `luckfox-picokvm`, which is for both boards, with another name. See README.md."""
 import define
 
-BASE = define.load("picokvm")
-IMAGE = dataclasses.replace(BASE.IMAGE, boards=("JetKVM",), warning="this image has never started on a real board")
+BASE = define.load("luckfox-picokvm")
+IMAGE = BASE.IMAGE
 prepare, assemble = BASE.prepare, BASE.assemble
