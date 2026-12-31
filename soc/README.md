@@ -78,7 +78,7 @@ None of them says that something works on a board.
 | Chip | What | State |
 |---|---|---|
 | [`sg200x`](sg200x/boot/README.md) | `fip.bin`: first stage, OpenSBI, U-Boot | Works. One file for the NanoKVM Cube, Lite and PCIe |
-| [`rv1106`](rv1106/boot/README.md) | First stage and U-Boot | Not tried on a device yet |
+| [`rv1106`](rv1106/boot/README.md) | First stage and U-Boot | Starts on a PicoKVM. Not tried on a JetKVM yet |
 | `rv1126`, `rv1126-6.1` | None: the Comet keeps that of its maker | - |
 
     soc/build.sh CHIP boot              # the result is in out/CHIP/boot/pkg

@@ -19,6 +19,8 @@ Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../READ
 
 [NanoKVM-OS](https://github.com/dormancygrace/NanoKVM-OS) was read as a reference. No patch comes from it.
 
+The kernel's own code is read-only, and its data cannot run (`CONFIG_STRICT_KERNEL_RWX`).
+
 ## Watchdog
 
 > [!IMPORTANT]

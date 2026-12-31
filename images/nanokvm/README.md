@@ -64,8 +64,8 @@ power button were not tried on a device yet.
 Flash once, use once. No file on the card has to be made, changed or read.
 
 1. Write the image to the card, see "Writing the card".
-2. Put the card in the device. Connect Ethernet and switch on. Do not hold the
-   button on the board while the power comes on.
+2. Put the card in the device while it has no power. Connect Ethernet, HDMI and USB.
+   Do not hold the button on the board while the power comes on.
 3. Wait about three minutes. A PCIe card restarts once by itself.
 4. Open **https://gluur.local** on a computer in the same network. The browser
    warns, because the device made its certificate itself.
@@ -189,6 +189,11 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
+Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
+seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
+trial, the kept system starts then. The guard also restarts the device in order, once, if the server of the kept system runs but has not answered for
+ten minutes. It does nothing if somebody stopped the server.
+
 ### The small display
 
 U-Boot shows what it does on the small display. The line `gluur_screen=` in `uEnv.txt` says which one: `auto` looks for it, `cube` or `pcie` takes that one,
@@ -207,9 +212,15 @@ U-Boot can give the whole card to the computer on the USB port. It erases nothin
 If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 5 minutes in
 which the computer neither reads nor writes. Then the device restarts.
 
-The line `gluur_idle=` in `uEnv.txt` changes that time: `1`, `5`, `15` or `60` minutes, or `0` for never. Any other value means 5 minutes. Change it with `sed -i 's/^gluur_idle=.*/gluur_idle=15/' /boot/uEnv.txt` on the device, not with a text editor: the file ends with a zero byte that U-Boot needs.
+The line `gluur_idle=` in `uEnv.txt` changes that time: `1`, `5`, `15` or `60` minutes, or `0` for never. Any other value means 5 minutes.
 `gluur_page_idle=` in the mark, with the same values, counts before it. U-Boot keeps that line when it writes the mark. The web page
-writes it.
+writes it (**Settings**, **Device**), and that is the easy way to change the time. To change `uEnv.txt`, use these commands on the device and not a
+text editor: the file ends with a zero byte that U-Boot needs.
+
+    mount -o remount,rw /boot
+    sed -i 's/^gluur_idle=.*/gluur_idle=15/' /boot/uEnv.txt
+    sync
+    mount -o remount,ro /boot
 
 > [!WARNING]
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
@@ -219,11 +230,6 @@ writes it.
 
 An update changes neither `fip.bin` nor `uEnv.txt`. With an older card, the display stays dark until Linux runs, and there is no USB drive, also after an update to this version.
 For both, write the image to the card again. That erases the card.
-
-Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
-seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
-trial, the kept system starts then. The guard also restarts the device in order, once, if the server of the kept system runs but has not answered for
-ten minutes. It does nothing if somebody stopped the server.
 
 ## Updates of the system
 
@@ -268,7 +274,7 @@ First [check the image](../../BUILDING.md#checking-a-release): the signature, an
 
     diskutil list external                    # find the card by its size
     diskutil unmountDisk /dev/diskN
-    sudo dd if=gluur-nanokvm-0.1.0.img of=/dev/rdiskN bs=4m
+    sudo dd if=gluur-nanokvm-VERSION.img of=/dev/rdiskN bs=4m
     sync
     diskutil eject /dev/diskN
 
@@ -283,8 +289,7 @@ first administrator, SSH, hostname, network, certificate. Copy the example
 to `gluur.toml`, fill in what you need, and add `authorized_keys`, `tls.crt` and
 `tls.key` if you want. The device imports them at the next start, removes them
 and writes `result.txt`, which nobody has to read. With a `hostname` the address is
-`https://HOSTNAME.local` in place of `gluur.local`. The texts come from `card/`; the
-example is that of the server's repository.
+`https://HOSTNAME.local` in place of `gluur.local`. The texts come from `card/`.
 
 If there is a mistake in the files, nothing is imported, and `result.txt` names the
 file and the line. As long as there is no administrator, a mistake in `gluur.toml`,

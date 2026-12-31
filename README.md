@@ -46,11 +46,11 @@ The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not w
 
 ## Installing on a NanoKVM
 
-You need an SD card of 4 GB or more.
+You need a microSD card of 4 GB or more.
 
 1. Download the image for your device from [Releases](https://github.com/gluur/gluur/releases), and [check it](BUILDING.md#checking-a-release).
-2. Write it to the SD card. **This erases the card**, so keep the original one, or a copy of it, to go back.
-3. Put the card in the device, and connect HDMI, USB, and the network.
+2. Write it to the card. **This erases the card**, so keep the original one, or a copy of it, to go back.
+3. Take the power away from the device, and put the card in. Then connect HDMI, USB, and the network.
 4. Open `https://gluur.local` in a browser. The browser warns about the certificate, because the device made it itself.
    If the page is not there yet, wait: the first start takes about three minutes.
 5. Choose a name and a password. The first visitor becomes the administrator, so do this right away.
