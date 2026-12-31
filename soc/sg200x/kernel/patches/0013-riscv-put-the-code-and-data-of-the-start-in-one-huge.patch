@@ -1,0 +1,104 @@
+Subject: [PATCH] riscv: put the code and data of the start in one huge page
+
+With STRICT_KERNEL_RWX, each part of the kernel begins at a multiple of 2 MB.
+The kernel then has 17.5 MB, but its partition on the cards has 16. The code
+and the data that only the start needs are 0.2 MB each, so let them share one
+huge page. It is writable and executable until free_initmem() makes it
+non-executable and gives it back. All that stays is protected as before.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * Copyright (C) 2020 Western Digital Corporation or its affiliates.
+ */
+#ifndef __ASM_SECTIONS_H
+#define __ASM_SECTIONS_H
+
+#include <asm-generic/sections.h>
+#include <linux/mm.h>
+
+extern char _start[];
+extern char _start_kernel[];
+extern char __init_data_begin[], __init_data_end[];
+extern char __init_text_begin[], __init_text_end[];
+extern char __alt_start[], __alt_end[];
+extern char __exittext_begin[], __exittext_end[];
+
+static inline bool is_va_kernel_text(uintptr_t va)
+{
+	uintptr_t start = (uintptr_t)_start;
+	uintptr_t end = (uintptr_t)__init_data_begin;
+
+	return va >= start && va < end;
+}
+
+static inline bool is_va_kernel_lm_alias_text(uintptr_t va)
+{
+	uintptr_t start = (uintptr_t)lm_alias(_start);
+	uintptr_t end = (uintptr_t)lm_alias(__init_data_begin);
+
+	return va >= start && va < end;
+}
+
+#endif /* __ASM_SECTIONS_H */
+./mm/init.c:744:	if (is_va_kernel_text(va))
+./mm/init.c:753:	if (IS_ENABLED(CONFIG_64BIT) && is_va_kernel_lm_alias_text(va))
+./include/asm/sections.h:18:static inline bool is_va_kernel_text(uintptr_t va)
+./include/asm/sections.h:26:static inline bool is_va_kernel_lm_alias_text(uintptr_t va)
+--- a/arch/riscv/include/asm/sections.h
++++ b/arch/riscv/include/asm/sections.h
+@@ -18,7 +18,7 @@
+ static inline bool is_va_kernel_text(uintptr_t va)
+ {
+ 	uintptr_t start = (uintptr_t)_start;
+-	uintptr_t end = (uintptr_t)__init_data_begin;
++	uintptr_t end = (uintptr_t)__init_begin;
+ 
+ 	return va >= start && va < end;
+ }
+@@ -26,7 +26,7 @@
+ static inline bool is_va_kernel_lm_alias_text(uintptr_t va)
+ {
+ 	uintptr_t start = (uintptr_t)lm_alias(_start);
+-	uintptr_t end = (uintptr_t)lm_alias(__init_data_begin);
++	uintptr_t end = (uintptr_t)lm_alias(__init_begin);
+ 
+ 	return va >= start && va < end;
+ }
+--- a/arch/riscv/kernel/vmlinux.lds.S
++++ b/arch/riscv/kernel/vmlinux.lds.S
+@@ -73,7 +73,6 @@
+ 	__exittext_end = .;
+ 
+ 	__init_text_end = .;
+-	. = ALIGN(SECTION_ALIGN);
+ #ifdef CONFIG_EFI
+ 	. = ALIGN(PECOFF_SECTION_ALIGNMENT);
+ 	__pecoff_text_end = .;
+--- a/arch/riscv/mm/init.c
++++ b/arch/riscv/mm/init.c
+@@ -745,6 +745,13 @@
+ 		return PAGE_KERNEL_READ_EXEC;
+ 
+ 	/*
++	 * The code and the data that only the start needs share a huge page.
++	 * free_initmem() makes it non-executable and gives it back.
++	 */
++	if (va >= (uintptr_t)__init_begin && va < (uintptr_t)__init_end)
++		return PAGE_KERNEL_EXEC;
++
++	/*
+ 	 * In 64-bit kernel, the kernel mapping is outside the linear mapping so
+ 	 * we must protect its linear mapping alias from being executed and
+ 	 * written.
+@@ -1223,7 +1230,7 @@
+ 
+ #ifdef CONFIG_STRICT_KERNEL_RWX
+ 	phys_addr_t ktext_start = __pa_symbol(_start);
+-	phys_addr_t ktext_size = __init_data_begin - _start;
++	phys_addr_t ktext_size = __init_begin - _start;
+ 	phys_addr_t krodata_start = __pa_symbol(__start_rodata);
+ 	phys_addr_t krodata_size = _data - __start_rodata;
+ 
