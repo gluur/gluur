@@ -7,8 +7,8 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 
     ./build-image.sh INPUTS nanokvm
 
-This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update, see
-"Updates of the system". The definition is in [`image.py`](image.py).
+This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an
+update, see [Updates of the system](#updates-of-the-system). The definition is in [`image.py`](image.py).
 
 The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from this one.
 
@@ -61,9 +61,9 @@ power button were not tried on a device yet.
 
 ## Using an image
 
-Flash once, use once. No file on the card has to be made, changed or read.
+You write the card once. No file on it has to be made, changed or read.
 
-1. Write the image to the card, see "Writing the card".
+1. [Write the image to the card](#writing-the-card).
 2. Put the card in the device while it has no power. Connect Ethernet, HDMI and USB.
    Do not hold the button on the board while the power comes on.
 3. Wait about three minutes. A PCIe card restarts once by itself.
@@ -73,7 +73,7 @@ Flash once, use once. No file on the card has to be made, changed or read.
 
 **Do step 5 at once, on a network that you trust: the first person who opens the
 page becomes the administrator.** If others can reach the device before you, use
-`[admin]`, see "Settings on the card".
+`[admin]`, see [Settings on the card](#settings-on-the-card-optional-for-advanced-users).
 
 If you have more than one device, the next ones are `gluur-2.local`,
 `gluur-3.local` and so on. If no such name works, look in the list of devices of
@@ -128,11 +128,7 @@ checksum, a kernel too large for its place in memory, a ramdisk with an `/init`,
 would mount always the same system, or an Alpine archive that is made for another server or for a system that is not read-only. It also
 refuses private keys and accounts with a password.
 
-**The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
-for private tests. The builder refuses it, and the others up to `1209:0010`, without
-the file `private-image`.
-
-Our images use `1d6b:0104`.
+The builder refuses a `usb-id` that is reserved for private tests, unless the file `private-image` is there.
 
 **With `authorized_keys` in the inputs, every device made from the image lets
 those keys in.** The builder prints them. Do not publish such an image.
@@ -142,7 +138,7 @@ those keys in.** The builder prints them. Do not publish such an image.
 | Partition | Start | Size | Contents |
 |---|---|---|---|
 | 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `uEnv.txt`, `ver`, `manifest.txt`, flags |
-| 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see "Settings on the card" |
+| 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see [Settings on the card](#settings-on-the-card-optional-for-advanced-users) |
 | none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400 |
 | 2, squashfs | 49 MB | 256 MB | system a |
 | 4, extended | 305 MB | 1313 MB | the partitions from 5 to 8; its first MB has their tables |
@@ -300,8 +296,8 @@ mounted; then write the image again.
 
 ## Factory reset
 
-Make an empty file with the name `factory-reset` on the volume `GLUUR` or on the first partition of the card, and start the device. It
-erases all settings, users, passwords, keys and certificates, and the installed updates of the server, and then removes the file. The
+Make an empty file with the name `factory-reset` on the volume `GLUUR` or on the first partition of the card, and start the device. The device removes the
+file, and then erases all settings, users, passwords, keys and certificates, and the installed updates of the server. The
 system and the images in `/data` stay. After that the device is as new:
 **the first person who opens the page becomes the administrator.** To be sure that this is you, put a `gluur.toml` with
 `[admin]` next to the file: it is read right after the reset, before the network.

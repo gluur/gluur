@@ -74,7 +74,7 @@ by calculation from the waits in the code.
 
 The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), and [`board/screen.c`](board/screen.c) sends them to the display.
 
-The USB drive changes nothing on the card by itself. Its number is `1d6b:0104` and its name "Gluur SD card".
+The USB drive changes nothing on the card by itself. Its name on USB is "Gluur SD card".
 
 The drive counts as used while the computer reads or writes. `gluur_idle` says after how many minutes without use it closes:
 
