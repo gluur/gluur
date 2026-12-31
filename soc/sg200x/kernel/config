@@ -25,6 +25,11 @@ CONFIG_RISCV_EFFICIENT_UNALIGNED_ACCESS=y
 # CONFIG_RISCV_ISA_ZBC is not set
 # CONFIG_RISCV_ISA_ZBKB is not set
 # CONFIG_EFI is not set
+# The kernel cannot change its own code, and cannot run data.
+CONFIG_STRICT_KERNEL_RWX=y
+CONFIG_STRICT_MODULE_RWX=y
+# Says at each start whether something is writable and executable.
+CONFIG_DEBUG_WX=y
 # CONFIG_DEBUG_FS_ALLOW_NONE is not set
 CONFIG_DEBUG_FS=y
 CONFIG_CLK_SOPHGO_CV1800=y
@@ -101,3 +106,6 @@ CONFIG_IP6_NF_MANGLE=m
 CONFIG_INIT_STACK_NONE=y
 # Without it, warnings of the kernel are not shown at all.
 CONFIG_BUG=y
+# nk_srtp is loaded without other modules.
+CONFIG_CRYPTO_LIB_AES=y
+CONFIG_CRYPTO_LIB_SHA1=y

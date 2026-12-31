@@ -40,7 +40,7 @@ USB, the SD card, DMA, sound and the display do not start there; `tests/vm/init.
 
 `VARIANT=vm soc/build.sh rv1106 all` builds a kernel with a few more options, for the tests of `gluur/server` in a virtual machine.
 
-## Before the first start on a device
+## Before the first start on a JetKVM
 
 - **Voltage of the processor.** On the JetKVM all rates get 0.95 V, up to 1104 MHz. JetKVM's device tree starts with that value, and Rockchip's table
   for the chip allows 0.85 to 1.0 V at these rates. Whether the open PWM driver sets the same voltage for the same numbers is **open**. Compare it with

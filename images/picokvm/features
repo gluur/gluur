@@ -2,6 +2,7 @@
 page: The web page, over HTTPS with a certificate that the device makes itself
 first-administrator: The first visitor chooses name and password of the administrator; nobody after that can
 name: The name `gluur.local` in the local network
+factory-reset: The device can be made as new, with one empty file on a card with the name `GLUUR`
 ssh-off: SSH is off in a new device
 ssh-login: SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 storage: The system is in the storage of the device (eMMC), or on a memory card

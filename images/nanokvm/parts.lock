@@ -10,46 +10,46 @@ note = built from soc/sg200x/boot there, by soc/build.sh
 
 [kernel]
 version = v7.3.11-gluur
-commit = 55a26327102217a49c3a469f73789ca5ecd33e55
+commit = 647e40d422734f7f5a70efb81e1a10f82ab4e648
 repository = https://github.com/gluur/gluur
 file = boot.sd
-sha256 = 095a978adc20ecda192f7eb62f36fff6574989e0da87dd3cd8ecb63efbb222c7
+sha256 = 7cfd989d82ed4fddd1092b16b703bc466a290b717e500ae8975d3fe846474308
 note = built from soc/sg200x there, by tools/kernel.py
 
 [modules]
 version = v7.3.11-gluur
-commit = 55a26327102217a49c3a469f73789ca5ecd33e55
+commit = 647e40d422734f7f5a70efb81e1a10f82ab4e648
 repository = https://github.com/gluur/gluur
 file = modules/
-sha256 = 46877021728e657dcf3ce999173601fa9bfe8e25610e9e24ef543b8c87830c7e
+sha256 = 91317756e4d9723f0a72cd7722d28cd10bfd465eea7ce2cc647ce70c0bd0e59b
 note = built from soc/sg200x there, by tools/kernel.py
 
 [h264-firmware]
 version = v7.3.11-gluur
-commit = 55a26327102217a49c3a469f73789ca5ecd33e55
+commit = 647e40d422734f7f5a70efb81e1a10f82ab4e648
 repository = https://github.com/gluur/gluur
 file = firmware/sg2002/fw_vcodec/coda980.bin
 sha256 = 21635a0d643c1d7c2403303e9446db92ae3750ee3e9188306d436ac95e304397
 note = built from soc/sg200x there, by tools/kernel.py
 
 [alpine]
-version = v0.1.0-rc.6
-commit = e706201185a451dcbe1425c19074810a4a8c529f
+version = v0.1.0-rc.7
+commit = 8f4eccf8a2a6cde048815df3e873c93d95b5f840
 repository = https://github.com/gluur/alpine
 file = gluur-alpine-*.tar.gz
-sha256 = 4f0cb2f7d2d2b72a33acbe78002dd46b3b33c2f6e6c433a69691d28373ab3ace
+sha256 = e489746a13e16dbcecd4659538d19ebac002431f941edd0fe6ca3175543451cf
 
 [server]
-version = v0.1.0-rc.6
-commit = 5707c101cbcbcde95a8e1971d96ea16ffd701503
+version = v0.1.0-rc.7
+commit = 83118347d8e8a1f7907be4d75a967c7ba7c88629
 repository = https://github.com/gluur/server
 file = server/gluur
-sha256 = 7488b116d1a0b5aab048968ff511525f8cdc106c2d323b68e97b862d831394c5
+sha256 = 814bdd4fbe157bdb6d529770bbe2107d69e78533046a0acd95422c4e835b7a21
 
 [licences]
-version = v0.1.0-rc.6
-commit = 5707c101cbcbcde95a8e1971d96ea16ffd701503
+version = v0.1.0-rc.7
+commit = 83118347d8e8a1f7907be4d75a967c7ba7c88629
 repository = https://github.com/gluur/server
 file = licences/
-sha256 = b143c295423b09b55c05e02b6c84be024a537d671ed6d9478d8a3cf9469a5972
+sha256 = 3ddecd854dac246d868307a50de5558327c2f24b8d48beccb9c217c3a4420048
 note = server.txt and COPYRIGHT-library.html.gz from tools/licences.py there; kernel-and-firmware.txt from tools/kernel.py here

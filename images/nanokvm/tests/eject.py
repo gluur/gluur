@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """A Linux computer that locks the virtual CD, in QEMU: the kernel of the device must be able to take the disk out by force.
 
-    MORE="USB_DUMMY_HCD BLK_DEV_SR CDROM" images/nanokvm/tests/kernel.sh ...      # makes KERNEL
+    MORE=computer images/nanokvm/tests/kernel.sh ...      # makes KERNEL
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK
 
 KERNEL has a USB port whose other end is in the same machine. So the device is also the computer that it is plugged into. IMAGE was built
@@ -14,7 +14,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "lib")]
-os.environ["MORE"] = "USB_DUMMY_HCD BLK_DEV_SR CDROM"  # what kernel.py lets pass
+os.environ["MORE"] = "computer"  # what kernel.py lets pass
 import trial  # noqa: E402
 
 LUN = "/sys/kernel/config/usb_gadget/*/functions/mass_storage.*/lun.0"

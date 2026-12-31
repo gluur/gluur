@@ -3,7 +3,7 @@
 Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development. The NanoKVM images use it since 0.1.0-rc.4. Only a picture of 1920 × 1080 was tried with it yet, and no Wi-Fi.
+> This is in development. The NanoKVM images use it since 0.1.0-rc.4. Wi-Fi was not tried with it yet.
 
 ## What comes from where
 
@@ -18,6 +18,8 @@ Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../READ
 | Firmware of the H.264 encoder | Ours, `firmware/coda980` | BSD-3-Clause |
 
 [NanoKVM-OS](https://github.com/dormancygrace/NanoKVM-OS) was read as a reference. No patch comes from it.
+
+The kernel's own code is read-only, and its data cannot run (`CONFIG_STRICT_KERNEL_RWX`).
 
 ## Watchdog
 

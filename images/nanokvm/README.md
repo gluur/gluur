@@ -7,8 +7,8 @@ A complete system for these boards, which have the chip SG2002: boot loader, ker
 
     ./build-image.sh INPUTS nanokvm
 
-This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an update, see
-"Updates of the system". The definition is in [`image.py`](image.py).
+This writes `out/gluur-nanokvm-VERSION.img`, with `.sha256` and `.manifest.txt`, and the two parts of an
+update, see [Updates of the system](#updates-of-the-system). The definition is in [`image.py`](image.py).
 
 The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from this one.
 
@@ -19,6 +19,7 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The name `gluur.local` in the local network
 - The display shows the name that is announced now, such as `gluur-2.local`
 - The name of the device can be chosen in the web page, and counts at once
+- The device can be made as new, with one empty file on the card
 - SSH is off in a new device
 - SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The volume `GLUUR` for settings, which nobody has to use
@@ -44,8 +45,8 @@ The NanoKVM Lite has [an image of its own](../nanokvm-lite/README.md), made from
 - The manifest on the card names the version of each part
 - The small display works from the boot loader on, also at the first start; the device finds out by itself which one it has
 
-This is the list in [`features`](features). A test looks for each of them in a finished image. Wi-Fi, the power
-and reset buttons, and sizes of the picture other than 1920 × 1080 were not tried on a device yet.
+This is the list in [`features`](features). A test looks for each of them in a finished image. Wi-Fi and the
+power button were not tried on a device yet.
 
 ## What is ours, and what is closed
 
@@ -60,11 +61,11 @@ and reset buttons, and sizes of the picture other than 1920 × 1080 were not tri
 
 ## Using an image
 
-Flash once, use once. No file on the card has to be made, changed or read.
+You write the card once. No file on it has to be made, changed or read.
 
-1. Write the image to the card, see "Writing the card".
-2. Put the card in the device. Connect Ethernet and switch on. Do not hold the
-   button on the board while the power comes on.
+1. [Write the image to the card](#writing-the-card).
+2. Put the card in the device while it has no power. Connect Ethernet, HDMI and USB.
+   Do not hold the button on the board while the power comes on.
 3. Wait about three minutes. A PCIe card restarts once by itself.
 4. Open **https://gluur.local** on a computer in the same network. The browser
    warns, because the device made its certificate itself.
@@ -72,7 +73,7 @@ Flash once, use once. No file on the card has to be made, changed or read.
 
 **Do step 5 at once, on a network that you trust: the first person who opens the
 page becomes the administrator.** If others can reach the device before you, use
-`[admin]`, see "Settings on the card".
+`[admin]`, see [Settings on the card](#settings-on-the-card-optional-for-advanced-users).
 
 If you have more than one device, the next ones are `gluur-2.local`,
 `gluur-3.local` and so on. If no such name works, look in the list of devices of
@@ -107,7 +108,7 @@ tested, whoever builds it.
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
 | `firmware/` | optional: more files for `/lib/firmware`; the same name wins over `firmware/` of this repository |
-| `usb-id` | optional: vendor and product number of the USB device, such as `1234:abcd` |
+| `usb-id` | optional: vendor and product number of the USB device, such as `1234:abcd`. With `none` there is no USB device. Without the file it is the number of the server, `1d6b:0104` |
 | `private-image` | optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |
@@ -127,11 +128,7 @@ checksum, a kernel too large for its place in memory, a ramdisk with an `/init`,
 would mount always the same system, or an Alpine archive that is made for another server or for a system that is not read-only. It also
 refuses private keys and accounts with a password.
 
-**The USB number `1209:0001` may never be in a released image.** pid.codes keeps it
-for private tests. The builder refuses it, and the others up to `1209:0010`, without
-the file `private-image`.
-
-Our images use `1d6b:0104`.
+The builder refuses a `usb-id` that is reserved for private tests, unless the file `private-image` is there.
 
 **With `authorized_keys` in the inputs, every device made from the image lets
 those keys in.** The builder prints them. Do not publish such an image.
@@ -141,7 +138,7 @@ those keys in.** The builder prints them. Do not publish such an image.
 | Partition | Start | Size | Contents |
 |---|---|---|---|
 | 1, FAT16, active | sector 1 | 32 MB | `fip.bin`, `uEnv.txt`, `ver`, `manifest.txt`, flags |
-| 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see "Settings on the card" |
+| 3, FAT16 `GLUUR` | 32 MB | 16 MB | settings from the owner, see [Settings on the card](#settings-on-the-card-optional-for-advanced-users) |
 | none | 48 MB | 1 MB | the mark: which system starts, in the sectors 0x18000 and 0x18400 |
 | 2, squashfs | 49 MB | 256 MB | system a |
 | 4, extended | 305 MB | 1313 MB | the partitions from 5 to 8; its first MB has their tables |
@@ -188,6 +185,11 @@ Linux the partition of the system: `root=/dev/mmcblk0p2` or `p7`, with `gluur.sy
 
 Nothing on the device ever writes `fip.bin`, `uEnv.txt` or the first sector.
 
+Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
+seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
+trial, the kept system starts then. The guard also restarts the device in order, once, if the server of the kept system runs but has not answered for
+ten minutes. It does nothing if somebody stopped the server.
+
 ### The small display
 
 U-Boot shows what it does on the small display. The line `gluur_screen=` in `uEnv.txt` says which one: `auto` looks for it, `cube` or `pcie` takes that one,
@@ -206,9 +208,15 @@ U-Boot can give the whole card to the computer on the USB port. It erases nothin
 If the file or the mark cannot be changed, the system starts normally. The drive ends with an eject on the computer, or after 5 minutes in
 which the computer neither reads nor writes. Then the device restarts.
 
-The line `gluur_idle=` in `uEnv.txt` changes that time: `1`, `5`, `15` or `60` minutes, or `0` for never. Any other value means 5 minutes. Change it with `sed -i 's/^gluur_idle=.*/gluur_idle=15/' /boot/uEnv.txt` on the device, not with a text editor: the file ends with a zero byte that U-Boot needs.
+The line `gluur_idle=` in `uEnv.txt` changes that time: `1`, `5`, `15` or `60` minutes, or `0` for never. Any other value means 5 minutes.
 `gluur_page_idle=` in the mark, with the same values, counts before it. U-Boot keeps that line when it writes the mark. The web page
-writes it.
+writes it (**Settings**, **Device**), and that is the easy way to change the time. To change `uEnv.txt`, use these commands on the device and not a
+text editor: the file ends with a zero byte that U-Boot needs.
+
+    mount -o remount,rw /boot
+    sed -i 's/^gluur_idle=.*/gluur_idle=15/' /boot/uEnv.txt
+    sync
+    mount -o remount,ro /boot
 
 > [!WARNING]
 > The computer can read and write the whole card. Windows or macOS may offer to format or initialize the parts that they cannot read. **Always say no**: it erases the system or
@@ -218,11 +226,6 @@ writes it.
 
 An update changes neither `fip.bin` nor `uEnv.txt`. With an older card, the display stays dark until Linux runs, and there is no USB drive, also after an update to this version.
 For both, write the image to the card again. That erases the card.
-
-Linux 7 starts the watchdog of the chip with its first instructions, and feeds it for 180 seconds. From then on the guard does that, every 5
-seconds. So a kernel that hangs, or a system that never gets as far as the guard, restarts the device after at most four and a half minutes; on
-trial, the kept system starts then. The guard also restarts the device in order, once, if the server of the kept system runs but has not answered for
-ten minutes. It does nothing if somebody stopped the server.
 
 ## Updates of the system
 
@@ -267,7 +270,7 @@ First [check the image](../../BUILDING.md#checking-a-release): the signature, an
 
     diskutil list external                    # find the card by its size
     diskutil unmountDisk /dev/diskN
-    sudo dd if=gluur-nanokvm-0.1.0.img of=/dev/rdiskN bs=4m
+    sudo dd if=gluur-nanokvm-VERSION.img of=/dev/rdiskN bs=4m
     sync
     diskutil eject /dev/diskN
 
@@ -282,8 +285,7 @@ first administrator, SSH, hostname, network, certificate. Copy the example
 to `gluur.toml`, fill in what you need, and add `authorized_keys`, `tls.crt` and
 `tls.key` if you want. The device imports them at the next start, removes them
 and writes `result.txt`, which nobody has to read. With a `hostname` the address is
-`https://HOSTNAME.local` in place of `gluur.local`. The texts come from `card/`; the
-example is that of the server's repository.
+`https://HOSTNAME.local` in place of `gluur.local`. The texts come from `card/`.
 
 If there is a mistake in the files, nothing is imported, and `result.txt` names the
 file and the line. As long as there is no administrator, a mistake in `gluur.toml`,
@@ -291,6 +293,20 @@ or a wrong name such as `gluur.toml.txt`, also closes the page: **nobody can mak
 first administrator until the file is corrected or removed** and the device has
 started again. The same happens if the partition `GLUUR` is damaged and cannot be
 mounted; then write the image again.
+
+## Factory reset
+
+Make an empty file with the name `factory-reset` on the volume `GLUUR` or on the first partition of the card, and start the device. The device removes the
+file, and then erases all settings, users, passwords, keys and certificates, and the installed updates of the server. The
+system and the images in `/data` stay. After that the device is as new:
+**the first person who opens the page becomes the administrator.** To be sure that this is you, put a `gluur.toml` with
+`[admin]` next to the file: it is read right after the reset, before the network.
+
+If only the password is lost, do not make this file. `gluur.toml` with `[admin]` alone gives you a new password and keeps everything else.
+
+Files are deleted, not overwritten. To give the card away, erase all of it.
+
+An administrator can do the same in the web page (**Settings**, **Device**), and there the images in `/data` can go too.
 
 ## SSH
 
@@ -313,7 +329,7 @@ from you, or on the volume `GLUUR`. Off stays off, with keys too.
 
 ## Serial port
 
-The start writes its messages to UART1 of the board, and then the system asks for a login there. On a NanoKVM Cube the port is at the pins `U1`. It
+The start writes its messages to UART1 of the board, with the version of Gluur in the first line of the system. Then the system asks for a login there. On a NanoKVM Cube the port is at the pins `U1`. It
 needs an adapter from USB to serial with **3.3 V**:
 
 | Adapter | Board |
@@ -336,10 +352,12 @@ The server shows the web page, defines the USB device and manages the network; t
 
 - The boards have no clock with a battery. After a power cut the clock goes on from the last time that was stored, which happens once an hour,
   and never from before the date of the installed version. So without a network it is behind by up to an hour, plus the time without power.
+  If no time server has answered since the start, it takes the time of the browser when an administrator logs in.
 - It listens on IPv4 only. `gluur_listen` in `/var/lib/gluur/gluur.conf` changes that; read
   the warning in `/etc/conf.d/gluur`.
-- The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. Without one there is no keyboard,
-  mouse and drive. An update brings the number of the new version, and the computer then sees a new device.
+- The USB number is built in (`usb-id`); `gluur_usb_id` in `/var/lib/gluur/gluur.conf` wins over it. An update brings the number of the new version, and the computer then sees a new device.
+- USB starts slow, so that a BIOS can use the keyboard, and gets fast when the operating system asks for it. The web page can fix the speed
+  (**Settings**, **Device**).
 - The name of the device is `gluur.local`, or the one from the web page or from `gluur.toml`. A new name counts at once. The router gets it when the device connects
   the next time, at the latest after a restart.
 - It connects Wi-Fi, from `[wifi]` in the settings or on the web page.
@@ -376,6 +394,7 @@ The general tests are in the page about [building](../../BUILDING.md#tests). Onl
     images/nanokvm/tests/from_release.py UBOOT KERNEL IMAGE PROGRAMS OLD OLDPROGRAM WORK   # the update from an older version, and back
     images/nanokvm/tests/clock.py UBOOT KERNEL IMAGE KEY WORK   # time servers, from the page and the card, with an answer and without
     images/nanokvm/tests/hostname.py UBOOT KERNEL IMAGE KEY WORK   # the name of the device, from the page and the card, also when another device has it
+    images/nanokvm/tests/reset.py UBOOT KERNEL IMAGE KEY WORK   # the factory reset, from the server and from the file on the card, also with power cuts
     images/nanokvm/tests/random_wait.py UBOOT KERNEL IMAGE KEY WORK   # a new card waits for random numbers before it makes keys
     images/nanokvm/tests/eject.py UBOOT KERNEL IMAGE KEY WORK   # a Linux computer locks the CD, and it comes out by force
     images/nanokvm/tests/ssh.py UBOOT KERNEL IMAGE PROGRAMS WORK [OLD OLDPROGRAM]   # SSH switched on in the web page, its password, and an update from OLD and back

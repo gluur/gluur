@@ -17,7 +17,8 @@ Gluur is open source software for a KVM over IP: a small device that you connect
 
 ## What Gluur does
 
-- Shows the screen as H.264 video and sends your keyboard and mouse
+- Shows the screen as H.264 video and sends your keyboard and mouse. It follows the computer to [other screen sizes](https://gluur.github.io/docs/using/screen-keyboard-mouse/#screen-sizes)
+- Types a text that you paste, for the keyboard layout of the computer
 - Starts the computer from a CD or disk image that you upload
 - Presses the power and reset buttons, if you connect them
 - Gives each user their own login and permissions, with optional passkeys
@@ -30,13 +31,13 @@ The table below says what works on which device.
 
 | Device | Stage | What works |
 |---|---|---|
-| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, drive, display, and updates. The power and reset buttons were not tried yet |
-| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | Video, keyboard, mouse, drive, and updates. It has no display and no power control |
-| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, mouse, drive, display, and updates. The power and reset buttons were not tried yet |
+| [NanoKVM Cube](https://gluur.github.io/docs/hardware/nanokvm-cube/) | **Supported** | Video, keyboard, mouse, virtual drive, screen on the device, and updates. The power and reset buttons were not tried yet |
+| [NanoKVM Lite](https://gluur.github.io/docs/hardware/nanokvm-lite/) | **Supported** | Video, keyboard, mouse, virtual drive, and updates. It has no screen and no power control |
+| [NanoKVM PCIe](https://gluur.github.io/docs/hardware/nanokvm-pcie/) | **Supported** | Video, keyboard, mouse, virtual drive, screen on the device, reset button, and updates. The power button was not tried yet |
 | [Raspberry Pi 4](https://gluur.github.io/docs/hardware/raspberry-pi-4/) | In development | The video encoder and the page. The rest was not tried yet |
 | PiKVM [V3](https://gluur.github.io/docs/hardware/pikvm-v3/), [V4 Mini](https://gluur.github.io/docs/hardware/pikvm-v4-mini/), and [V4 Plus](https://gluur.github.io/docs/hardware/pikvm-v4-plus/) | In development | Not tried yet |
 | [JetKVM](https://gluur.github.io/docs/hardware/jetkvm/) | In development | Not tried yet |
-| [Luckfox PicoKVM](https://gluur.github.io/docs/hardware/picokvm/) | In development | Not tried yet. The first tests for the JetKVM will be on this board, with a [test card](images/picokvm-test/README.md) |
+| [Luckfox PicoKVM](https://gluur.github.io/docs/hardware/picokvm/) | In development | Picture, keyboard, mouse, and touch screen |
 | [GL.iNet Comet PoE](soc/rv1126/README.md) | In development | Not tried yet. There is a kernel, but no image |
 
 The Cube and the PCIe card share one SD card image. The Lite gets its own, without power control. For the Raspberry Pi and PiKVM, there is a [package](https://github.com/gluur/server/releases) to try. For the JetKVM and PicoKVM, there is nothing to download yet.
@@ -45,14 +46,13 @@ The JetKVM Mini has a microcontroller that cannot run Linux, so Gluur does not w
 
 ## Installing on a NanoKVM
 
-You need an SD card of 4 GB or more.
+You need a microSD card of 4 GB or more.
 
 1. Download the image for your device from [Releases](https://github.com/gluur/gluur/releases), and [check it](BUILDING.md#checking-a-release).
-2. Write it to the SD card. **This erases the card**, so keep the original one, or a copy of it, to go back.
-3. Put the card in the device, and connect HDMI, USB, and the network.
-4. Open `https://gluur.local` in a browser. The browser warns about the certificate, because the device made it itself.
-   If the page is not there yet, wait: the first start takes about three minutes.
-5. Choose a name and a password. The first visitor becomes the administrator, so do this right away.
+2. Write it to the card. **This erases the card**, so keep the original one, or a copy of it, to go back.
+3. Take the power away from the device, and put the card in. Then connect HDMI, USB, and the network.
+4. Wait about three minutes, and open `https://gluur.local` in a browser. The browser warns about the certificate, because the device made it itself.
+5. Choose a name and a password. **The first visitor becomes the administrator, so do this right away.**
 
 [Setting up a device](https://gluur.github.io/docs/getting-started/setting-up/) explains each step.
 
@@ -65,7 +65,7 @@ Later you can open the card [as a USB drive](images/nanokvm/README.md#the-sd-car
 
 Both devices have the same chip, the Rockchip RV1106. The original JetKVM system uses a closed driver for the video encoder. We are building a system for this chip without it.
 
-These parts are built, but were not tried on a device yet:
+It runs on a PicoKVM, with the picture, the keyboard, the mouse, and the touch screen. Some changes that this board needs are [not in this repository yet](images/picokvm/README.md). It was not tried on a JetKVM yet. These parts are built:
 
 - Server for 32-bit ARM, in `gluur/server`
 - Power and reset buttons, through the ATX board of JetKVM
@@ -76,7 +76,7 @@ These parts are built, but were not tried on a device yet:
 - Reading the HDMI input
 - Touch screen
 
-The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552). The first test will be on a PicoKVM.
+The open encoder driver comes from a [pull request to the NanoKVM-OS project](https://github.com/dormancygrace/NanoKVM-OS/pull/1552).
 
 ## What is open, and what is not
 

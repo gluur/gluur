@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 TOP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SECTOR, KB, MB = 512, 1 << 10, 1 << 20
 OPTIONS = {
-    "usb-id": "vendor and product number of the USB device, such as `1234:abcd`",
+    "usb-id": "vendor and product number of the USB device, such as `1234:abcd`, or `none` for no USB device",
     "authorized_keys": "public SSH keys that may log in as root",
     "flags": "names of flag files, separated by spaces",
 }

@@ -267,7 +267,7 @@ class Build:
         text += ["TEST ONLY: made with stand-ins, does not start a board"] if self.test else []
         text += ["PRIVATE IMAGE: do not release"] if self.private else []
         text += ["NOT FROM THE LIST OF PARTS: this is no release"] if self.unlocked else []
-        text += ["USB number: " + (self.usb_id or "none")] if "usb-id" in self.image.options else []
+        text += ["USB number: " + (self.usb_id or "that of the server")] if "usb-id" in self.image.options else []
         text += ["flags: " + (" ".join(self.flags) or "none")] if "flags" in self.image.options else []
         if "authorized_keys" in self.image.options:
             text += ["login key: " + k for k in self.key_texts] or ["login key: none"]

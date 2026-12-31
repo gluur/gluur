@@ -5,7 +5,7 @@
 #     images/nanokvm/tests/kernel.sh SOURCE CONFIG OUT [MAKE ARGUMENTS]
 #
 # SOURCE is the folder "linux" of a build by soc/build.sh, or of the older kernel in gluur/linux-sg2002. CONFIG is the configuration of the same build.
-# MORE names further options, for a test that needs a device of its own. With Clang, MAKE ARGUMENTS are
+# MORE names further options, for a test that needs a device of its own. MORE=computer is for eject.py and by_hand.py. With Clang, MAKE ARGUMENTS are
 # LLVM=1 LLVM_IAS=1. The result is OUT/arch/riscv/boot/Image. kernel.py says what may differ.
 #
 # With Linux 7 the watchdog of QEMU, an Intel 6300ESB, takes the place of that of the chip: it runs from the start of its driver on, and stays on

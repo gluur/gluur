@@ -4,7 +4,7 @@
 
     images/picokvm/tests/start.py IMAGE WORK [GROUP]...
 
-GROUP: emmc, settings, card. Without one, all run side by side. IMAGE has the kernel for tests: see machine.py, also for what this does not
+GROUP: emmc, settings, reset, card. Without one, all run side by side. IMAGE has the kernel for tests: see machine.py, also for what this does not
 show. QEMU=COMMAND names another program than qemu-system-arm, with its options. Needs e2fsprogs.
 """
 import concurrent.futures
@@ -15,7 +15,7 @@ import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from machine import Machine, common, fail  # noqa: E402
+from machine import SECRET, Machine, common, fail  # noqa: E402
 import fat16  # noqa: E402
 
 GB = 1 << 30
@@ -159,6 +159,47 @@ def settings(image, work):
         m.off()
 
 
+def reset(image, work):
+    """The file factory-reset on a card with the name GLUUR, for a device with an eMMC"""
+    toml = b'[admin]\nname = "chief"\npassword = "Another-word-2"\n'
+    m = Machine(work, "reset", disk(work, "reset.disk", 8 * GB, image))
+    try:
+        m.start()
+        m.page()
+        m.login(first=True)
+        m.put_in("inner.img", b"inner" * 1000)
+        m.tell("system_powerdown")
+        time.sleep(3)
+        m.off()
+
+        m.card = fat_card(work, "other", "HOLIDAY", {"factory-reset": b""})
+        m.start()
+        m.page()
+        m.login()
+        m.off()
+        ok("the file factory-reset on a card with another name: nothing is erased")
+
+        m.card = fat_card(work, "again", "GLUUR", {"factory-reset.txt": b"", "gluur.toml": toml})
+        m.start()
+        m.page()
+        if m.ask("POST", "/api/setup", {"name": "stranger", "password": "Another-word-3"})[0] < 400:
+            fail("a stranger is faster than gluur.toml")
+        if m.ask("POST", "/api/login", {"name": "owner", "password": SECRET})[0] == 200:
+            fail("the old user is still there")
+        m.good("POST", "/api/login", {"name": "chief", "password": "Another-word-2"})
+        if m.images() != ["inner.img"]:
+            fail("images after the reset: %s" % m.images())
+        m.off()
+        with open(m.card, "rb") as f:
+            f.seek(1 << 20)
+            files = {n.lower() for n in fat16.read(f.read(65535 * 512))}
+        if files & {"factory-reset.txt", "gluur.toml"}:
+            fail("on the card afterwards: %s" % sorted(files))
+        ok("the file factory-reset.txt on a card with the name GLUUR: the old user is gone, gluur.toml is imported after that, and images stay")
+    finally:
+        m.off()
+
+
 def card(image, work):
     """The same image on a card. The kernel of a board does not see the eMMC then."""
     m = Machine(work, "card", None, disk(work, "card.disk", 8 * GB, image))
@@ -178,7 +219,7 @@ def main():
         sys.exit(__doc__)
     image, work = map(os.path.abspath, sys.argv[1:3])
     os.makedirs(work, exist_ok=True)
-    groups = [globals()[n] for n in sys.argv[3:] or ("emmc", "settings", "card")]
+    groups = [globals()[n] for n in sys.argv[3:] or ("emmc", "settings", "reset", "card")]
     with concurrent.futures.ThreadPoolExecutor() as pool:
         for running in [pool.submit(g, image, work) for g in groups]:
             running.result()

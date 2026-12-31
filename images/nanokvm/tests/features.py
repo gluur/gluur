@@ -31,7 +31,7 @@ import start  # noqa: E402
 sys.path.append(os.path.join(HERE, ".."))
 import mark  # noqa: E402
 
-ROLES = {"web": 8101, "video": 8102, "input": 8103, "drive": 8104, "net": 8105, "screen": 8106, "look": 8107}
+ROLES = {"web": 8101, "video": 8102, "input": 8103, "drive": 8104, "net": 8105, "screen": 8106, "look": 8107, "acme": 8108}
 CHECKS, LIVE = {}, set()
 
 
@@ -155,6 +155,13 @@ def own_name(card):
     need(b"/api/hostname" in card.file("/usr/bin/gluur"), "the server has no such setting")
 
 
+@check("factory-reset")
+def factory_reset(card):
+    card.has("/usr/lib/gluur/factory-reset", "/usr/lib/gluur/reset.sh")
+    need("factory-reset start" in card.file("/usr/lib/gluur/state").decode(), "nothing erases at the start")
+    need("factory-reset take" in card.file("/usr/lib/gluur/system-apply").decode(), "the system does not take the wish of the server")
+
+
 @check("ssh-off", live=True)
 def ssh_off(card, seen):
     card.has("/usr/sbin/sshd", "/usr/lib/gluur/ssh")
@@ -204,9 +211,9 @@ def accounts(card, seen):
     if seen:
         # The names are cut off in the list of processes.
         running = set(re.findall(r"^ *\d+ (gluur-\w+) +\d+ gluur$", seen["log"], re.M))
-        absent = {"video", "look"} | (set() if "screen" in define.features(card.definition) else {"screen"})
+        absent = {"video", "look", "acme"} | (set() if "screen" in define.features(card.definition) else {"screen"})
         need("screen" not in absent or not any("gluur-screen".startswith(r) for r in running), "a part for a display runs")
-        for role in set(ROLES) - absent:  # one ends without the hardware, the other runs only while it looks
+        for role in set(ROLES) - absent:  # one ends without the hardware, the others run only while they have something to do
             need(any(("gluur-" + role).startswith(r) for r in running), "the part %s does not run under its account: %s" % (role, sorted(running)))
 
 

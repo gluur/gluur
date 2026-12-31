@@ -1,0 +1,19 @@
+Subject: [PATCH] usb: dwc2: no descriptor DMA on the SG200x
+
+The driver uses this controller without DMA. The default for descriptor DMA
+came from the hardware all the same, so each start had the warning "Invalid
+parameter g_dma_desc=1" before the check turned it off. Turn it off here.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/drivers/usb/dwc2/params.c
++++ b/drivers/usb/dwc2/params.c
+@@ -226,6 +226,7 @@
+ 	p->otg_caps.srp_support = false;
+ 	p->host_dma = false;
+ 	p->g_dma = false;
++	p->g_dma_desc = false;
+ 	p->speed = DWC2_SPEED_PARAM_HIGH;
+ 	p->phy_type = DWC2_PHY_TYPE_PARAM_UTMI;
+ 	p->phy_utmi_width = 16;

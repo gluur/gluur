@@ -46,8 +46,10 @@ def usb_number(text, private, version):
 
     1d6b:0104, the number of the Linux Foundation for a device with several functions, is the one that Gluur uses.
     """
+    if text == "none":  # no USB device at all
+        return
     if not re.fullmatch(r"(?!0000)[0-9a-f]{4}:[0-9a-f]{4}", text):
-        fail("usb-id must be like 1234:abcd")
+        fail("usb-id must be like 1234:abcd, or none")
     vendor, product = (int(v, 16) for v in text.split(":"))
     if vendor == 0x1209 and 1 <= product <= 0x10 and not private:
         fail("%s is a USB number for private tests and may not be in a released image" % text)

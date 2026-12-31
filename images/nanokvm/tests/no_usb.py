@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""For an image that may never show a USB device to the computer it is plugged into, because the inputs have no `usb-id`.
+"""For an image that may never show a USB device to the computer it is plugged into, because `usb-id` in the inputs is `none`.
 
     images/nanokvm/tests/no_usb.py IMAGE [UBOOT KERNEL WORK]
 
@@ -25,7 +25,7 @@ import common  # noqa: E402
 # What makes a USB device: the interface of the kernel, its ready-made devices, the switch of the maker's driver, and our option
 MAKERS = rb"usb_gadget|/sys/class/udc|cviusb|\bg_(?:ether|serial|mass_storage|multi|hid|ncm|acm_ms|webcam|printer|zero)\b|--usb-id"
 SERVER = "/usr/bin/gluur"
-RUN = "/usr/lib/gluur/server-run"  # gives --usb-id to the server, only if there is a number
+RUN = "/usr/lib/gluur/server-run"  # gives --usb-id to the server, if there is one: a number or none
 
 
 def fail(text):
@@ -79,8 +79,8 @@ def started(image, program, linux, work):
         status, text, _ = o.switch(True)
         if status != 200:
             fail("SSH: %d %s" % (status, text))
-        inside = o.ssh("no USB", ssh.FIRST, "ls /sys/kernel/config/usb_gadget 2> /dev/null; ls /dev/hidg* 2> /dev/null; ps -o args | grep -v grep | grep -e --usb-id; logread | grep -o 'start: no keyboard.*'")
-        if inside != "start: no keyboard, mouse and drive for the computer, because --usb-id is missing\n":
+        inside = o.ssh("no USB", ssh.FIRST, "ls /sys/kernel/config/usb_gadget 2> /dev/null; ls /dev/hidg* 2> /dev/null; pgrep -af '^/usr/bin/gluur run' | grep -o 'usb-id [^ ]*' | sort -u")
+        if inside != "usb-id none\n":
             fail("in the system: " + inside)
     finally:
         o.device.off()
@@ -103,10 +103,10 @@ def main():
     if numbers:
         fail("a USB number: %s" % numbers)
     settings = files["/etc/conf.d/gluur"][1]
-    if re.findall(rb"(?m)^gluur_usb_id=.*$", settings) != [b"gluur_usb_id="] or not re.search(rb"(?m)^gluur_options=$", settings):
-        fail("/etc/conf.d/gluur: a USB number or more options for the server")
+    if re.findall(rb"(?m)^gluur_usb_id=.*$", settings) != [b"gluur_usb_id=none"] or not re.search(rb"(?m)^gluur_options=$", settings):
+        fail("/etc/conf.d/gluur: a USB number, or more options for the server")
     if b'[ -z "$gluur_usb_id" ] || set -- "$@" --usb-id' not in files[RUN][1]:
-        fail(RUN + " does not leave out --usb-id without a number")
+        fail(RUN + " does not give --usb-id to the server")
     print("ok: no USB number, and nothing else that makes a USB device: the computer sees no keyboard, mouse and drive")
     if len(sys.argv) == 5:
         started(*map(os.path.abspath, sys.argv[1:]))

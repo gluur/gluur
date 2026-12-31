@@ -21,7 +21,7 @@ changes it. Our kernels also start with the U-Boot of the original cards.
 |---|---|---|---|---|
 | Boot ROM | Loads the first stage from the card | In the chip | Closed, cannot be changed | - |
 | First stage (FSBL) | Clocks and memory, then loads the next two | `bl2` in `fip.bin` | [`fsbl`](sources.conf), by Sophgo | GPL-2.0-or-later |
-| OpenSBI | Services for the kernel. Stays in the first 512 KB of the memory | `monitor` | [`opensbi`](sources.conf), based on 1.2 | BSD-2-Clause |
+| OpenSBI | Services for the kernel. Stays in the first 256 KB of the memory | `monitor` | [`opensbi`](sources.conf), based on 1.2 | BSD-2-Clause |
 | U-Boot 2021.10 | Loads `boot.sd` | `loader_2nd`, packed | [`u-boot`](sources.conf) | GPL-2.0-or-later |
 
 The first stage is Sophgo's, the other two are the versions of scpcom. All are named by commit. We change this:
@@ -74,7 +74,7 @@ by calculation from the waits in the code.
 
 The screens are drawn by [`soc/common/boot-screen`](../../common/boot-screen), and [`board/screen.c`](board/screen.c) sends them to the display.
 
-The USB drive changes nothing on the card by itself. Its number is `1d6b:0104` and its name "Gluur SD card".
+The USB drive changes nothing on the card by itself. Its name on USB is "Gluur SD card".
 
 The drive counts as used while the computer reads or writes. `gluur_idle` says after how many minutes without use it closes:
 

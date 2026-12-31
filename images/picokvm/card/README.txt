@@ -3,7 +3,7 @@ Gluur
 
 YOU DO NOT NEED THIS DRIVE. To use the device:
 
-1. Connect the network cable and switch the device on.
+1. Connect the network, HDMI and USB cables. The USB cable also powers the device.
 2. Wait about three minutes.
 3. Open https://gluur.local on a computer in the same network. The browser warns,
    because the device made its certificate itself.
@@ -33,6 +33,12 @@ put gluur.toml on it, put it in the device and start that again.
 Lost your password? Write [admin] with a name and a new password in gluur.toml.
 That user becomes an administrator with that password. Passkeys and login codes of
 that user are removed, and open sessions end.
+
+A file with the name factory-reset (or factory-reset.txt) in the same place makes
+the device as new at the next start. All settings, users and passwords are erased,
+the images for the virtual drive stay. Put gluur.toml with [admin] next to it, or
+the first person who opens the page becomes the administrator. If only the
+password is lost, [admin] alone is enough and keeps everything else.
 
 WHO CAN OPEN THE DEVICE OR PUT A CARD INTO IT CAN TAKE IT OVER. The files are
 overwritten and removed after they were imported, but flash memory may still keep

@@ -1,0 +1,41 @@
+Subject: [PATCH] cif, vi: no warnings for normal events
+
+Each interrupt of the HDMI chip and each start of the capture wrote warnings
+to the log of the kernel, though nothing was wrong. They hide real ones.
+
+SPDX-License-Identifier: GPL-2.0
+Copyright (c) 2026, The Gluur authors
+---
+--- a/interdrv/cif/chip/cv181x/cif.c
++++ b/interdrv/cif/chip/cv181x/cif.c
+@@ -139,7 +139,7 @@
+ 
+ static irqreturn_t button_isr(int irq, void *dev)
+ {
+-	printk("LT6911--:-- INT!!##\n");
++	pr_debug("LT6911--:-- INT!!##\n");
+ 	if(gpiod_get_value(btn_info.gpio) == 0){
+ 		data += 10;
+ 	} else {
+--- a/interdrv/vi/chip/cv181x/vi.c
++++ b/interdrv/vi/chip/cv181x/vi.c
+@@ -5819,7 +5819,7 @@
+ 		}
+ #endif
+ 		memcpy(&vdev->snr_info[snr_info.raw_num], &snr_info, sizeof(struct cvi_isp_snr_info));
+-		vi_pr(VI_WARN, "raw_num=%d, color_mode=%d, frm_num=%d, snr_w:h=%d:%d, active_w:h=%d:%d\n",
++		vi_pr(VI_INFO, "raw_num=%d, color_mode=%d, frm_num=%d, snr_w:h=%d:%d, active_w:h=%d:%d\n",
+ 			snr_info.raw_num,
+ 			vdev->snr_info[snr_info.raw_num].color_mode,
+ 			vdev->snr_info[snr_info.raw_num].snr_fmt.frm_num,
+--- a/interdrv/vi/chip/cv181x/vi_sdk_layer.c
++++ b/interdrv/vi/chip/cv181x/vi_sdk_layer.c
+@@ -346,7 +346,7 @@
+ 
+ 	if (gViCtx->pipeAttr[0].enCompressMode == COMPRESS_MODE_TILE) {
+ 		ctx->is_dpcm_on = true;
+-		vi_pr(VI_WARN, "ISP_COMPRESS_ON(%d)\n", ctx->is_dpcm_on);
++		vi_pr(VI_INFO, "ISP_COMPRESS_ON(%d)\n", ctx->is_dpcm_on);
+ 	}
+ 
+ 	vi_pr(VI_DBG, "pipe_%d start_pipe\n", ViPipe);

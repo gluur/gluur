@@ -18,6 +18,7 @@ This writes `out/gluur-picokvm-VERSION.img`, with `.sha256` and `.manifest.txt`,
 - The web page, over HTTPS with a certificate that the device makes itself
 - The first visitor chooses name and password of the administrator; nobody after that can
 - The name `gluur.local` in the local network
+- The device can be made as new, with one empty file on a card with the name `GLUUR`
 - SSH is off in a new device
 - SSH for root, once you switch it on in the web page: with the password of the first administrator, or with a key
 - The system is in the storage of the device (eMMC), or on a memory card
@@ -51,7 +52,7 @@ This is the list in [`features`](features).
 | `gluur-alpine-*-armv7.tar.gz` | The system, from [`gluur/alpine`](https://github.com/gluur/alpine) with `ARCH=armv7` |
 | `server/gluur` | The server for ARM, from [`gluur/server`](https://github.com/gluur/server) |
 | `licences/` | Optional: the licences of the parts of the server and the kernel |
-| `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd` |
+| `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd`. With `none` there is no USB device. Without the file it is the number of the server, `1d6b:0104` |
 | `authorized_keys` | Optional: public SSH keys that may log in as root |
 | `private-image` | Optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 
@@ -72,6 +73,13 @@ If the card is taken out while it is in use, the virtual drive ends and everythi
 The same image also starts from a card, for a first try without a change of the eMMC. Then the eMMC, which has the original system, is
 switched off in the device tree, so nothing can change it.
 
+The chip looks at the eMMC first:
+
+| On the eMMC | With a Gluur card in the device |
+|---|---|
+| The original system | Its first stage finds our U-Boot on the card, and Gluur starts from the card |
+| Gluur | Gluur starts from the eMMC, also if the card has a system |
+
 ## Layout
 
 From 32 MB on it is that of [the NanoKVM](../nanokvm/README.md#layout), in the eMMC or on a card.
@@ -91,8 +99,10 @@ a card. U-Boot refuses it if one bit is wrong, and then starts the other system.
 
 ## Settings on a card (optional, for advanced users)
 
-[`gluur.toml.example`](../nanokvm/card/gluur.toml.example) explains the file. The small drive `GLUUR` is inside of the device, where a
+[`gluur.toml.example`](../nanokvm/card/gluur.toml.example) explains the file. With the system in the eMMC, the volume `GLUUR` is inside the device, where a
 computer cannot reach it. So the device also takes `gluur.toml` from a memory card with FAT that has the name `GLUUR`.
+
+An empty file `factory-reset` on that card erases all settings, see the [page of the NanoKVM](../nanokvm/README.md#factory-reset).
 
 ## Tests
 
