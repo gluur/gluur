@@ -82,7 +82,7 @@ mode() { grep -qE "^$1 0 0 [0-9]+ $2\$" "$work/list" || fail "mode of $2: $(grep
 get() { cat "$work/files/$(awk -v p="$1" '$5 == p {print NR}' "$work/list")"; }
 release=$(sed -n 's/^kernel: //p' "$work/manifest")
 mode 100755 /usr/bin/gluur
-get /etc/conf.d/gluur | grep -qx "gluur_usb_id=$(sed -n 's/^USB number: \([0-9a-f:]*\)$/\1/p' "$work/manifest" | grep : || :)" || fail "USB number"
+get /etc/conf.d/gluur | grep -qx "gluur_usb_id=$(sed -n -e 's/^USB number: \([0-9a-f]*:[0-9a-f]*\)$/\1/p' -e 's/^USB number: none$/none/p' "$work/manifest")" || fail "USB number"
 mode 120777 /etc/resolv.conf
 [ "$(get /etc/resolv.conf)" = /run/gluur-net/resolv.conf ] || fail "link /etc/resolv.conf"
 ! grep -E ' /kvmapp|/init.d/S[0-9]' "$work/list" || fail "a part of the stock system"

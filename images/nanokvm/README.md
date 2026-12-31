@@ -108,7 +108,7 @@ tested, whoever builds it.
 | `fw_vcodec/` | optional: more files for `/usr/share/fw_vcodec`; the same name wins over `firmware/` |
 | `nk_srtp.ko` | optional, if it is not in `modules/` |
 | `firmware/` | optional: more files for `/lib/firmware`; the same name wins over `firmware/` of this repository |
-| `usb-id` | optional: vendor and product number of the USB device, such as `1234:abcd` |
+| `usb-id` | optional: vendor and product number of the USB device, such as `1234:abcd`. With `none` there is no USB device. Without the file it is the number of the server, `1d6b:0104` |
 | `private-image` | optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 | `authorized_keys` | optional: public SSH keys that may log in as root |
 | `flags` | optional: names of flag files for partition 1, separated by spaces |

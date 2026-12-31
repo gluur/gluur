@@ -22,7 +22,7 @@ This writes `out/gluur-picokvm-test-VERSION.img`, with `.sha256` and `.manifest.
 | `modules/RELEASE/` | Modules of that kernel |
 | `busybox` | BusyBox for ARM, linked statically |
 | `server/gluur` | The Gluur server for ARM, linked statically |
-| `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd` |
+| `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd`. With `none` there is no USB device. Without the file it is the number of the server, `1d6b:0104` |
 | `private-image` | Optional, any text: this image is never released. Only then may `usb-id` be a number for tests |
 
 [`inputs.sh`](inputs.sh) collects them from the folder in which `soc/build.sh rv1106 all boot` builds the kernel and the boot loader.
