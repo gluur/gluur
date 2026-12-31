@@ -19,7 +19,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "lib")]
-os.environ["MORE"] = "USB_DUMMY_HCD BLK_DEV_SR CDROM"  # what kernel.py lets pass
+os.environ["MORE"] = "computer"  # what kernel.py lets pass
 import common  # noqa: E402
 import ssh  # noqa: E402
 import trial  # noqa: E402

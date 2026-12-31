@@ -25,6 +25,10 @@ ADD = """SOC_VIRT PCI PCI_HOST_GENERIC MMC_SDHCI_PCI VIRTIO_MENU VIRTIO_PCI VIRT
     HVC_RISCV_SBI POWER_RESET POWER_RESET_SYSCON POWER_RESET_SYSCON_POWEROFF RTC_DRV_GOLDFISH WATCHDOG SOFT_WATCHDOG I6300ESB_WDT SQUASHFS_XZ""".split()
 # Only with MORE in the environment, see kernel.sh
 MORE = os.environ.get("MORE", "").split()
+# The word "computer" there: the machine is also the computer at the USB port of the device. The board itself has no USB host.
+COMPUTER = "computer" in MORE
+if COMPUTER:
+    MORE = "USB_DUMMY_HCD USB USB_STORAGE USB_HID SCSI BLK_DEV_SD BLK_DEV_SR CDROM".split()
 # Not for QEMU: the vector instructions of the chip are of an old kind, it empties the cache of the page tables in a way of its own, and
 # modules for the board must not load
 LEAVE_OUT = "VECTOR NO_SFENCE_VMA MODULES DEBUG_INFO".split()
@@ -33,6 +37,8 @@ WITH_THEM = """PCI_* PCIE* PCIEASPM* BLK_MQ_PCI BLK_MQ_VIRTIO GENERIC_MSI_IRQ* V
     NET_VENDOR_* SERIAL_8250_PCI SERIAL_8250_EXAR MMC_RICOH_MMC MMC_SDHCI_IO_ACCESSORS VGA_ARB* RISCV_SBI_V01 SIFIVE_PLIC
     MMC_CQHCI MMC_SDHCI_UHS2 EEPROM_93CX6 SERIAL_8250_MOXA_PCIE SERIAL_8250_PCILIB SERIAL_8250_PERICOM VIRTIO_ANCHOR VIRTIO_PCI_LIB*
     SG_POOL SND_PCI USB_PCI GOLDFISH POWER_SUPPLY DEVPORT REGMAP_MMIO MFD_SYSCON GENERIC_PHY INLINE_* CLINT_TIMER RISCV_TIMER""".split()
+if COMPUTER:
+    WITH_THEM += "BLK_DEV_BSG* SCSI_COMMON SCSI_DMA SCSI_LOWLEVEL SCSI_PROC_FS USB_AUTOSUSPEND_DELAY USB_DEFAULT_* USB_NET_DRIVERS".split()
 
 # A test also starts the version before, whose kernel may not have these. They forbid something, or look at the page tables at the start.
 STRICTER = "STRICT_KERNEL_RWX DEBUG_WX PTDUMP".split()
