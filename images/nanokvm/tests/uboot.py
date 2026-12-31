@@ -27,6 +27,7 @@ import common  # noqa: E402
 import disk  # noqa: E402
 import fat16  # noqa: E402
 import fit  # noqa: E402
+import kernel  # noqa: E402
 import mark  # noqa: E402
 from define import Fat  # noqa: E402
 
@@ -149,10 +150,7 @@ def main():
     for name in "ab":
         with open(release, "rb") as f:
             tree = fit.nodes(f.read())
-        with open(linux, "rb") as f:
-            tree["/images/kernel-1"]["data"] = f.read()
-        with open(dtb, "rb") as f:
-            tree["/images/fdt-sg2002_licheervnano_sd"]["data"] = f.read()
+        kernel.exchange(tree, linux, dtb)
         tree["/images/kernel-1"]["description"] = b"system %s\0" % name.encode()
         kernels[name] = common.write_fit(tree)
         assert len(kernels[name]) <= 16 << 20

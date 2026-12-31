@@ -18,11 +18,24 @@ BOARD=sg2002_licheervnano_sd
 # The video drivers of Sophgo that the server uses, in the order of their needs.
 OSDRV="sys base cif vi vpss vcodec jpeg cvi_vc_drv"
 
+# loader DIR IMAGE OUT: the kernel IMAGE packed with LZ4, behind the program that unpacks it.
+loader() {
+	clang --target=riscv64-linux-gnu -march=rv64imafdc -mabi=lp64d -mcmodel=medany -mno-strict-align \
+		-O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -fno-stack-protector \
+		-fno-asynchronous-unwind-tables -ffile-prefix-map="$here/=" -fno-pic -nostdlib -static -fuse-ld=lld \
+		-Wl,-T,"$here/loader/loader.lds",--build-id=none,--orphan-handling=error \
+		-o "$1/loader.elf" "$here/loader/loader.S" "$here/loader/unpack.c"
+	llvm-objcopy -O binary "$1/loader.elf" "$1/loader.bin"
+	lz4 -l -9 -q -c "$2" > "$1/Image.lz4"
+	python3 -B "$here/scripts/pack_kernel.py" "$1/loader.bin" "$2" "$1/Image.lz4" "$3"
+}
+
 # boot.sd, a FIT image like the one on the cards.
 stage_bootsd() {
 	local b=$W/bootsd
 	fresh bootsd
 	cp "$W/out/arch/riscv/boot/Image" "$b/"
+	loader "$b" "$b/Image" "$b/kernel"
 	cp "$W/out/$DTS/gluur-nanokvm.dtb" "$b/board.dtb"
 	"$W/out/usr/gen_init_cpio" -t "$SOURCE_DATE_EPOCH" \
 		"$here/kernel/initramfs.txt" | gzip -9 -n > "$b/boot.cpio.gz"

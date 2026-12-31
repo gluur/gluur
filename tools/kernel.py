@@ -51,7 +51,7 @@ def read_package(folder):
 
 def licences(module, package):
     texts = [build.read(define.own(module, "kernel-licences.txt")).decode()]
-    for title, name in ("GNU General Public License, version 2", "GPL-2.0"), ("coda980.bin", "BSD-3-Clause"):
+    for title, name in ("GNU General Public License, version 2", "GPL-2.0"), ("coda980.bin, and the loader in front of the kernel", "BSD-3-Clause"):
         texts.append("\n===== %s =====\n\n%s" % (title, package["licenses/" + name].decode()))
     return "\n".join(texts).encode()
 

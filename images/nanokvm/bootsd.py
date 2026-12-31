@@ -6,9 +6,11 @@ import struct
 
 import cpio
 import fit
+import kernel_file
 
 CONFIG = "config-sg2002_licheervnano_sd"
-LOAD = 0x80200000
+LOAD = 0x82800000  # the packed kernel, behind boot.sd
+KERNEL = 0x80200000
 BUFFER = 0x81800000  # where U-Boot loads boot.sd: the kernel must end before
 MAX_SIZE = 16 << 20
 
@@ -31,10 +33,16 @@ def check(blob):
         if int.from_bytes(kernel[key], "big") != LOAD:
             raise fit.Error("kernel %s address is not %#x" % (key, LOAD))
     data = kernel["data"]
-    if kernel["compression"].rstrip(b"\0") != b"none" or data[0x38:0x3c] != b"RSC\x05":
-        raise fit.Error("the kernel is not an uncompressed riscv Image")
+    if kernel["compression"].rstrip(b"\0") != b"none" or not kernel_file.is_packed(data) or int.from_bytes(data[40:48], "little") != KERNEL:
+        raise fit.Error("the kernel has not our loader")
+    try:
+        data = kernel_file.unpack(data)
+    except kernel_file.Error as e:
+        raise fit.Error(str(e)) from None
+    if data[0x38:0x3c] != b"RSC\x05":
+        raise fit.Error("the kernel is not a riscv Image")
     in_memory, = struct.unpack_from("<Q", data, 16)
-    if LOAD + in_memory > BUFFER:
+    if KERNEL + max(in_memory, len(data)) > BUFFER:
         raise fit.Error("the kernel needs %d bytes and would overwrite boot.sd" % in_memory)
     release = re.search(rb"Linux version (\d\S+) \(", data)
     if not release:

@@ -2,12 +2,16 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Check boot.sd against what the U-Boot on the NanoKVM cards needs.
 
-usage: check_bootsd.py boot.sd board System.map
+usage: check_bootsd.py boot.sd board System.map Image
 """
 import hashlib
+import os
 import struct
 import sys
 import zlib
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'lib'))
+import kernel_file  # noqa: E402
 
 
 def fdt(b):
@@ -50,7 +54,7 @@ def check(name, got, ok, want):
     print(f"{'ok  ' if ok else 'FAIL'} {name}: {got} (needs {want})")
 
 
-path, board, smap = sys.argv[1:]
+path, board, smap, image = sys.argv[1:]
 raw = open(path, 'rb').read()
 f = fdt(raw)
 img = f['images']
@@ -60,12 +64,17 @@ check('configurations', list(f['configurations']),
 c = f['configurations'][conf]
 k, r, d = (img[c[x].rstrip(b'\0').decode()] for x in
            ('kernel', 'ramdisk', 'fdt'))
-check('kernel load', hex(num(k['load'])), num(k['load']) == 0x80200000,
-      '0x80200000')
-check('kernel entry', hex(num(k['entry'])), num(k['entry']) == 0x80200000,
-      '0x80200000')
+check('kernel load', hex(num(k['load'])), num(k['load']) == 0x82800000,
+      '0x82800000, behind boot.sd while it loads')
+check('kernel entry', hex(num(k['entry'])), num(k['entry']) == 0x82800000,
+      '0x82800000')
 check('kernel compression', k['compression'], k['compression'] == b'none\0',
-      'none')
+      'none: our loader unpacks it')
+check('packed kernel', len(k['data']), kernel_file.is_packed(k['data']), 'our loader and LZ4')
+linux = kernel_file.unpack(k['data'])
+check('unpacked kernel', len(linux), linux == open(image, 'rb').read(), 'the same as Image')
+to = int.from_bytes(k['data'][40:48], 'little')
+check('place of the kernel', hex(to), to == 0x80200000, '0x80200000')
 # Its partition on the card has 16 MB. A fifth of it stays free, so that a later
 # kernel also fits.
 limit = (16 << 20) * 8 // 10
@@ -74,7 +83,7 @@ check('boot.sd size', len(raw), len(raw) <= limit,
 syms = {l.split()[2]: int(l.split()[0], 16) for l in open(smap)}
 start = syms.get('_start', syms.get('_stext'))
 mem = syms['_end'] - start
-check('kernel in memory, with bss', mem, max(mem, len(k['data'])) <= 22 << 20,
+check('kernel in memory, with bss', mem, max(mem, len(linux)) <= 22 << 20,
       'at most 23068672, below boot.sd at 0x81800000')
 for name, n in (('kernel', k), ('ramdisk', r), ('fdt', d)):
     h = next(v for q, v in n.items() if q.startswith('hash'))

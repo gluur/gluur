@@ -22,8 +22,16 @@ CROSS_COMPILE=$BOOT_CROSS HOST_INCLUDE=$tools/usr/include:$tools/usr/include/x86
 	-ffreestanding -fno-builtin -nostdlib -static -Wl,-Ttext=0x80200000,--build-id=none \
 	-o "$o/kernel.elf" "$t/kernel.S" "$t/kernel.c"
 "${BOOT_CROSS}objcopy" -O binary "$o/kernel.elf" "$o/Image"
+# The loader is a part of the kernel build, with its compiler.
+(PATH=$tcbin:$W/tools/usr/bin:$PATH LD_LIBRARY_PATH=$W/tools/usr/lib/x86_64-linux-gnu
+	loader "$o" "$o/Image" "$o/kernel")
 echo | gzip -n > "$o/boot.cpio.gz"
 sed "s/@BOARD@/$BOARD/g" "$here/kernel/boot.its.in" > "$o/boot.its"
+# Also the kernel of the package, if there is one
+if [ -e "$W/bootsd/kernel" ]; then
+	mkdir "$o/linux"
+	cp "$W/bootsd/kernel" "$o/boot.cpio.gz" "$o/boot.its" "$o/linux/"
+fi
 q=$W/boot-qemu
 LD_LIBRARY_PATH=$q/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH \
 	python3 -B "$t/start.py" "$o" "$q/usr/bin/qemu-system-riscv64" "$q/usr/share/qemu"

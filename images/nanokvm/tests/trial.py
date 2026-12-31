@@ -176,9 +176,7 @@ def for_qemu(linux, board, work):
     else:
         with open(board, "rb") as f:
             tree = fit.nodes(f.read())
-    for node, path in ("/images/kernel-1", linux), ("/images/fdt-sg2002_licheervnano_sd", dtb):
-        with open(path, "rb") as f:
-            tree[node]["data"] = f.read()
+    kernel.exchange(tree, linux, dtb)
     return common.write_fit(tree)
 
 

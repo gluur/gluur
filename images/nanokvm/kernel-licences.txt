@@ -11,6 +11,7 @@ manifest.txt of the image names the commit. The texts of the licences are below.
 | Modules aic8800_* and 8733bs | https://github.com/scpcom/sophgo-osdrv, with our changes | GPL-2.0 |
 | Module nk_srtp | ours | GPL-2.0-only |
 | coda980.bin, firmware of the H.264 encoder | ours | BSD-3-Clause |
+| The loader in front of the kernel, which unpacks it | ours | BSD-3-Clause |
 
 There is no source for the firmware of the Wi-Fi chip inside 8733bs, which is a list of numbers in its source, and for the Wi-Fi and Bluetooth
 firmware in /lib/firmware. firmware/README.md in the repository says where each of those files comes from.
