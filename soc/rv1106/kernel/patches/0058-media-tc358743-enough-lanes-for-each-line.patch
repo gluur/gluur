@@ -1,0 +1,49 @@
+Subject: [PATCH] media: i2c: tc358743: enough lanes for each line
+
+The number of lanes came from the dots of a picture alone. Between two lines there is
+less time than between two pictures: 1280x960 with 60 Hz needs 17.2 us for a line on two
+lanes, and has 16.7 us. The picture was torn. Look at the time of a line instead. Also
+use four lanes where three would do: the RV1106 gave no picture at 1440x900, 1600x900,
+1400x1050 and 1680x1050.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/i2c/tc358743.c b/drivers/media/i2c/tc358743.c
+--- a/drivers/media/i2c/tc358743.c
++++ b/drivers/media/i2c/tc358743.c
+@@ -794,10 +794,29 @@
+ 	struct tc358743_platform_data *pdata = &state->pdata;
+ 	u32 bits_pr_pixel =
+ 		(state->mbus_fmt_code == MEDIA_BUS_FMT_UYVY8_1X16) ?  16 : 24;
+-	u32 bps = bt->width * bt->height * fps(bt) * bits_pr_pixel;
+ 	u32 bps_pr_lane = (pdata->refclk_hz / pdata->pll_prd) * pdata->pll_fbd;
+-
+-	return DIV_ROUND_UP(bps, bps_pr_lane);
++	u64 bits_pr_line = (u64)bt->width * bits_pr_pixel;
++	unsigned int connected = state->bus.num_data_lanes;
++	unsigned int lanes;
++	u64 line_ns;
++
++	if (!bt->pixelclock)
++		return connected;
++
++	line_ns = div64_u64((u64)V4L2_DV_BT_FRAME_WIDTH(bt) * NSEC_PER_SEC,
++			    bt->pixelclock);
++
++	/*
++	 * A line has to leave in the time in which it comes, with about 1 us for
++	 * the way of the lanes to high speed and back. Three lanes are left out:
++	 * not every receiver gets a picture from them.
++	 */
++	for (lanes = 1; lanes < connected; lanes *= 2)
++		if (div_u64(bits_pr_line * NSEC_PER_SEC,
++			    lanes * bps_pr_lane) + 1000 <= line_ns)
++			break;
++
++	return min(lanes, connected);
+ }
+ 
+ static void tc358743_set_csi(struct v4l2_subdev *sd)
