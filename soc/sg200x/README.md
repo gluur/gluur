@@ -3,7 +3,7 @@
 Linux for the NanoKVM Cube, Lite and PCIe, with an SG2002. See [Kernels](../README.md) for the build, the tests and the folders.
 
 > [!WARNING]
-> This is in development. The NanoKVM images use it since 0.1.0-rc.4. Only a picture of 1920 × 1080 was tried with it yet, and no Wi-Fi.
+> This is in development. The NanoKVM images use it since 0.1.0-rc.4. Wi-Fi was not tried with it yet.
 
 ## What comes from where
 

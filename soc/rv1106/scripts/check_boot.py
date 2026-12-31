@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib"))
 import fit  # noqa: E402
+import boot_screens  # noqa: E402
 
 with open(sys.argv[1], "rb") as f:
     spl = f.read()
@@ -42,4 +43,7 @@ if re.search(rb"write|erase|saveenv|fuse|otp", command[0]):
     sys.exit("the start command writes: %r" % command[0])
 if set(re.findall(rb"load mmc (\S+)", command[0])) != {b"${devnum}:1"} or b"if test ${devnum} = 0; then fdt addr" not in command[0]:
     sys.exit("the start command uses other storage than the one it started from: %r" % command[0])
+boot_screens.check(fit.nodes(tree["/images/fdt"]["data"]))
+if b"GLUURPIC" not in uboot["data"]:
+    sys.exit("no pictures in U-Boot")
 print("first stage %d bytes, U-Boot %d bytes" % (len(spl), len(uboot["data"])))

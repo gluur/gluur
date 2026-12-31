@@ -9,7 +9,7 @@ Linux with the drivers and device trees for each chip. All chips use the same bu
 | Chip | Boards | State |
 |---|---|---|
 | [`sg200x`](sg200x/README.md) | NanoKVM Cube, Lite and PCIe | Works |
-| [`rv1106`](rv1106/README.md) | JetKVM, Luckfox PicoKVM | Not tried on a device yet |
+| [`rv1106`](rv1106/README.md) | JetKVM, Luckfox PicoKVM | Starts on a PicoKVM. Not tried on a JetKVM yet |
 | [`rv1126`](rv1126/README.md) | GL.iNet Comet PoE | Not tried on a device yet |
 | [`rv1126-6.1`](rv1126-6.1/README.md) | The same, with Rockchip's Linux 6.1 | Not tried on a device yet |
 
@@ -103,7 +103,7 @@ stop the build.
 | `boot-format` | The chip can read them |
 | `boot-fuses` | **No program has code that writes fuses.** Such a write cannot be undone |
 | `boot-reproducible` | A second build in another directory gives the same files |
-| `boot-screen` | The screens of the small display. Only for `sg200x` |
+| `boot-screen` | The pictures on the display while the boot loader runs |
 | `boot-vm` | U-Boot starts a card in QEMU. Only for `sg200x` |
 
 ## Adding a chip
