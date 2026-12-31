@@ -19,6 +19,7 @@ import zlib
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib")]
 import common  # noqa: E402
 import fit  # noqa: E402
+import kernel_file  # noqa: E402
 
 # The machine of QEMU: PCI, its SD card, network, disk, serial line, clock and restart, and a watchdog
 ADD = """SOC_VIRT PCI PCI_HOST_GENERIC MMC_SDHCI_PCI VIRTIO_MENU VIRTIO_PCI VIRTIO_MMIO VIRTIO_NET VIRTIO_BLK SERIAL_OF_PLATFORM
@@ -52,7 +53,9 @@ def configuration(path):
         data = common.kernel(path)
     if data[:4] == b"\xd0\x0d\xfe\xed":
         data = fit.nodes(data)["/images/kernel-1"]["data"]
-        if data[:1] == b"\x5d":
+        if kernel_file.is_packed(data):
+            data = kernel_file.unpack(data)
+        elif data[:1] == b"\x5d":
             data = lzma.decompress(data)
         elif data[:2] == b"\x1f\x8b":
             data = zlib.decompress(data, 31)
@@ -70,6 +73,15 @@ def fitting(test, board):
     if not os.path.isfile(path):
         sys.exit("FAIL: %s has no kernel like that of %s" % (test, board))
     return path
+
+
+def exchange(tree, linux, dtb):
+    """Puts another kernel and device tree in a boot.sd. If its own kernel has our loader, the new one gets it too."""
+    old = tree["/images/kernel-1"]["data"]
+    with open(linux, "rb") as f:
+        tree["/images/kernel-1"]["data"] = kernel_file.pack(old, f.read()) if kernel_file.is_packed(old) else f.read()
+    with open(dtb, "rb") as f:
+        tree["/images/fdt-sg2002_licheervnano_sd"]["data"] = f.read()
 
 
 def options(path):

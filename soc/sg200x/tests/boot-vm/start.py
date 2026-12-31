@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Starts cards in QEMU: start.py FOLDER QEMU DATA. For boot-vm.sh, which fills FOLDER."""
 import os
+import shutil
 import subprocess
 import sys
 
@@ -43,7 +44,7 @@ subprocess.run(MACHINE + ["-machine", "dumpdtb=board.dtb"], check=True, stderr=s
 subprocess.run(["mkimage", "-f", "boot.its", "boot.sd"], check=True, stdout=subprocess.DEVNULL)
 boot = read("boot.sd")
 broken = bytearray(boot)
-broken[boot.index(read("Image")) + 100] ^= 1
+broken[boot.index(read("kernel")) + 100] ^= 1
 
 ROOT, SETTING = "root=/dev/mmcblk0p2 rootwait rw", b"othbootargs=release loglevel=7\n\0"
 CASES = (
@@ -53,6 +54,12 @@ CASES = (
     ("broken", [("boot.sd", bytes(broken))], ("Bad Data Hash",), ("gluur: kernel started",)),
     ("empty", [], ("U-Boot 2021.10",), ("gluur: kernel started",)),
 )
+# The kernel of the package itself, from our loader to its first lines, with the device tree of QEMU
+if os.path.exists("linux/kernel"):
+    shutil.copy("board.dtb", "linux/")
+    subprocess.run(["mkimage", "-f", "boot.its", "boot.sd"], cwd="linux", check=True, stdout=subprocess.DEVNULL)
+    CASES += (("packed", [("boot.sd", read("linux/boot.sd")), ("uEnv.txt", b"othbootargs=earlycon=sbi loglevel=7\n\0")],
+               ("Linux version ", "Kernel command line: " + ROOT), ("Bad Data Hash",)),)
 bad = 0
 for name, files, there, absent in CASES:
     text = start(name, files)

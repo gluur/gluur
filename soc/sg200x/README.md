@@ -46,7 +46,16 @@ They are in half a megabyte from `0x8ff00000`, which Linux does not use for anyt
 ## Kernel file
 
 U-Boot on the cards starts `boot.sd`, a FIT image with the kernel, one device tree and a small ramdisk. The test `bootsd` checks what U-Boot needs:
-the load address, the name of the configuration, the checksums, and that the kernel ends below the place where `boot.sd` itself is loaded.
+the load address, the name of the configuration, the checksums, and that the unpacked kernel ends below the place where `boot.sd` itself is loaded.
+
+The kernel is packed with LZ4. That makes it 5 MB in place of 13 MB. U-Boot on the cards cannot unpack LZ4, and an update does not replace U-Boot.
+So a small program in front of the kernel does it: [`loader`](loader/loader.S). For U-Boot it is the kernel itself, not packed:
+
+1. U-Boot puts it at `0x82800000`, behind `boot.sd`, and starts it.
+2. It starts the watchdog, so that the board restarts if anything goes wrong.
+3. It unpacks Linux to `0x80200000`, and starts it with what U-Boot gave.
+
+To take Linux out of a `boot.sd` again, use `unpack` in [`lib/kernel_file.py`](../../lib/kernel_file.py).
 
 ## For an image
 
@@ -54,7 +63,7 @@ the load address, the name of the configuration, the checksums, and that the ker
 
 | File | What | Licence |
 |---|---|---|
-| `boot.sd` | The kernel, for partition 5 or 6 of the card. One file for the Cube, Lite and PCIe | GPL-2.0, device tree GPL-2.0 or MIT |
+| `boot.sd` | The kernel, for partition 5 or 6 of the card. One file for the Cube, Lite and PCIe | GPL-2.0, device tree GPL-2.0 or MIT, loader BSD-3-Clause |
 | `lib/modules/VERSION/` | All modules, with the lists of `depmod`. The drivers of Sophgo and the makers, and `nk_srtp`, are in `extra/`. They fit only the `boot.sd` beside them | GPL-2.0 |
 | `coda980.bin` | Firmware of the H.264 encoder, for `/usr/share/fw_vcodec` | BSD-3-Clause |
 | `licenses/` | The texts of both licences | |
@@ -72,7 +81,8 @@ Firmware for Wi-Fi chips is not in it. That is in `firmware/sg2002`.
 | Test | What it checks |
 |---|---|
 | `abi` | Numbers and sizes of the driver calls are those that `gluur/server` uses |
-| `bootsd` | U-Boot can start `boot.sd` |
+| `bootsd` | U-Boot can start `boot.sd`, and the kernel in it is `Image` |
+| `loader` | It unpacks the kernel right, refuses damaged data, and never reads or writes outside its places |
 | `firmware` | The encoder firmware is the one in the images |
 | `trial` | A kernel that crashes restarts, and the next one finds its messages |
 | `package` | The files for an image are there, and the checksums fit |

@@ -111,7 +111,7 @@ What was tried:
 | Subject | Value |
 |---|---|
 | Place of `boot.sd` while it loads | `0x81800000`, at most 16 MB |
-| Start of the kernel | `0x80200000`, so at most 22 MB unpacked |
+| Start of the kernel | As `boot.sd` says. Ours: [a small program](../README.md#kernel-file) at `0x82800000`, which unpacks Linux to `0x80200000`, so at most 22 MB |
 | Configuration in `boot.sd` | `config-sg2002_licheervnano_sd`, for all boards |
 | Settings | `uEnv.txt` in the first partition: a line `name=value` for each, a zero byte at the end. Nothing is saved |
 | Command line of the kernel | From U-Boot. It replaces the one in the device tree |
@@ -137,7 +137,7 @@ What was tried:
 | `boot-format` | Places, sizes and checksums in `fip.bin`. [`fipinfo.py`](../scripts/fipinfo.py) also checks other files |
 | `boot-fuses` | No code that writes fuses |
 | `boot-screen` | The screens on a display made of software, which checks every signal: the pictures, the time, and a display that is missing, broken or stops. The pictures are in `out/sg200x/boot/screens` |
-| `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. It is U-Boot from the same source, but built for QEMU. It also runs `uEnv.txt` of the image, with every way to the USB drive, each time without use, and a card that takes no writes. The USB drive itself is not in it. The first stage and our OpenSBI need the real chip |
+| `boot-vm` | U-Boot starts `boot.sd` with the start commands of this `fip.bin`, takes settings from `uEnv.txt`, and refuses a damaged kernel. If the kernel is built, it also starts that one. It is U-Boot from the same source, but built for QEMU. It also runs `uEnv.txt` of the image, with every way to the USB drive, each time without use, and a card that takes no writes. The USB drive itself is not in it. The first stage and our OpenSBI need the real chip |
 
 The build of the makers' sources gives warnings, 39 at the moment, all in U-Boot. They are in `out/sg200x/boot/*.log`. None stops the build.
 

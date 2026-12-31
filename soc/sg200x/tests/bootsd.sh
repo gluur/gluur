@@ -4,4 +4,4 @@
 chip=$1
 # shellcheck source=../../common/lib.sh
 . "$(dirname "$0")/../../common/lib.sh"
-python3 -B "$here/scripts/check_bootsd.py" "$W/pkg/boot.sd" "$BOARD" "$W/pkg/System.map"
+python3 -B "$here/scripts/check_bootsd.py" "$W/pkg/boot.sd" "$BOARD" "$W/pkg/System.map" "$W/pkg/Image"

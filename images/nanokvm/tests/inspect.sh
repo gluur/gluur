@@ -62,7 +62,7 @@ cmp "$work/manifest" "$image.manifest.txt" || fail "manifest beside the image"
 size=$((0x$(od -An -tx1 -j 4 -N 4 "$work/kernel" | tr -d ' ')))
 { mcopy -i "$work/p1" ::fip.bin - | sha256sum; head -c "$size" "$work/kernel" | sha256sum; } | cut -d ' ' -f 1 > "$work/two"
 for f in fip.bin boot.sd; do
-	grep -qxF "$(head -n 1 "$work/two")  $f" "$work/manifest" || fail "$f is not as in the manifest"
+	grep -qxE "$(head -n 1 "$work/two")  (firmware/sg2002/)?$f" "$work/manifest" || fail "$f is not as in the manifest"
 	sed -i.old 1d "$work/two"
 done
 # What an update has

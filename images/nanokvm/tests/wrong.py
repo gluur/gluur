@@ -142,7 +142,7 @@ WRONG = [
     ("nk_srtp.ko is for kernel 7.4", other_srtp),
     ("nk_srtp.ko is in modules/ and beside it", lambda d: put(d, "nk_srtp.ko", get(d, module(d, SRTP)))),  # noqa: F821
     ("boot.sd: no configuration", patch("boot.sd", b"config-sg2002_licheervnano_sd", b"config-sg2002_licheervnano_xx")),
-    ("boot.sd: wrong checksum", patch("boot.sd", b"PREEMPT", b"preempt")),
+    ("boot.sd: wrong checksum", patch("boot.sd", b"GLUURLZ4", b"gluurlz4")),
     ("boot.sd: cut off", cut("boot.sd", 5000000)),
     ("U-Boot has room for", lambda d: put(d, "boot.sd", get(d, "boot.sd").ljust((16 << 20) + 1, b"\0"))),  # noqa: F821
     ("too old, it has /kvmapp", older_archive),
