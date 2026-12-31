@@ -38,9 +38,13 @@
 		#size-cells = <1>;
 		ranges;
 
-		/* OpenSBI; the processor may not touch it from Linux. */
+		/*
+		 * OpenSBI; the processor may not touch it from Linux. The boot
+		 * loader adds a node for it, without no-map, unless one has
+		 * exactly this range.
+		 */
 		firmware@80000000 {
-			reg = <0x80000000 0x80000>;
+			reg = <0x80000000 0x40000>;
 			no-map;
 		};
 
