@@ -225,6 +225,11 @@
 		reg = <0x03010000 0x1000>;
 		clocks = <&clk CLK_APB_WDT>;
 		resets = <&rst RST_WDT>;
+		/* 2^16 to 2^31 cycles, at 25 MHz 3 ms to 86 seconds. */
+		snps,watchdog-tops = <0x10000 0x20000 0x40000 0x80000
+				      0x100000 0x200000 0x400000 0x800000
+				      0x1000000 0x2000000 0x4000000 0x8000000
+				      0x10000000 0x20000000 0x40000000 0x80000000>;
 	};
 
 	/* For AES and SHA. Linux knows no clock for it. */
