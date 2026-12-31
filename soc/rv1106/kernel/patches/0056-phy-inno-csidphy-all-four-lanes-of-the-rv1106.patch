@@ -1,0 +1,25 @@
+Subject: [PATCH] phy: rockchip: inno-csidphy: all four lanes of the RV1106
+
+The MIPI receiver of the RV1106 takes either the first two data lanes alone or all
+four of them. The driver always chose the first two, so a source with four lanes
+gave no picture.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c b/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
+--- a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
++++ b/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
+@@ -314,7 +314,9 @@
+ 	write_grf_reg(priv, GRF_DPHY_CSIPHY_FORCERXMODE, 0x0);
+ 
+ 	if (drv_data->path_mode_offset) {
+-		write_grf_reg(priv, GRF_DPHY_MIPI_HOST_SEL, 0x1);
++		/* 1: the first two lanes alone; 0: all four */
++		write_grf_reg(priv, GRF_DPHY_MIPI_HOST_SEL,
++			      priv->config.lanes <= 2);
+ 		writel(RV1106_CSIDPHY_PATH0_MODE_MIPI,
+ 		       priv->phy_base + drv_data->path_mode_offset);
+ 		writel(RV1106_CSIDPHY_CLK_INV_FULL,
