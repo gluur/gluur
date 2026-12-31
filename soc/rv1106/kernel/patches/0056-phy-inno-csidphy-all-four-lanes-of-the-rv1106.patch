@@ -2,7 +2,9 @@ Subject: [PATCH] phy: rockchip: inno-csidphy: all four lanes of the RV1106
 
 The MIPI receiver of the RV1106 takes either the first two data lanes alone or all
 four of them. The driver always chose the first two, so a source with four lanes
-gave no picture.
+gave no picture. With four, the last two lanes also need the other phase of their
+clock: 85% of the starts then give a picture, instead of half of them. Measured on a
+JetKVM. The rest is for dw-mipi-csi2rx, which can start again.
 
 Copyright (c) 2026, The Gluur authors
 ---
@@ -12,7 +14,16 @@ Goes on top of the 41 patches named in README.md.
 diff --git a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c b/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
 --- a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
 +++ b/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c
-@@ -314,7 +314,9 @@
+@@ -58,6 +58,8 @@
+ /* RV1106: phase of the clocks when one link has all four data lanes */
+ #define RV1106_CSIDPHY_CLK_INV			0x84
+ #define RV1106_CSIDPHY_CLK_INV_FULL		0x04
++/* the last two lanes have a clock divider of their own */
++#define RV1106_CSIDPHY_CLK_INV_LANE2_3		0x08
+ 
+ /* offset after ths_settle_offset */
+ #define CSIDPHY_CLK_THS_SETTLE			0
+@@ -314,10 +316,14 @@
  	write_grf_reg(priv, GRF_DPHY_CSIPHY_FORCERXMODE, 0x0);
  
  	if (drv_data->path_mode_offset) {
@@ -22,4 +33,10 @@ diff --git a/drivers/phy/rockchip/phy-rockchip-inno-csidphy.c b/drivers/phy/rock
 +			      priv->config.lanes <= 2);
  		writel(RV1106_CSIDPHY_PATH0_MODE_MIPI,
  		       priv->phy_base + drv_data->path_mode_offset);
- 		writel(RV1106_CSIDPHY_CLK_INV_FULL,
+-		writel(RV1106_CSIDPHY_CLK_INV_FULL,
++		writel(RV1106_CSIDPHY_CLK_INV_FULL |
++		       (priv->config.lanes > 2 ?
++			RV1106_CSIDPHY_CLK_INV_LANE2_3 : 0),
+ 		       priv->phy_base + RV1106_CSIDPHY_CLK_INV);
+ 	}
+ 

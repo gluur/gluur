@@ -1,0 +1,98 @@
+Subject: [PATCH] media: synopsys: dw-mipi-csi2rx: start again when the lanes are out of step
+
+The D-PHY of the RV1106 divides the clock of the link once for the first two data lanes
+and once for the last two. The two can start out of step. Then each header of a packet is
+wrong, until the clock lane starts again. So look at the errors of a new stream with more
+than two lanes, and start again if there are any. This takes 10 to 30 ms.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/media/platform/synopsys/dw-mipi-csi2rx.c b/drivers/media/platform/synopsys/dw-mipi-csi2rx.c
+--- a/drivers/media/platform/synopsys/dw-mipi-csi2rx.c
++++ b/drivers/media/platform/synopsys/dw-mipi-csi2rx.c
+@@ -53,6 +53,14 @@
+ #define IPI_MODE_ENABLE			BIT(24)
+ 
+ #define IPI_MEM_FLUSH_AUTO		BIT(8)
++
++/* As the RV1106 has them */
++#define PHY_STATE_STOPSTATE_DATA	GENMASK(7, 4)
++#define ERR1_ECC			GENMASK(31, 28)	/* not to be repaired */
++#define ERR2_ECC			GENMASK(11, 8)	/* repaired */
++
++/* Of a hundred starts about 15 are bad. */
++#define START_TRIES			10
+ 
+ enum dw_mipi_csi2rx_regs_index {
+ 	DW_MIPI_CSI2RX_N_LANES,
+@@ -542,6 +550,33 @@
+ 						&default_format);
+ }
+ 
++/*
++ * Whether packets arrive whole. Without any packets there is nothing to say, and
++ * a new start would not help.
++ */
++static bool dw_mipi_csi2rx_in_step(struct dw_mipi_csi2rx_device *csi2)
++{
++	u32 lanes = dw_mipi_csi2rx_read(csi2, DW_MIPI_CSI2RX_N_LANES) + 1;
++	u32 val;
++
++	if (lanes <= 2 || !dw_mipi_csi2rx_has_reg(csi2, DW_MIPI_CSI2RX_ERR1))
++		return true;
++
++	/* A source can wait for its next picture. */
++	if (read_poll_timeout(dw_mipi_csi2rx_read, val,
++			      !(val & PHY_STATE_STOPSTATE_DATA), 20, 60000,
++			      false, csi2, DW_MIPI_CSI2RX_PHY_STATE))
++		return true;
++
++	/* Reading clears them. */
++	dw_mipi_csi2rx_read(csi2, DW_MIPI_CSI2RX_ERR1);
++	dw_mipi_csi2rx_read(csi2, DW_MIPI_CSI2RX_ERR2);
++	usleep_range(6000, 7000);
++
++	return !(dw_mipi_csi2rx_read(csi2, DW_MIPI_CSI2RX_ERR1) & ERR1_ECC) &&
++	       !(dw_mipi_csi2rx_read(csi2, DW_MIPI_CSI2RX_ERR2) & ERR2_ECC);
++}
++
+ static int dw_mipi_csi2rx_enable_streams(struct v4l2_subdev *sd,
+ 					 struct v4l2_subdev_state *state,
+ 					 u32 pad, u64 streams_mask)
+@@ -550,6 +585,7 @@
+ 	struct v4l2_subdev *remote_sd;
+ 	struct media_pad *sink_pad, *remote_pad;
+ 	struct device *dev = csi2->dev;
++	unsigned int tries;
+ 	u64 mask;
+ 	int ret;
+ 
+@@ -582,6 +618,25 @@
+ 		ret = csi2->drvdata->wait_for_phy_stopstate(csi2);
+ 		if (ret)
+ 			goto err_disable_streams;
++	}
++
++	for (tries = 1; !csi2->enabled_streams; tries++) {
++		if (dw_mipi_csi2rx_in_step(csi2))
++			break;
++		if (tries == START_TRIES) {
++			dev_warn(dev, "the data lanes stay out of step\n");
++			break;
++		}
++
++		v4l2_subdev_disable_streams(remote_sd, remote_pad->index, mask);
++		dw_mipi_csi2rx_stop(csi2);
++		ret = dw_mipi_csi2rx_start(csi2);
++		if (ret)
++			goto err_csi_stop;
++		ret = v4l2_subdev_enable_streams(remote_sd, remote_pad->index,
++						 mask);
++		if (ret)
++			goto err_csi_stop;
+ 	}
+ 
+ 	csi2->enabled_streams |= streams_mask;
