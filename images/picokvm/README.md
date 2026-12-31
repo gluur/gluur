@@ -4,8 +4,10 @@ A complete system for this board, which has the chip RV1106 of Rockchip and stor
 and the Gluur server.
 
 > [!WARNING]
-> **This was not tried on a device yet.** It is only for people who have a serial cable
-> and can put the original software back. Begin with the [test card](../picokvm-test/README.md).
+> **This is in development.** A PicoKVM starts this system from a card and from its own storage, but only with
+> changes that are not in this repository yet: in the start commands, in the kernel for the HDMI receiver and the
+> display, and in the image builder. An image that you build from here may not start. It is only for people who have a
+> serial cable and can put the original software back. Begin with the [test card](../picokvm-test/README.md).
 
     images/picokvm/inputs.sh ALPINE GLUUR
     ./build-image.sh out/rv1106/inputs picokvm
@@ -71,7 +73,14 @@ The device needs no memory card. The system, the users and the settings are in t
 If the card is taken out while it is in use, the virtual drive ends and everything else goes on.
 
 The same image also starts from a card, for a first try without a change of the eMMC. Then the eMMC, which has the original system, is
-switched off in the device tree, so nothing can change it. Which of the two the chip looks at first is not known yet.
+switched off in the device tree, so nothing can change it.
+
+The chip looks at the eMMC first:
+
+| On the eMMC | With a Gluur card in the device |
+|---|---|
+| The original system | Its first stage finds our U-Boot on the card, and Gluur starts from the card |
+| Gluur | Gluur starts from the eMMC, also if the card has a system |
 
 ## Layout
 
@@ -92,10 +101,10 @@ a card. U-Boot refuses it if one bit is wrong, and then starts the other system.
 
 ## Settings on a card (optional, for advanced users)
 
-[`gluur.toml.example`](../nanokvm/card/gluur.toml.example) explains the file. The small drive `GLUUR` is inside of the device, where a
+[`gluur.toml.example`](../nanokvm/card/gluur.toml.example) explains the file. With the system in the eMMC, the volume `GLUUR` is inside the device, where a
 computer cannot reach it. So the device also takes `gluur.toml` from a memory card with FAT that has the name `GLUUR`.
 
-An empty file `factory-reset` on that card makes the device as new, see the [page of the NanoKVM](../nanokvm/README.md#factory-reset).
+An empty file `factory-reset` on that card erases all settings, see the [page of the NanoKVM](../nanokvm/README.md#factory-reset).
 
 ## Tests
 

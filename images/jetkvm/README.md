@@ -1,11 +1,11 @@
 # Image for the JetKVM
 
 The complete system of the [image for the Luckfox PicoKVM](../picokvm/README.md), which has the same chip. Only the device tree and the
-name of the board are others.
+name of the board are different.
 
 > [!WARNING]
-> **This was not tried on a device yet.** The first tests are on the PicoKVM:
-> wait until its image works there.
+> **This was not tried on a JetKVM yet.** The [image for the PicoKVM](../picokvm/README.md) says what is
+> missing in this repository. That holds for this image too.
 
     ./build-image.sh out/rv1106/inputs jetkvm
 

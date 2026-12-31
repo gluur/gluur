@@ -3,7 +3,7 @@ Gluur
 
 YOU DO NOT NEED THIS DRIVE. To use the device:
 
-1. Connect the network cable and switch the device on.
+1. Connect the network, HDMI and USB cables. The USB cable also powers the device.
 2. Wait about three minutes.
 3. Open https://gluur.local on a computer in the same network. The browser warns,
    because the device made its certificate itself.

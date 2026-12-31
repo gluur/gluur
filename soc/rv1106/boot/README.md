@@ -68,7 +68,8 @@ right before the server starts.
 
 `pictures.bin` comes from `cargo run -p gluur-screen --example boot_pictures -- start pictures.bin` in the `gluur/server` repository, and `usb-pictures.bin` with `usb` in place of `start`. That program is not public yet. The letters in the pictures are Inter.
 
-It works on a PicoKVM. Nobody tried it on a JetKVM. The images in this repository do not use these commands yet.
+It works on a PicoKVM. Nobody tried it on a JetKVM. The test card uses these commands. The start commands of the
+[complete images](../../../images/picokvm/card/uenv.txt) do not have them yet.
 
 ## Installing over USB
 
