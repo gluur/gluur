@@ -106,7 +106,7 @@ def main():
         said = d.run("""cd /var/lib/gluur; ls -a; echo =; ls -a versions; echo =; ls /data/images; echo =; ls /data; echo =
             cat versions/retired; stat -c '%a %u' versions/retired; echo =; cat /run/gluur-factory-reset; hostname; echo "idle:$(gluur-card idle)"; ls state/system; find state log | grep -c old- || :""")
         top, versions, inside, data, retired, rest = [set(p.split()) for p in said.split("=\n")]
-        if top & {"state.old", "own-file", "gluur.conf"} or "0.0.1" in versions or "old-name" in rest or not said.endswith("\n0\n") or "possible" not in rest:
+        if top & {"state.old", "own-file", "gluur.conf", "boot-not-erased"} or "0.0.1" in versions or "old-name" in rest or not said.endswith("\n0\n") or "possible" not in rest:
             fail("%s: something is left: %s" % (what, said))
         if "idle:" not in rest or rest & {"time-dhcp", "clock", "usb-drive-minutes", "usb-drive-now"}:
             fail("%s: the time servers or the USB drive: %s" % (what, said))
