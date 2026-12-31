@@ -1,0 +1,24 @@
+Subject: [PATCH] clk: rockchip: rv1106: keep the clock that sees a memory card
+
+The SD card controller of the RV1106 filters its card detect line with a clock of its
+own. No driver asks for it, so Linux switched it off as unused. From then on the
+controller kept what it saw at the start: a card that was put in later was not noticed.
+
+Copyright (c) 2026, The Gluur authors
+---
+SPDX-License-Identifier: GPL-2.0
+Goes on top of the 41 patches named in README.md.
+
+diff --git a/drivers/clk/rockchip/clk-rv1106.c b/drivers/clk/rockchip/clk-rv1106.c
+--- a/drivers/clk/rockchip/clk-rv1106.c
++++ b/drivers/clk/rockchip/clk-rv1106.c
+@@ -862,7 +862,8 @@
+ 			RV1106_VICLKGATE_CON(1), 11, GFLAGS),
+ 	GATE(HCLK_SDMMC, "hclk_sdmmc", "hclk_vi_root", 0,
+ 			RV1106_VICLKGATE_CON(1), 12, GFLAGS),
+-	GATE(CLK_SDMMC_DETN_FLT, "clk_sdmmc_detn_flt", "xin24m", 0,
++	/* No driver asks for it, but without it a card is seen only at the start. */
++	GATE(CLK_SDMMC_DETN_FLT, "clk_sdmmc_detn_flt", "xin24m", CLK_IS_CRITICAL,
+ 			RV1106_VICLKGATE_CON(1), 13, GFLAGS),
+ 	GATE(PCLK_VI_RTC_TEST, "pclk_vi_rtc_test", "pclk_vi_rtc_root", 0,
+ 			RV1106_VICLKGATE_CON(2), 5, GFLAGS),
