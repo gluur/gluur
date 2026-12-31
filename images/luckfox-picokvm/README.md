@@ -51,7 +51,7 @@ This is the list in [`features`](features).
 | `modules/RELEASE/` | Modules of that kernel |
 | `gluur-alpine-*-armv7.tar.gz` | The system, from [`gluur/alpine`](https://github.com/gluur/alpine) with `ARCH=armv7` |
 | `server/gluur` | The server for ARM, from [`gluur/server`](https://github.com/gluur/server) |
-| `licences/` | Optional: the licences of the parts of the server and the kernel |
+| `licences/` | The licences of the parts of the server, from `tools/licences.py` there, and those of the kernel and the boot loader, which `inputs.sh` puts together. Without them the builder says that it is no release |
 | `usb-id` | Optional: vendor and product number of the USB device, such as `1234:abcd`. With `none` there is no USB device. Without the file it is the number of the server, `1d6b:0104` |
 | `authorized_keys` | Optional: public SSH keys that may log in as root |
 | `private-image` | Optional, any text: this image is never released. Only then may `usb-id` be a number for tests |

@@ -1,0 +1,18 @@
+# Kernel, drivers and boot loader: origins and licences
+
+The source, with our changes and the scripts that build it, is in https://github.com/gluur/gluur, in the folder "soc/rv1106". The file
+manifest.txt of the image names its version. The complete source of the boot loader is also a file of each release:
+gluur-boot-rv1106-VERSION-source.tar.gz. The texts of the licences are below. All notices in the source files are unchanged.
+
+| Part | From | Licence |
+|---|---|---|
+| Linux, with our small changes | https://kernel.org | GPL-2.0-only with the system call note; some files also allow other licences |
+| Support for the chip: clocks, network, camera input, encoder, scaler, encryption | NanoKVM-OS, pull request 1552; soc/rv1106/sources.conf names it | GPL-2.0 |
+| Driver for the RK628 HDMI receiver | https://github.com/rockchip-linux/kernel, with our changes | GPL-2.0 |
+| Device trees of the boards | ours | GPL-2.0 or MIT |
+| Commands that start the display, gluur,st7789v.bin | ours | BSD-3-Clause |
+| First stage (SPL) and U-Boot, with our changes | U-Boot in the version of Luckfox; soc/rv1106/boot/sources.conf names it | GPL-2.0-or-later; some files other licences |
+| Pictures of the boot loader | ours, with letters of the font Inter | BSD-3-Clause; the font OFL-1.1, its text is in server.txt |
+
+There is no source for the file that sets up the memory at the start, rv1106_ddr_924MHz_v1.16.bin by Rockchip. It is on the storage before the
+first stage, unchanged. rockchip.txt in this folder is its licence.

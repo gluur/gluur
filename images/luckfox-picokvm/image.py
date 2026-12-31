@@ -28,7 +28,7 @@ IMAGE = Image(
         Input("modules", "`modules/RELEASE/`: modules of that kernel, as in `/lib/modules`, from the same build", folder=True),
         Input("gluur-alpine-*-armv7.tar.gz", "the system, from the `alpine` repository"),
         Input("server/gluur", "the server", program=True),
-        Input("licences", "the licences of the parts of the server and the kernel, for `/usr/share/licenses/gluur`", required=False, folder=True),
+        Input("licences", "the licences of the parts of the server and the kernel, for `/usr/share/licenses/gluur`; all three files for a release", required=False, folder=True),
     ),
     firmware=(Firmware(MEMORY),),
     options=("usb-id", "authorized_keys"),
@@ -46,6 +46,10 @@ IMAGE = Image(
 
 
 def prepare(b):
+    texts = b.input("licences") if b.has("licences") else {}
+    missing = [name for name in ("server.txt", "COPYRIGHT-library.html.gz", "kernel-and-firmware.txt") if name not in texts]
+    if missing:
+        b.warnings.append("no release: licences/ has no " + ", ".join(missing))
     try:
         releases = {bootfit.check(b.input("boot.fit"), board) for board in BOARDS}
     except fit.Error as e:
