@@ -87,9 +87,12 @@ def emmc(image, work):
         for wrong in "0" * 32, "":
             if m.ask("POST", "/api/card", {"erase": wrong})[0] != 409:
                 fail("erased a card with another id")
+        for wrong in {}, {"password": "Another-word-9"}:
+            if m.ask("POST", "/api/card", {"erase": other["id"], **wrong})[0] != 403:
+                fail("erased a card without the right password")
         if content(m.card) != before:
             fail("the card was changed")
-        m.good("POST", "/api/card", {"erase": other["id"]})
+        m.good("POST", "/api/card", {"erase": other["id"], "password": SECRET})
         m.restarts()
         m.login()
         used = m.card_is("used")
@@ -97,7 +100,7 @@ def emmc(image, work):
         if m.images():
             fail("images on a new card: %s" % m.images())
         m.put_in("outer.img", b"outer" * 1000)
-        ok("after a yes the card is erased, the device restarts, and images are on the card; the one in the eMMC is counted")
+        ok("after a yes with the password the card is erased, the device restarts, and images are on the card; the one in the eMMC is counted")
 
         m.tell("eject -f disk1")
         is_state("taken out", m.card_is("gone"), id=None)
