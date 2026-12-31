@@ -825,6 +825,19 @@ print("    new image on a used card: " + f["said"])
 m.off()
 file_systems(used)
 
+# The power went between the two sectors of the superblock: its checksum is wrong, and all else is there.
+with open(used, "r+b") as f:
+    f.seek(DATA * 512 + 1024 + 376)
+    f.write(b"\x5a" * 8)
+m = Machine(used, "torn")
+m.wait()
+f = fact(m)
+check_data(f, "torn superblock", (4 * GB // 512 - DATA) >> 11)
+if m.run("cat /data/file") != "of the owner\n" or "superblock is damaged" not in f["said"]:
+    fail("a torn superblock: %s" % f)
+m.off()
+file_systems(used)
+
 for what in "damaged", "foreign":
     with open(used, "r+b") as f:
         f.seek(DATA * 512)
@@ -865,7 +878,7 @@ if "no configuration partition" not in f["settings"]:
     fail("no partition 3: %s" % f)
 m.off()
 os.remove(lost)
-ok("the system runs without /data: card too small, partition damaged or not ours; and a new image keeps the old data")
+ok("the system runs without /data: card too small, partition damaged or not ours; a new image keeps the old data, and so does a repair of its superblock")
 
 # --- the partition with everything that changes, damaged
 state = card("state", 4 * GB)
