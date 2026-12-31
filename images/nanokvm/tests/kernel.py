@@ -34,6 +34,9 @@ WITH_THEM = """PCI_* PCIE* PCIEASPM* BLK_MQ_PCI BLK_MQ_VIRTIO GENERIC_MSI_IRQ* V
     MMC_CQHCI MMC_SDHCI_UHS2 EEPROM_93CX6 SERIAL_8250_MOXA_PCIE SERIAL_8250_PCILIB SERIAL_8250_PERICOM VIRTIO_ANCHOR VIRTIO_PCI_LIB*
     SG_POOL SND_PCI USB_PCI GOLDFISH POWER_SUPPLY DEVPORT REGMAP_MMIO MFD_SYSCON GENERIC_PHY INLINE_* CLINT_TIMER RISCV_TIMER""".split()
 
+# A test also starts the version before, whose kernel may not have these. They forbid something, or look at the page tables at the start.
+STRICTER = "STRICT_KERNEL_RWX DEBUG_WX PTDUMP".split()
+
 
 def configuration(path):
     with open(path, "rb") as f:
@@ -72,7 +75,7 @@ def options(path):
 
 def differences(test, board):
     """The options of the test kernel that the board does not have"""
-    allowed = re.compile("|".join(w.replace("*", ".*") for w in ADD + MORE + WITH_THEM))
+    allowed = re.compile("|".join(w.replace("*", ".*") for w in ADD + MORE + WITH_THEM + STRICTER))
     # A module and a part of the kernel can do the same. "n" and empty values are nothing.
     return [n for n, v in sorted(test.items()) if n not in board and v not in ('""', "0") and not allowed.fullmatch(n)]
 
