@@ -3,7 +3,8 @@ Gluur
 
 YOU DO NOT NEED THIS DRIVE. To use the device:
 
-1. Put the card in the device. Connect the network cable and switch it on.
+1. Put the card in the device while it has no power. Then connect the network, HDMI
+   and USB cables.
 2. Wait about three minutes. The NanoKVM PCIe restarts once by itself during the
    first start. The Cube and the Lite do not.
 3. Open https://gluur.local on a computer in the same network. The browser warns,
