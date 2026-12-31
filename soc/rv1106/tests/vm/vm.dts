@@ -48,3 +48,11 @@
 &cpu0 {
 	/delete-property/ operating-points-v2;
 };
+
+/*
+ * Nothing answers on the I2C bus here, so the prober finds no HDMI receiver, and the camera interface would have no source. This one is
+ * switched on already, as the prober does it on a board.
+ */
+&hdmi_rx {
+	status = "okay";
+};
