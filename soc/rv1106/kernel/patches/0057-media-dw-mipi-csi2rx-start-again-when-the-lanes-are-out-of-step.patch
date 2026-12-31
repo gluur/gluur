@@ -88,7 +88,7 @@ diff --git a/drivers/media/platform/synopsys/dw-mipi-csi2rx.c b/drivers/media/pl
 +		dw_mipi_csi2rx_stop(csi2);
 +		ret = dw_mipi_csi2rx_start(csi2);
 +		if (ret)
-+			goto err_csi_stop;
++			goto err_pm_runtime_put;
 +		ret = v4l2_subdev_enable_streams(remote_sd, remote_pad->index,
 +						 mask);
 +		if (ret)
