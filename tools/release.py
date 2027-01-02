@@ -61,7 +61,7 @@ def look(path, version):
         files = fat16.read(f.read(size))
         f.seek(rockchip.START + rockchip.BLOCK)
         first = f.read(1 << 20)
-    if set(files) != {"ver", "manifest.txt"} | ({"fip.bin", "uEnv.txt"} if nanokvm else {"uenv.txt", ".metadata_never_index"}):
+    if set(files) != {"ver", "manifest.txt"} | ({"fip.bin", "uEnv.txt"} if nanokvm else {"uenv.txt", ".metadata_never_index", ".fseventsd/no_log"}):
         fail("%s: other files on the first partition: %s" % (name, " ".join(sorted(files))))
     # The other boot loader is made from source each time. Only its memory file is in this repository.
     with open(os.path.join(TOP, "firmware", *(("sg2002", "fip.bin") if nanokvm else ("rv1106", MEMORY))), "rb") as f:

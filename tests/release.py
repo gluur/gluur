@@ -32,7 +32,7 @@ with open(os.path.join(TOP, "firmware/rv1106/rv1106_ddr_924MHz_v1.16.bin"), "rb"
 
 
 def rockchip_image(manifest="version: %s\nlogin key: none\n" % V, memory=MEMORY, **more):
-    files = [("uenv.txt", b"x\n"), ("ver", b"x\n"), ("manifest.txt", manifest.encode()), (".metadata_never_index", b"")] + list(more.items())
+    files = [("uenv.txt", b"x\n"), ("ver", b"x\n"), ("manifest.txt", manifest.encode()), (".metadata_never_index", b""), (".fseventsd/no_log", b"")] + list(more.items())
     begin = bytes(rockchip.START) + rockchip.first_stage(memory, b"spl")
     return begin + bytes((16 << 20) - len(begin)) + fat16.make(32768, "boot", files)[0]
 
