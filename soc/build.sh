@@ -14,9 +14,10 @@
 #   JOBS       parallel jobs (default: all processors)
 #   VARIANT    NAME: add the options in CHIP/kernel/NAME.config, for a test
 #   HEAVY      command in front of the heavy steps, such as nice
+#   COMPILER_CACHE  program in front of the compiler, such as sccache (default: none)
 #
 # The result is in WORK/pkg. Runs on x86-64 Linux and installs nothing.
-[ $# -gt 1 ] || { sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 1 ] || { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 chip=$1
 shift
 # shellcheck source=common/lib.sh

@@ -16,6 +16,7 @@ DL=${DOWNLOADS:-$W/downloads}
 mkdir -p "$DL"; DL=$(cd "$DL" && pwd)
 J=${JOBS:-$(nproc)}
 heavy=${HEAVY:-}
+cache=${COMPILER_CACHE:-}
 read -r VERSION LINUX_SUM LINUX_URL < <(grep -v '^#' "$common/linux/version.lock")
 
 # No path of this machine, no name of it and no clock in the results.
@@ -39,7 +40,8 @@ hostinc="-I$W/tools/usr/include -I$W/tools/usr/include/x86_64-linux-gnu"
 
 kmake() {
 	$heavy make -C "$W/linux" O="$W/out" -j"$J" HOSTCFLAGS="$hostinc" \
-		HOSTLDFLAGS="-fuse-ld=lld -L$W/tools/usr/lib/x86_64-linux-gnu" "$@"
+		HOSTLDFLAGS="-fuse-ld=lld -L$W/tools/usr/lib/x86_64-linux-gnu" \
+		${cache:+CC="$cache clang" HOSTCC="$cache clang"} "$@"
 }
 
 # strict NAME COMMAND...: run it, and fail if it gives any warning. -Werror stops
